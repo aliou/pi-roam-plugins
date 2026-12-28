@@ -1,5 +1,5 @@
 import { oneOf } from "@earendil-works/pi-roam/v1";
-import { senzuPlugin } from "../plugin.ts";
+import { senzuPlugin } from "../../plugin.ts";
 import type { Palette } from "./palette.ts";
 import { PALETTES } from "./palettes.ts";
 

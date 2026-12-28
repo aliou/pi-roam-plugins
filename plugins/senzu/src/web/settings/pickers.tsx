@@ -3,7 +3,12 @@ import {
   type PreferenceControlProps,
   usePreference,
 } from "@earendil-works/pi-roam/v1/web/preferences";
-import { DARK_VARIANTS, Dark, LIGHT_VARIANTS, Light } from "./variants.ts";
+import {
+  DARK_VARIANTS,
+  Dark,
+  LIGHT_VARIANTS,
+  Light,
+} from "../../palettes/variants.ts";
 
 const DARK_OPTIONS = DARK_VARIANTS.map(({ key, name }) => ({
   value: key,

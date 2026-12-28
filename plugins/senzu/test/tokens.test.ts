@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { contrast } from "../src/color.ts";
-import { PALETTES } from "../src/palettes.ts";
-import { colorsOf, propertiesOf } from "../src/tokens.ts";
-import { DARK_VARIANTS, LIGHT_VARIANTS } from "../src/variants.ts";
+import { PALETTES } from "../src/palettes/palettes.ts";
+import { DARK_VARIANTS, LIGHT_VARIANTS } from "../src/palettes/variants.ts";
+import { contrast } from "../src/web/colors/color.ts";
+import { colorsOf, propertiesOf } from "../src/web/colors/tokens.ts";
 
 const TEXT_ON_FILL = [
   ["text-primary", "background-canvas"],

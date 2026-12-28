@@ -40,6 +40,6 @@ const palettes = read("index.json").variants.map((key) => {
 });
 
 writeFileSync(
-  new URL("../src/palettes.ts", import.meta.url),
+  new URL("../src/palettes/palettes.ts", import.meta.url),
   `import type { Palette } from "./palette.ts";\n\nexport const PALETTES = ${JSON.stringify(palettes, null, 2)} as const satisfies readonly Palette[];\n`,
 );

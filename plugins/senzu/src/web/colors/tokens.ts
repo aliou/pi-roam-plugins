@@ -1,5 +1,5 @@
+import type { Palette } from "../../palettes/palette.ts";
 import { fade, mix, readable } from "./color.ts";
-import type { Palette } from "./palette.ts";
 
 const TEXT_CONTRAST = 4.5;
 

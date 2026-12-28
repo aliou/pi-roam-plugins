@@ -1,10 +1,10 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { pageHold } from "@earendil-works/pi-roam/v1/web";
 import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
-import { ColorsHold } from "./src/colors-hold.tsx";
 import { messages } from "./src/messages.ts";
-import { DarkPicker, LightPicker } from "./src/pickers.tsx";
-import { Dark, Light } from "./src/variants.ts";
+import { Dark, Light } from "./src/palettes/variants.ts";
+import { ColorsHold } from "./src/web/colors/colors-hold.ts";
+import { DarkPicker, LightPicker } from "./src/web/settings/pickers.tsx";
 
 export default defineFacet((_host, self) => {
   pageHold(self, ColorsHold);
