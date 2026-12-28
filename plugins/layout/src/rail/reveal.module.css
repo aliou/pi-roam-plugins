@@ -1,0 +1,22 @@
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--ad-fold) var(--ad-ease-out),
+    opacity var(--ad-fold) var(--ad-ease-out),
+    visibility var(--ad-fold);
+}
+
+.reveal[data-open] {
+  grid-template-rows: 1fr;
+  visibility: inherit;
+  opacity: 1;
+}
+
+.reveal > div {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: clip;
+}

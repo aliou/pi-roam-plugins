@@ -1,0 +1,103 @@
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--semantic-dimension-space-gap-large);
+  inline-size: min(18rem, var(--available-width));
+  font: var(--semantic-typography-ui-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.section {
+  --read: var(--semantic-color-background-fill-data-viz-100);
+  --written: var(--semantic-color-background-fill-data-viz-400);
+  --input: var(--semantic-color-background-fill-data-viz-200);
+  --output: var(--semantic-color-background-fill-data-viz-700);
+
+  display: grid;
+  gap: var(--semantic-dimension-space-gap-small);
+}
+
+.section [data-part="read"] {
+  --part: var(--read);
+}
+
+.section [data-part="written"] {
+  --part: var(--written);
+}
+
+.section [data-part="input"] {
+  --part: var(--input);
+}
+
+.section [data-part="output"] {
+  --part: var(--output);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.head > * {
+  margin: 0;
+  font: var(--semantic-typography-ui-secondary);
+  font-weight: 600;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  block-size: 4px;
+  overflow: hidden;
+  background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.bar > span {
+  flex: 0 1 auto;
+  min-inline-size: 2px;
+  background: var(--part);
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--semantic-dimension-space-gap-x-small);
+  margin: 0;
+}
+
+.rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.rows dt {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-small);
+  color: var(--semantic-color-text-secondary);
+}
+
+.rows [data-part] dt::before {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--part);
+  content: "";
+}
+
+.rows dd {
+  margin: 0;
+}
+
+.rows small {
+  color: var(--semantic-color-text-secondary);
+  font-size: inherit;
+}
+
+.folder {
+  min-inline-size: 0;
+}

@@ -1,0 +1,12 @@
+.above {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: var(--semantic-dimension-space-gap-small);
+  max-block-size: 40dvh;
+  overflow-y: auto;
+}
+
+.above:empty {
+  display: none;
+}

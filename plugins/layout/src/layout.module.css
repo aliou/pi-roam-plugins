@@ -1,0 +1,85 @@
+:root.layout {
+  --sans:
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --semantic-font-family-ui: var(--sans);
+  --semantic-font-family-prose: var(--sans);
+  --semantic-dimension-radius-small: 0.125rem;
+  --semantic-dimension-radius-medium: 0.1875rem;
+  --semantic-dimension-radius-large: 0.25rem;
+  --semantic-shadow-popup: none;
+  --ad-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ad-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ad-slide: 280ms;
+  --ad-fold: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root.layout {
+    --ad-slide: 0ms;
+    --ad-fold: 0ms;
+  }
+}
+
+:root.layout [data-coding-sidebar] {
+  --width: clamp(16rem, var(--rail-width, 18rem), 50%);
+
+  inline-size: var(--width);
+  min-inline-size: 0;
+  max-inline-size: none;
+  margin-inline-start: 0;
+  padding-block: 0;
+  overflow: visible;
+  transition:
+    margin-inline-start var(--ad-slide) var(--ad-ease-drawer),
+    visibility var(--ad-slide);
+}
+
+:root.layout [data-coding-sidebar][data-collapsed] {
+  margin-inline-start: calc(-1 * var(--width));
+  visibility: hidden;
+}
+
+:root.layout [data-coding-sidebar] > :has([data-coding-rail-scroll]) {
+  padding-block-start: 0;
+  content-visibility: visible;
+}
+
+:root.layout [data-coding-sidebar] > [data-coding-title-row] {
+  position: static;
+  block-size: var(--app-title-row, 0px);
+}
+
+.layout [data-coding-compact-top] {
+  display: none;
+}
+
+.layout [data-coding-sidebar] ~ main {
+  --start-room: 0px;
+}
+
+.layout [data-coding-sidebar][data-collapsed] ~ main {
+  --start-room: 2.25rem;
+}
+
+.layout :is([data-coding-sidebar], [data-coding-drawer-kept]) {
+  background: var(--semantic-color-background-surface);
+}
+
+.layout [data-transcript-user] > * {
+  --message-time: "";
+}
+
+.layout [data-transcript-user] {
+  position: relative;
+  margin-block-end: 1.25rem;
+}
+
+.layout [data-transcript-user] time {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5rem);
+  inset-inline-end: -1rem;
+}
+
+.layout [data-transcript-user] [id] > span[aria-hidden]:first-child {
+  display: none;
+}

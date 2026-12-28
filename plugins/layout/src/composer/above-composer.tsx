@@ -1,0 +1,29 @@
+import { createPortal, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { useContext } from "react";
+import type { SessionPlaceProps } from "../contract.web.ts";
+import { useParts } from "../layout-parts.ts";
+import { TitleSlot } from "../panes/title-slot.ts";
+import styles from "./above-composer.module.css";
+
+const INFO = ["info"] as const;
+
+function SessionTitle({ session }: SessionPlaceProps) {
+  const slot = useContext(TitleSlot);
+  const hold = useWorkspace(session, INFO);
+  if (hold.kind !== "ready" || !slot) return null;
+  return createPortal(<h1>{hold.held.data.info.name}</h1>, slot);
+}
+
+export function AboveComposer({ session }: SessionPlaceProps) {
+  const parts = useParts("above-composer");
+  return (
+    <>
+      <SessionTitle session={session} />
+      <div className={styles.above} data-coding-here="">
+        {parts.map(({ part, component: Part }) => (
+          <Part key={part} session={session} />
+        ))}
+      </div>
+    </>
+  );
+}

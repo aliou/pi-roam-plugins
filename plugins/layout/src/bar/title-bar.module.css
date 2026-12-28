@@ -1,0 +1,19 @@
+.start,
+.bar [data-ad-toggle-side] {
+  --semantic-color-icon-primary: var(--semantic-color-text-secondary);
+}
+
+.bar [data-ad-toggle-side] {
+  color: var(--semantic-color-text-secondary);
+}
+
+.bar header[data-top-bar="row"] {
+  padding-right: 0.5rem;
+}
+
+.start {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline: 0.5rem auto;
+}

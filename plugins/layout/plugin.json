@@ -1,0 +1,15 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "ad.layout",
+  "version": "0.1.0",
+  "title": "Layout",
+  "description": "One chat pane with side views, a single-line composer and a sidebar of pinned sessions, projects and recents.",
+  "icon": "dock_to_right",
+  "requires": [
+    "pi.chrome",
+    "pi.coding",
+    "pi.layout",
+    "pi.sessions",
+    "pi.transcript"
+  ]
+}

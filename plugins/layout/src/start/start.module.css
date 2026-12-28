@@ -1,0 +1,61 @@
+.start [data-coding-start-composer] {
+  gap: 0.5rem;
+}
+
+.start [data-coding-start-composer] > :has(> [data-coding-start-places]) {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+  text-align: start;
+}
+
+.start [data-coding-start-composer] > * > svg:first-child {
+  display: none;
+}
+
+.start [data-coding-start-composer] h2 {
+  font: var(--semantic-typography-ui-primary);
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+}
+
+.start [data-coding-start-places] {
+  inline-size: auto;
+  max-inline-size: 100%;
+  margin-block-start: 0;
+}
+
+.start [data-coding-start-places] * {
+  font-weight: inherit;
+}
+
+.start [data-coding-start-composer] [data-composer-footer] {
+  justify-content: flex-end;
+}
+
+.start [data-coding-start-composer] [data-providers-model-trigger],
+.start [data-coding-start-composer] [data-providers-model-trigger] ~ * {
+  color: var(--semantic-color-text-secondary);
+}
+
+.start [data-coding-start-composer] [data-providers-name] + span,
+.start [data-coding-start-composer] [data-onboarding-show-around] {
+  display: none;
+}
+
+.start
+  [data-coding-start-composer]
+  [data-composer-below]:not(
+    :has(
+      > *
+        > :not(
+          [data-onboarding-show-around],
+          :has([data-onboarding-show-around])
+        )
+    )
+  ) {
+  display: none;
+}

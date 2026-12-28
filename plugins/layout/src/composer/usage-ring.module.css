@@ -1,0 +1,40 @@
+.trigger {
+  display: grid;
+  place-items: center;
+  inline-size: var(--semantic-dimension-size-small);
+  block-size: var(--semantic-dimension-size-small);
+  padding: 0;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: transparent;
+  cursor: pointer;
+}
+
+.trigger:is(:hover, [data-popup-open]) {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.ring {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.track {
+  stroke: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.fill {
+  stroke: var(--semantic-color-text-secondary);
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.fill[data-level="high"] {
+  stroke: var(--semantic-color-text-warning);
+}

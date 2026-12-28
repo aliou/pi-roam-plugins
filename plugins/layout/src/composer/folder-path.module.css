@@ -1,0 +1,50 @@
+.path {
+  display: flex;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.path:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.path:focus-visible {
+  outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.parent,
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.parent {
+  flex: 0 1000 auto;
+  min-inline-size: 4rem;
+  color: var(--semantic-color-text-secondary);
+}
+
+.name {
+  flex: 0 1 auto;
+}
+
+.copied {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.copied svg {
+  inline-size: 1em;
+  block-size: 1em;
+}
