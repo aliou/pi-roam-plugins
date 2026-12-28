@@ -15,8 +15,8 @@ import {
   union,
 } from "@earendil-works/pi-roam/v1";
 import { SignInFlow } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { tailscaleIdpPlugin } from "../../plugin.ts";
-import { PROVIDER } from "../contract.ts";
+import { tailscaleIdpPlugin } from "../../../plugin.ts";
+import { PROVIDER } from "../../contract.ts";
 
 const Links = tailscaleIdpPlugin.table("links", {
   version: 1,

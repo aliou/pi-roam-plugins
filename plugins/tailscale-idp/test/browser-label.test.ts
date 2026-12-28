@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { browserLabel } from "../src/server/browser-label.ts";
+import { browserLabel } from "../src/server/sign-in/browser-label.ts";
 
 it("names the browser and the system", () => {
   const cases = [

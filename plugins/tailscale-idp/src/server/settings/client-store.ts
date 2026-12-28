@@ -12,10 +12,10 @@ import {
   union,
 } from "@earendil-works/pi-roam/v1";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { tailscaleIdpPlugin } from "../../plugin.ts";
-import { ClientChange } from "../contract.ts";
-import { messages } from "../messages.ts";
-import { discover, issuerUrl } from "./oidc.ts";
+import { tailscaleIdpPlugin } from "../../../plugin.ts";
+import { ClientChange } from "../../contract.ts";
+import { messages } from "../../messages.ts";
+import { discover, issuerUrl } from "../oidc.ts";
 
 const Client = obj({
   issuer: str(),

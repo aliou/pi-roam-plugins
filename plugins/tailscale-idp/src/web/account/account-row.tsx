@@ -6,9 +6,9 @@ import {
   useMessages,
   ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { MyLink, ROUTE } from "../contract.ts";
-import { messages } from "../messages.ts";
-import { TailscaleIcon } from "./tailscale-icon.tsx";
+import { MyLink, ROUTE } from "../../contract.ts";
+import { messages } from "../../messages.ts";
+import { TailscaleIcon } from "../components/tailscale-icon.tsx";
 
 const LINK = ["link"] as const;
 

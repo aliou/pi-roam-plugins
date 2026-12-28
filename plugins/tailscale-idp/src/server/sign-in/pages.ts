@@ -4,7 +4,7 @@ import { SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import type { SignInRoute } from "@earendil-works/pi-roam/v1/server/sign-in";
 
 export function readPage(name: string): Buffer {
-  return readFileSync(pluginFile(`src/pages/${name}`));
+  return readFileSync(pluginFile(`src/server/sign-in/pages/${name}`));
 }
 
 export function servePage(head: { readonly value: string }): SignInRoute {

@@ -1,10 +1,10 @@
 import type { Ctx, PersonId } from "@earendil-works/pi-roam/v1";
 import type { HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import { SignInFlow } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { PROVIDER } from "../contract.ts";
-import { messages } from "../messages.ts";
-import { flowSubject, LinkStore } from "./link-store.ts";
-import type { Account } from "./oidc.ts";
+import { PROVIDER } from "../../contract.ts";
+import { messages } from "../../messages.ts";
+import { flowSubject, LinkStore } from "../links/link-store.ts";
+import type { Account } from "../oidc.ts";
 import { answer, refuse } from "./responses.ts";
 
 export async function linkAccount(

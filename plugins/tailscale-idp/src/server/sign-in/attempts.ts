@@ -1,6 +1,6 @@
 import type { PersonId } from "@earendil-works/pi-roam/v1";
 import { hashToken, newToken } from "@earendil-works/pi-roam/v1/server";
-import type { Authorization } from "./oidc.ts";
+import type { Authorization } from "../oidc.ts";
 
 const ATTEMPT_MS = 5 * 60_000;
 const ATTEMPTS_MAX = 500;

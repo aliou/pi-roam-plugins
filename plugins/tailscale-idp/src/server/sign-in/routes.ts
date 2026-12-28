@@ -20,15 +20,15 @@ import {
   type SignInRoute,
 } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { AuthorizationResponseError } from "openid-client";
-import { tailscaleIdpPlugin } from "../../plugin.ts";
-import { PROVIDER, ROUTE } from "../contract.ts";
-import { messages } from "../messages.ts";
+import { tailscaleIdpPlugin } from "../../../plugin.ts";
+import { PROVIDER, ROUTE } from "../../contract.ts";
+import { messages } from "../../messages.ts";
+import { LinkStore } from "../links/link-store.ts";
+import { accountOf, authorize } from "../oidc.ts";
+import { ClientStore } from "../settings/client-store.ts";
 import { linkAccount, signIn } from "./accounts.ts";
 import { Attempts } from "./attempts.ts";
 import { browserLabel } from "./browser-label.ts";
-import { ClientStore } from "./client-store.ts";
-import { LinkStore } from "./link-store.ts";
-import { accountOf, authorize } from "./oidc.ts";
 import { readPage, serveFile, servePage } from "./pages.ts";
 import { answer, refuse } from "./responses.ts";
 

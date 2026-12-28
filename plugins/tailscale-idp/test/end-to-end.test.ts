@@ -5,7 +5,7 @@ import {
   until,
 } from "@earendil-works/pi-roam/v1";
 import { Place, person, thingsStore } from "@earendil-works/pi-roam/v1/testing";
-import { ClientStore } from "../src/server/client-store.ts";
+import { ClientStore } from "../src/server/settings/client-store.ts";
 import { CLIENT, startIdp } from "./idp.ts";
 import { type Pi, startPi } from "./pi.ts";
 
