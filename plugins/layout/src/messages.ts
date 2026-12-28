@@ -43,6 +43,7 @@ export const messages = layoutPlugin.messages({
     noProjects: "No projects yet",
     noRecents: "No recent sessions",
     pinned: "Pinned",
+    places: "Places",
     projects: "Projects",
     queue: "Queue message",
     recents: "Recents",

@@ -5,10 +5,12 @@ import { HostMenu } from "./host-menu.tsx";
 import { HostsProvider } from "./hosts-provider.tsx";
 import { NewProject } from "./new-project.tsx";
 import { NewSession } from "./new-session.tsx";
+import { PlaceTree } from "./place-tree.tsx";
 import { Projects } from "./projects.tsx";
 import styles from "./rail.module.css";
 import { RailSection } from "./rail-section.tsx";
 import { Recents } from "./recents.tsx";
+import { useRootPlaces } from "./use-root-places.ts";
 
 const PINNED = "pi.coding.pinned-section";
 const REPLACED: ReadonlySet<string> = new Set([
@@ -23,7 +25,9 @@ export function Rail({ model }: { readonly model: RailModel }) {
   const { root, sections } = model;
   const Pinned = sections.find(({ part }) => part === PINNED)?.component;
   const headers = sections.filter(({ slot }) => slot === "header");
-  const others = sections.filter(
+  const places = useRootPlaces(model);
+  const others = places.kind === "ready" ? places.others : [];
+  const added = sections.filter(
     ({ slot, part }) => slot === "body" && !REPLACED.has(part),
   );
   return (
@@ -49,12 +53,17 @@ export function Rail({ model }: { readonly model: RailModel }) {
           name="projects"
           title={t("projects")}
         >
-          <Projects model={model} root={root} />
+          <Projects model={model} places={places} />
         </RailSection>
+        {others.length === 0 ? null : (
+          <RailSection name="places" title={t("places")}>
+            <PlaceTree model={model} rows={others} />
+          </RailSection>
+        )}
         <RailSection action={<HostMenu />} name="recents" title={t("recents")}>
           <Recents model={model} root={root} />
         </RailSection>
-        {others.map(({ part, title, component: Other }) => (
+        {added.map(({ part, title, component: Other }) => (
           <RailSection
             key={part}
             name={part}
