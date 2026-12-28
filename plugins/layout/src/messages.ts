@@ -5,7 +5,8 @@ export const messages = layoutPlugin.messages({
     account: (name: string) => `${name}: your profile and preferences`,
     addFiles: "Add files",
     addMenu: "Add files or commands",
-    addView: "Open a view with +.",
+    addView: "Open a view",
+    addViewUnopened: "Open a view, some things here are not open",
     allHosts: "All hosts",
     back: "Back to chat",
     cacheConversation: "This conversation",
@@ -13,6 +14,8 @@ export const messages = layoutPlugin.messages({
     cacheRead: "From the cache",
     cacheTitle: "Cache hit rate, last request",
     cacheWritten: "Written to it",
+    changedFiles: (count: number) =>
+      count === 1 ? "1 file" : `${count} files`,
     closeView: (title: string) => `Close ${title}`,
     commands: "Commands",
     context: "Context",

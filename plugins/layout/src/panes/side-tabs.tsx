@@ -5,9 +5,9 @@ import type {
   PaneId,
   PaneLayoutProps,
 } from "@earendil-works/pi-roam/v1/web/layout";
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, type Ref, useEffect, useRef } from "react";
 import { messages } from "../messages.ts";
-import { groupIdOf, pendingPanes } from "./arrangement.ts";
+import { pendingPanes } from "./arrangement.ts";
 import styles from "./side-tabs.module.css";
 
 const MIDDLE_BUTTON = 1;
@@ -18,9 +18,9 @@ const STEPS: Readonly<Record<string, number>> = {
 
 type SideTabsProps = Pick<
   PaneLayoutProps,
-  "tree" | "onChange" | "onClose" | "onFocus" | "groupEnd"
+  "tree" | "onChange" | "onClose" | "onFocus"
 > & {
-  readonly main: PaneId;
+  readonly menu: Ref<HTMLDivElement>;
   readonly views: readonly Pane[];
   readonly shown: Pane | undefined;
 };
@@ -39,14 +39,12 @@ export function SideTabs({
   onChange,
   onClose,
   onFocus,
-  groupEnd,
-  main,
+  menu,
   views,
   shown,
 }: SideTabsProps) {
   const { t } = useMessages(messages);
   const pending = pendingPanes(tree);
-  const group = groupIdOf(tree, shown?.pane ?? main);
   const show = (pane: PaneId) => {
     onChange({ kind: "activate", pane });
     onFocus(pane, { by: "tab" });
@@ -82,7 +80,7 @@ export function SideTabs({
           />
         ))}
       </div>
-      {group === undefined ? null : groupEnd?.(group)}
+      <div className={styles.menu} ref={menu} />
     </div>
   );
 }

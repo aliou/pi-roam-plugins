@@ -91,12 +91,6 @@
   background: var(--semantic-color-focus-ring);
 }
 
-.empty {
-  margin: auto;
-  color: var(--semantic-color-text-secondary);
-  font: var(--semantic-typography-ui-secondary);
-}
-
 .sideIcon {
   transform: scaleX(-1);
 }

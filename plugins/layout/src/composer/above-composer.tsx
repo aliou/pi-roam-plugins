@@ -3,6 +3,8 @@ import { useContext } from "react";
 import type { SessionPlaceProps } from "../contract.web.ts";
 import { useParts } from "../layout-parts.ts";
 import { TitleSlot } from "../panes/title-slot.ts";
+import { SideMenu } from "../side-items/side-menu.tsx";
+import { SideStart } from "../side-items/side-start.tsx";
 import styles from "./above-composer.module.css";
 
 const INFO = ["info"] as const;
@@ -19,6 +21,8 @@ export function AboveComposer({ session }: SessionPlaceProps) {
   return (
     <>
       <SessionTitle session={session} />
+      <SideMenu session={session} />
+      <SideStart session={session} />
       <div className={styles.above} data-coding-here="">
         {parts.map(({ part, component: Part }) => (
           <Part key={part} session={session} />

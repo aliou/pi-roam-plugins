@@ -1,7 +1,5 @@
 import {
-  groupOf,
   groupsOf,
-  type PaneGroupId,
   type PaneId,
   type PaneNode,
 } from "@earendil-works/pi-roam/v1/web/layout";
@@ -29,13 +27,6 @@ export function arrange<P extends Placed>(
     .map((id) => views.find(({ pane }) => pane === id))
     .find((view) => view !== undefined);
   return { main, views, shown };
-}
-
-export function groupIdOf(
-  tree: PaneNode,
-  pane: PaneId,
-): PaneGroupId | undefined {
-  return groupOf(tree, pane)?.paneGroup;
 }
 
 export function pendingPanes(tree: PaneNode): ReadonlySet<PaneId> {

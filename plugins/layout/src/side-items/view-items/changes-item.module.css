@@ -1,0 +1,7 @@
+.added {
+  color: var(--semantic-color-text-positive);
+}
+
+.removed {
+  color: var(--semantic-color-text-negative);
+}

@@ -21,6 +21,8 @@ import {
 import { layoutPlugin } from "../../plugin.ts";
 import { useEndRoom } from "../bar/use-end-room.ts";
 import { messages } from "../messages.ts";
+import { SideSlots } from "../side-items/side-slots.ts";
+import startStyles from "../side-items/side-start.module.css";
 import { arrange } from "./arrangement.ts";
 import { Divider } from "./divider.tsx";
 import styles from "./main-and-side.module.css";
@@ -53,10 +55,12 @@ export function MainAndSide(props: PaneLayoutProps) {
   const { t } = useMessages(messages);
   const root = useRef<HTMLDivElement>(null);
   const [wanted, setWanted] = usePageSlot(SideOpen);
-  const [openEmpty, setOpenEmpty] = useState(false);
+  const [openEmpty, setOpenEmpty] = useState<boolean>();
   const [share] = usePageSlot(SideShare);
   const [previous, setPrevious] = useState<PaneId>();
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
+  const [start, setStart] = useState<HTMLElement | null>(null);
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
   const arrangement = arrange(panes, tree, focused, previous);
   const shownId = arrangement?.shown?.pane;
   useEndRoom(root);
@@ -66,7 +70,8 @@ export function MainAndSide(props: PaneLayoutProps) {
   if (arrangement === undefined) return null;
   const { main, views, shown } = arrangement;
   const empty = views.length === 0;
-  const open = empty ? openEmpty : wanted;
+  const open = empty ? openEmpty === true : wanted;
+  const slots = { start, menu, open };
   const toggle = () => {
     if (open && focusedView !== undefined) onFocus(main.pane, { by: "press" });
     if (empty) setOpenEmpty(!open);
@@ -103,19 +108,21 @@ export function MainAndSide(props: PaneLayoutProps) {
       <div className={styles.main}>
         <header className={styles.title} data-ad-title="" ref={setTitleSlot} />
         <TitleSlot value={titleSlot}>
-          <PaneBody
-            onPointerDown={press(main.pane)}
-            pane={main}
-            shown
-            visible
-          />
+          <SideSlots value={slots}>
+            <PaneBody
+              onPointerDown={press(main.pane)}
+              pane={main}
+              shown
+              visible
+            />
+          </SideSlots>
         </TitleSlot>
       </div>
       <aside className={styles.side}>
         <Divider root={root} />
-        <SideTabs {...props} main={main.pane} shown={shown} views={views} />
-        {shown === undefined ? (
-          <p className={styles.empty}>{t("addView")}</p>
+        <SideTabs {...props} menu={setMenu} shown={shown} views={views} />
+        {shown === undefined && openEmpty !== undefined ? (
+          <div className={startStyles.start} ref={setStart} />
         ) : null}
         {views.map((view) =>
           view === shown || view.keepMounted ? (

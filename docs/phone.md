@@ -6,6 +6,8 @@ On a phone there is no side. The views button in the top bar opens a menu (`plug
 
 ## Views menu
 
+- **`side-items` parts don't show.** Rows and groups from other plugins are missing. The menu lists Roam's own views and the session's things instead.
+- **Changes has no counts**, and is listed even when the session's folder is in no repository.
 - **No dot for things that are not open.** The side's **+** has one.
 - **No mark on a view with something new.** The side's tabs have one.
 - **No error when the session's things can't be loaded.** They are just missing from the menu.

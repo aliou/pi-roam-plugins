@@ -24,7 +24,7 @@ import { FooterPickers } from "./src/composer/footer-pickers.tsx";
 import { ModelLabel } from "./src/composer/model-label.tsx";
 import { PlusMenu } from "./src/composer/plus-menu.tsx";
 import { UsageRing } from "./src/composer/usage-ring.tsx";
-import { LayoutParts } from "./src/contract.web.ts";
+import { LayoutParts, SideGroup, SideItem } from "./src/contract.web.ts";
 import { composeParts } from "./src/layout-parts.ts";
 import { messages } from "./src/messages.ts";
 import { MainAndSide } from "./src/panes/main-and-side.tsx";
@@ -32,6 +32,13 @@ import { ScreenTitle } from "./src/panes/screen-title.tsx";
 import { ViewsButton } from "./src/panes/views-button.tsx";
 import { Rail } from "./src/rail/rail.tsx";
 import { RailFoot } from "./src/rail/rail-foot.tsx";
+import { SideGroupView } from "./src/side-items/side-group.tsx";
+import { SideItemView } from "./src/side-items/side-item.tsx";
+import {
+  ChangesItem,
+  FilesItem,
+  TerminalsItem,
+} from "./src/side-items/view-items/index.tsx";
 import { StylesHold } from "./src/styles-hold.ts";
 
 export default defineFacet((host, self) => {
@@ -45,7 +52,29 @@ export default defineFacet((host, self) => {
     componentOf(RailFootView, RailFoot, { replaces: true }),
     componentOf(RailView, Rail, { replaces: true }),
     componentOf(SessionHere, AboveComposer, { replaces: true }),
+    componentOf(SideItem, SideItemView),
+    componentOf(SideGroup, SideGroupView),
     componentOf(ComposerFooterView, FooterPickers, { replaces: true }),
+  ]);
+  self.contribute(LayoutParts, [
+    {
+      slot: "side-items",
+      part: layoutPlugin.id("changes"),
+      order: 10,
+      component: ChangesItem,
+    },
+    {
+      slot: "side-items",
+      part: layoutPlugin.id("files"),
+      order: 50,
+      component: FilesItem,
+    },
+    {
+      slot: "side-items",
+      part: layoutPlugin.id("terminals"),
+      order: 60,
+      component: TerminalsItem,
+    },
   ]);
   composerPart(self, {
     slot: "controls",

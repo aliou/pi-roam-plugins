@@ -17,6 +17,10 @@
   scrollbar-width: none;
 }
 
+.menu {
+  flex: none;
+}
+
 .tab {
   display: flex;
   flex: none;

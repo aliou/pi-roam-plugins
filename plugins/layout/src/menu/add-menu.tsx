@@ -11,6 +11,7 @@ type AddMenuProps = Pick<
   Pick<ComponentProps<typeof Menu.Popup>, "finalFocus"> & {
     readonly name: string;
     readonly label: string;
+    readonly dot?: boolean;
     readonly children: ReactNode;
     readonly ref?: Ref<HTMLButtonElement>;
   };
@@ -18,6 +19,7 @@ type AddMenuProps = Pick<
 export function AddMenu({
   name,
   label,
+  dot = false,
   side,
   finalFocus,
   onOpenChangeComplete,
@@ -37,6 +39,9 @@ export function AddMenu({
         }
       >
         <AddIcon />
+        {dot ? (
+          <span aria-hidden="true" className={styles.dot} data-ad-plus-dot="" />
+        ) : null}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="start" side={side} sideOffset={8}>
