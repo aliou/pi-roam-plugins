@@ -1,0 +1,26 @@
+packages:
+  - "plugins/*"
+
+allowBuilds:
+  esbuild: true
+  lefthook: false
+  protobufjs: false
+minimumReleaseAgeExclude:
+  - "@aliou/*"
+overrides:
+  "@earendil-works/pi-agent-core": "1.12.0"
+  "@earendil-works/pi-ai": "1.12.0"
+  "@earendil-works/pi-codemode": "1.12.0"
+  "@earendil-works/pi-coding-agent": "1.12.0"
+  "@earendil-works/pi-durable": "1.12.0"
+  "@earendil-works/pi-env": "1.12.0"
+  "@earendil-works/pi-mcp": "1.12.0"
+  "@earendil-works/pi-roam": "1.12.0"
+  "@earendil-works/pi-schema": "1.12.0"
+  "@earendil-works/pi-telemetry": "1.12.0"
+  "@earendil-works/pi-tui": "1.12.0"
+publicHoistPattern:
+  - "@earendil-works/*"
+  - "@types/react*"
+  - react
+  - react-dom

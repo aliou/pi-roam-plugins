@@ -1,0 +1,10 @@
+pre-commit:
+  commands:
+    lint:
+      run: pnpm lint
+    release:
+      run: pnpm release:check
+    versions:
+      run: node scripts/sync-plugin-versions.mjs --check
+    typecheck:
+      run: pnpm build && pnpm typecheck

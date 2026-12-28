@@ -1,0 +1,21 @@
+# pi-roam-plugins
+
+Personal Pi Roam plugins; never published to npm. Roam plugins persist state and run code inside a Roam host, so careless edits lose stored data or repeat side effects.
+
+## Checks
+
+Run from the repository root inside `nix develop`. Build before typechecking: packages consume each other's generated declarations.
+
+`pnpm build`, `pnpm typecheck`, `pnpm test`, `pnpm lint`.
+
+## Invariants
+
+- Every `plugins/*` package is a Roam plugin, not a Pi coding-agent extension: no Pi coding-agent discovery metadata or installation instructions.
+- Every plugin package name must be in the `fixed` group of `.changeset/config.json` (all plugins share one version) or in `ignore`.
+- Each plugin's `plugin.json` version must match its `package.json` version; `pnpm version` syncs them.
+
+## Conventions
+
+- Plugin package manifests declare `chord.plugins: ["."]`; the root manifest lists `chord.plugins: ["plugins/*"]`.
+- Plugin names use the `ad.` prefix (e.g. `ad.notes` in `plugin.json`).
+- A plugin adds a document, entry, or extension name only after checking it does not collide with Pi Roam's own or another installed plugin's.
