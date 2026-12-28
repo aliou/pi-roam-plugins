@@ -19,3 +19,8 @@ Run from the repository root inside `nix develop`. Build before typechecking: pa
 - Plugin package manifests declare `chord.plugins: ["."]`; the root manifest lists `chord.plugins: ["plugins/*"]`.
 - Plugin names use the `ad.` prefix (e.g. `ad.notes` in `plugin.json`).
 - A plugin adds a document, entry, or extension name only after checking it does not collide with Pi Roam's own or another installed plugin's.
+
+## Documentation
+
+- Before adding a part to `ad.layout` or changing `LayoutParts`, read `docs/slots.md`.
+- When changing how the plugins are installed or how dependencies resolve, update `docs/setup.md`.
