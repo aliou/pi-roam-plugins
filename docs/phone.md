@@ -1,0 +1,21 @@
+# Missing on the phone
+
+What `ad.layout` does on a wide screen and not yet on a phone. Remove an entry when it is done.
+
+On a phone there is no side. The views button in the top bar opens a menu (`plugins/layout/src/panes/views-button.tsx`), and a view covers the chat, with Back and close buttons.
+
+## Views menu
+
+- **No dot for things that are not open.** The side's **+** has one.
+- **No mark on a view with something new.** The side's tabs have one.
+- **No error when the session's things can't be loaded.** They are just missing from the menu.
+- **A preview can't be kept.** In the side, a double click on a tab keeps a view that the next one would replace.
+
+## Touch
+
+- **The full folder path is out of reach.** It shows on hover in the context details; a tap copies it.
+- **Some buttons are small.** The views button and the context circle are drawn at 24 px and the composer's **+** at 36 px, against 44 px for the buttons at the foot of the sidebar.
+
+## Top bar
+
+- **The views button is before the title.** On a wide screen the side's button is at the end of the bar.
