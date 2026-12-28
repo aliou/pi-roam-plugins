@@ -69,7 +69,7 @@ return <SideGroup title="Notes">{rows}</SideGroup>;
 
 `useSessionTabs` comes from `@earendil-works/pi-roam/v1/web/coding`.
 
-`ad.layout` fills the slot too: Changes (`order` 10), Files (50) and Terminals (60). In the empty side the list grows upward, so a row that arrives late goes above the fixed ones with an `order` below 50. `usePaneShown` is false there while the side is closed.
+`ad.layout` fills the slot too: Changes (`order` 10), Files (50) and Terminals (60). A plugin's rows go between them with an `order` in between. `usePaneShown` is false there while the side is closed.
 
 The menu then lists Roam's other views and the session's things that are not open. A thing with a row in `side-items` is therefore in the menu twice while it is closed.
 
