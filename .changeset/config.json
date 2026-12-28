@@ -2,7 +2,13 @@
   "$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "fixed": [["@aliou/pi-roam-layout", "@aliou/pi-roam-senzu"]],
+  "fixed": [
+    [
+      "@aliou/pi-roam-layout",
+      "@aliou/pi-roam-senzu",
+      "@aliou/pi-roam-tailscale-idp"
+    ]
+  ],
   "linked": [],
   "ignore": [],
   "access": "public",

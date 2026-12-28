@@ -1,0 +1,96 @@
+:root:has(.tailscale-page) {
+  --semantic-font-family-ui: var(--primitive-font-family-sans-serif);
+}
+
+.tailscale-page {
+  margin: 0;
+  background: var(--semantic-color-background-canvas);
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-primary);
+}
+
+.tailscale-page main {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--semantic-dimension-space-gap-medium);
+  min-block-size: 100dvh;
+  max-inline-size: var(--semantic-dimension-size-max-width-content-small);
+  margin-inline: auto;
+  padding: var(--semantic-dimension-space-gap-large);
+  text-align: center;
+}
+
+.tailscale-page p {
+  margin: 0;
+  color: var(--semantic-color-text-secondary);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.tailscale-page p[data-failed] {
+  color: var(--semantic-color-text-primary);
+}
+
+.tailscale-page [hidden] {
+  display: none;
+}
+
+.tailscale-mark {
+  inline-size: var(--semantic-dimension-size-large);
+  block-size: var(--semantic-dimension-size-large);
+  background: currentColor;
+  mask: url("tailscale.svg") center / contain no-repeat;
+}
+
+.tailscale-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--semantic-dimension-space-control-gap-large);
+  min-block-size: var(--semantic-dimension-size-x-large);
+  padding-inline: var(--semantic-dimension-space-control-padding-inline-large);
+  border-radius: var(--semantic-dimension-radius-small);
+  background: var(--semantic-color-background-fill-primary);
+  color: var(--semantic-color-text-on-primary-fill);
+  font: var(--semantic-typography-ui-primary);
+  text-decoration: none;
+}
+
+.tailscale-button:hover {
+  background: var(--semantic-color-background-fill-primary-hover);
+}
+
+.tailscale-button:active {
+  background: var(--semantic-color-background-fill-primary-active);
+}
+
+.tailscale-button:focus-visible {
+  outline: var(--semantic-dimension-border-width-focus-ring) solid
+    var(--semantic-color-focus-ring);
+  outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+.tailscale-button .tailscale-mark {
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
+}
+
+.pi-roam-signed-out:has(.tailscale-button) {
+  display: grid;
+  place-content: center;
+  min-block-size: 100dvh;
+  padding-inline: var(--semantic-dimension-space-gap-large);
+}
+
+.pi-roam-signed-out .tailscale-button {
+  margin-block: var(--semantic-dimension-space-gap-small);
+}
+
+.pi-roam-signed-out .tailscale-button ~ p {
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in with Tailscale</title>
+    <script nonce="{{nonce}}">
+      {{head}}
+    </script>
+    <link rel="stylesheet" href="/fonts/elanor/niphra-sans.css" />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="sign-in.css" />
+    <script nonce="{{nonce}}" src="sign-in.js" defer></script>
+  </head>
+  <body class="tailscale-page" data-token-key="{{tokenKey}}">
+    <main>
+      <span class="tailscale-mark"></span>
+      <p id="status" role="status">Asking Tailscale who you are…</p>
+      <a id="back" class="tailscale-button" href="/" hidden>Back to Pi</a>
+    </main>
+  </body>
+</html>

@@ -8,6 +8,9 @@
     "type": "git",
     "url": "https://github.com/aliou/pi-roam-plugins"
   },
+  "workspaces": [
+    "plugins/*"
+  ],
   "chord": {
     "plugins": [
       "plugins/*"

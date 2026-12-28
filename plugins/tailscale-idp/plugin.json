@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "ad.tailscale-idp",
+  "version": "0.1.0",
+  "title": "Tailscale IDP",
+  "description": "Sign in to Pi Roam with a Tailscale identity, through tsidp.",
+  "icon": "apps",
+  "requires": ["pi.chrome", "pi.preferences", "pi.secrets", "pi.sign-in"]
+}
