@@ -8,7 +8,7 @@ import {
   hitRate,
   newestUsage,
   sessionCost,
-} from "../src/composer/usage.ts";
+} from "../src/web/usage/usage.ts";
 
 const usage = (input: number, cacheRead: number, output: number) => ({
   input,

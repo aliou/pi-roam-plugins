@@ -2,7 +2,7 @@
 
 What `ad.layout` does on a wide screen and not yet on a phone. Remove an entry when it is done.
 
-On a phone there is no side. The views button in the top bar opens a menu (`plugins/layout/src/panes/views-button.tsx`), and a view covers the chat, with Back and close buttons.
+On a phone there is no side. The views button in the top bar opens a menu (`plugins/layout/src/web/views/views-button.tsx`), and a view covers the chat, with Back and close buttons.
 
 ## Views menu
 

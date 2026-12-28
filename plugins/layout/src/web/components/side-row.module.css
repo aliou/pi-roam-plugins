@@ -1,0 +1,72 @@
+.group {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  padding-block: 0.5rem;
+}
+
+.group h3 {
+  margin: 0;
+  padding-inline: 0.5rem;
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-tertiary);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-inline-size: 0;
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-medium);
+  background: transparent;
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-secondary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.item:hover {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.item:active {
+  background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--semantic-dimension-radius-medium);
+  background: var(--semantic-color-background-fill-secondary);
+  color: var(--semantic-color-text-secondary);
+}
+
+.icon svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-tertiary);
+  font-variant-numeric: tabular-nums;
+}

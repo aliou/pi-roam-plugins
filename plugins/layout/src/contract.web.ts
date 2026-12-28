@@ -2,7 +2,7 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentType, ReactNode } from "react";
 import { layoutPlugin } from "../plugin.ts";
-import { layoutWeb } from "./web-plugin.ts";
+import { layoutWeb } from "./web/web-plugin.ts";
 
 export type SessionPlaceProps = { readonly session: SessionId };
 

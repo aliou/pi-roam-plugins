@@ -4,7 +4,7 @@ import type { Revision, Stack } from "@earendil-works/pi-roam/v1/vcs";
 import {
   changedRange,
   countChanges,
-} from "../src/side-items/view-items/changes.ts";
+} from "../src/web/side-items/view-items/changes.ts";
 
 const BASE = { name: "main", revision: "base" };
 

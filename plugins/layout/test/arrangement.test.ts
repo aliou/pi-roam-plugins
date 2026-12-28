@@ -5,7 +5,7 @@ import {
   type PaneId,
   paneTree,
 } from "@earendil-works/pi-roam/v1/web/layout";
-import { arrange } from "../src/panes/arrangement.ts";
+import { arrange } from "../src/web/panes/arrangement.ts";
 
 const id = (name: string) => name as PaneId;
 const chat = { pane: id("chat"), closable: false };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { endRoom } from "../src/bar/end-room.ts";
+import { endRoom } from "../src/web/bar/end-room.ts";
 
 describe("the room the title bar's buttons take at the end", () => {
   it("reaches from the free row to the edge, past the gap after the buttons", () => {

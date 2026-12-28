@@ -18,28 +18,28 @@ import {
   composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { layoutPlugin } from "./plugin.ts";
-import { TitleBar } from "./src/bar/title-bar.tsx";
-import { AboveComposer } from "./src/composer/above-composer.tsx";
-import { FooterPickers } from "./src/composer/footer-pickers.tsx";
-import { ModelLabel } from "./src/composer/model-label.tsx";
-import { PlusMenu } from "./src/composer/plus-menu.tsx";
-import { UsageRing } from "./src/composer/usage-ring.tsx";
 import { LayoutParts, SideGroup, SideItem } from "./src/contract.web.ts";
-import { composeParts } from "./src/layout-parts.ts";
 import { messages } from "./src/messages.ts";
-import { MainAndSide } from "./src/panes/main-and-side.tsx";
-import { ScreenTitle } from "./src/panes/screen-title.tsx";
-import { ViewsButton } from "./src/panes/views-button.tsx";
-import { Rail } from "./src/rail/rail.tsx";
-import { RailFoot } from "./src/rail/rail-foot.tsx";
-import { SideGroupView } from "./src/side-items/side-group.tsx";
-import { SideItemView } from "./src/side-items/side-item.tsx";
+import { TitleBar } from "./src/web/bar/title-bar.tsx";
+import { AboveComposer } from "./src/web/composer/above-composer.tsx";
+import { FooterPickers } from "./src/web/composer/footer-pickers.tsx";
+import { PlusMenu } from "./src/web/composer/plus-menu.tsx";
+import { ModelLabel } from "./src/web/model/model-label.tsx";
+import { MainAndSide } from "./src/web/panes/main-and-side.tsx";
+import { ScreenTitle } from "./src/web/panes/screen-title.tsx";
+import { composeParts } from "./src/web/parts/layout-parts.ts";
+import { Rail } from "./src/web/rail/rail.tsx";
+import { RailFoot } from "./src/web/rail/rail-foot.tsx";
+import { SideGroupView } from "./src/web/side-items/side-group.tsx";
+import { SideItemView } from "./src/web/side-items/side-item.tsx";
 import {
   ChangesItem,
   FilesItem,
   TerminalsItem,
-} from "./src/side-items/view-items/index.tsx";
-import { StylesHold } from "./src/styles-hold.ts";
+} from "./src/web/side-items/view-items/index.tsx";
+import { StylesHold } from "./src/web/styles-hold.ts";
+import { UsageRing } from "./src/web/usage/usage-ring.tsx";
+import { ViewsButton } from "./src/web/views/views-button.tsx";
 
 export default defineFacet((host, self) => {
   host.serve(LayoutParts, { compose: composeParts });

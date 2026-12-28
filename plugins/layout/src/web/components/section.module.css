@@ -1,0 +1,41 @@
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 1.75rem;
+}
+
+.sectionHead [data-icon-button]:not(:hover) {
+  color: var(--semantic-color-text-secondary);
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: transparent;
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-tertiary);
+  cursor: pointer;
+}
+
+.fold:hover {
+  color: var(--semantic-color-text-primary);
+}
+
+.fold:focus-visible {
+  outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+.fold svg {
+  transition: rotate var(--ad-fold) var(--ad-ease-out);
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.section[data-folded] .fold svg {
+  rotate: -90deg;
+}

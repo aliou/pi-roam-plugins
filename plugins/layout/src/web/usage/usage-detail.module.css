@@ -1,0 +1,8 @@
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--semantic-dimension-space-gap-large);
+  inline-size: min(18rem, var(--available-width));
+  font: var(--semantic-typography-ui-secondary);
+  font-variant-numeric: tabular-nums;
+}

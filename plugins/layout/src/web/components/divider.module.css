@@ -1,0 +1,24 @@
+.divider {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -5px;
+  z-index: 1;
+  inline-size: 9px;
+  cursor: col-resize;
+  outline: none;
+  touch-action: none;
+}
+
+.divider::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  inline-size: 1px;
+  background: transparent;
+  content: "";
+  transition: background-color 120ms ease;
+}
+
+.divider:is(:hover, :focus-visible)::before {
+  background: var(--semantic-color-focus-ring);
+}

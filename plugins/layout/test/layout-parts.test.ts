@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RegistryTable } from "@earendil-works/pi-roam/v1";
 import type { LayoutPart } from "../src/contract.web.ts";
-import { composeParts } from "../src/layout-parts.ts";
+import { composeParts } from "../src/web/parts/layout-parts.ts";
 
 const card = (part: string, order: number): LayoutPart => ({
   slot: "above-composer",

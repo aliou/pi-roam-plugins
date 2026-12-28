@@ -1,0 +1,14 @@
+.view {
+  --title-row-block-size: 0px;
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  outline: none;
+}
+
+.view[hidden] {
+  display: none;
+}

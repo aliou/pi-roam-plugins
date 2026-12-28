@@ -5,7 +5,7 @@ import type {
   ThinkingLevel,
 } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
-import { modelName } from "../src/composer/model-name.ts";
+import { modelName } from "../src/web/model/model-name.ts";
 
 const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const model = (id: string, reasoning: boolean) => ({

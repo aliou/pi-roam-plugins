@@ -1,0 +1,20 @@
+.ring {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.track {
+  stroke: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.fill {
+  stroke: var(--semantic-color-text-secondary);
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.fill[data-level="high"] {
+  stroke: var(--semantic-color-text-warning);
+}
