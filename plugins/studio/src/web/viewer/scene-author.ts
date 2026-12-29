@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sceneLabelLimit, validSceneLabel } from "./scene-label.ts";
 
 type Point = readonly [number, number, number];
 
@@ -11,7 +12,7 @@ export const sceneLimits = {
   groups: 256,
   views: 32,
   layers: 64,
-  label: 120,
+  label: sceneLabelLimit,
   magnitude: 1_000_000_000,
 };
 
@@ -59,12 +60,10 @@ type SceneApi = {
 };
 
 function label(value: string) {
-  if (
-    typeof value !== "string" ||
-    !value.trim() ||
-    value.length > sceneLimits.label
-  ) {
-    throw new Error("Use nonempty IDs and labels of at most 120 characters.");
+  if (!validSceneLabel(value)) {
+    throw new Error(
+      `Use nonempty IDs and labels of at most ${sceneLabelLimit} characters.`,
+    );
   }
   return value.trim();
 }

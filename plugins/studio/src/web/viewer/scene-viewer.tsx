@@ -1,41 +1,85 @@
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Frame } from "../../frame.ts";
+import type { CadPart } from "./load-parts.ts";
+import { validSceneLabel } from "./scene-label.ts";
+import { type ViewerTheme, watchViewerTheme } from "./viewer-theme.ts";
 
-export function SceneViewer({ source }: { source: string }) {
-  const [attempt, retry] = useState(0);
+type ViewerProps = {
+  source: string;
+  parts?: CadPart[];
+  onSelectPart?: (id: string | null) => void;
+};
+
+export function SceneViewer({ source, parts, onSelectPart }: ViewerProps) {
+  const [input, setInput] = useState({ source, parts, attempt: 0 });
+  if (input.source !== source || input.parts !== parts)
+    setInput({ source, parts, attempt: input.attempt + 1 });
   return (
     <Runtime
-      key={`${attempt}:${source}`}
+      key={input.attempt}
       source={source}
-      retry={() => retry(attempt + 1)}
+      parts={parts}
+      onSelectPart={onSelectPart}
+      retry={() => setInput({ source, parts, attempt: input.attempt + 1 })}
     />
   );
 }
 
-function Runtime({ source, retry }: { source: string; retry: () => void }) {
+function Runtime({
+  source,
+  parts,
+  onSelectPart,
+  retry,
+}: ViewerProps & { retry: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, fail] = useState(false);
-  useEffect(() => {
+  const select = useEffectEvent((id: string | null) => onSelectPart?.(id));
+  const [url, setUrl] = useState<string>();
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (!node || !url) return;
     const timer = setTimeout(() => fail(true), 15000);
+    let ready = false;
+    let theme: ViewerTheme;
+    const unwatch = watchViewerTheme(node, (next) => {
+      theme = next;
+      if (ready) node.contentWindow?.postMessage({ theme }, "*");
+    });
     function receive(event: MessageEvent) {
       const child = frame.current?.contentWindow;
       if (!child || event.source !== child || event.origin !== "null") return;
       if (event.data === "ad.studio.accepted") clearTimeout(timer);
-      if (event.data === "ad.studio.ready")
-        child.postMessage({ scene: source }, "*");
+      if (event.data === "ad.studio.ready") {
+        ready = true;
+        child.postMessage({ scene: source, parts, theme }, "*");
+      }
+      const id: unknown = event.data?.selectedPart;
+      if (
+        ready &&
+        (id === null ||
+          (validSceneLabel(id) &&
+            (!parts || parts.some((part) => part.id === id))))
+      )
+        select(id);
     }
     window.addEventListener("message", receive);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("message", receive);
+      unwatch();
     };
-  }, [source]);
+  }, [source, parts, url]);
   const hold = useHeld(Frame, {}, []);
   const plain = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(plain);
   const ask = useEffectEvent(action.overlap);
-  const [url, setUrl] = useState<string>();
   useEffect(() => {
     if (!plain) return;
     let active = true;
@@ -68,7 +112,7 @@ function Runtime({ source, retry }: { source: string; retry: () => void }) {
         display: "block",
         width: "100%",
         height: "100%",
-        background: "#151a22",
+        background: "var(--semantic-color-background-canvas)",
       }}
     />
   );

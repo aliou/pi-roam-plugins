@@ -6,6 +6,7 @@ import {
   sceneLimits,
   validCoordinate,
 } from "./scene-author.ts";
+import { validSceneLabel } from "./scene-label.ts";
 
 type Point = [number, number, number];
 
@@ -57,12 +58,7 @@ function list(value: unknown, limit: number, section: string): unknown[] {
 }
 
 function name(value: unknown) {
-  if (
-    typeof value !== "string" ||
-    !value.trim() ||
-    value.length > sceneLimits.label
-  )
-    invalid("label or ID");
+  if (!validSceneLabel(value)) invalid("label or ID");
   return value;
 }
 

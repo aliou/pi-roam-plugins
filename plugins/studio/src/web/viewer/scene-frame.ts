@@ -5,22 +5,50 @@ import {
   DirectionalLight,
   GridHelper,
   HemisphereLight,
+  LineBasicMaterial,
   PerspectiveCamera,
   Raycaster,
   Scene,
   Sphere,
+  SRGBColorSpace,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons";
+import { loadParts } from "./load-parts.ts";
 import { loadScene } from "./load-scene.ts";
+import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
 
-export async function mount(bundle: string, source: string) {
+export async function mount(
+  bundle: string,
+  source: string,
+  input: unknown,
+  theme: ViewerTheme,
+) {
   const status = document.getElementById("status");
   try {
-    const scene = await loadScene(bundle, source);
-    showScene(scene);
+    applyCssTheme(theme);
+    let updateGraphics:
+      | ((graphics: ViewerTheme["graphics"]) => void)
+      | undefined;
+    function receiveTheme(event: MessageEvent) {
+      if (event.source !== parent || !event.data?.theme) return;
+      theme = event.data.theme;
+      applyCssTheme(theme);
+      updateGraphics?.(theme.graphics);
+    }
+    window.addEventListener("message", receiveTheme);
+    window.addEventListener(
+      "pagehide",
+      () => window.removeEventListener("message", receiveTheme),
+      { once: true },
+    );
+    const cad = input !== undefined;
+    const scene = cad ? loadParts(input) : await loadScene(bundle, source);
+    updateGraphics = showScene(scene, cad);
+    updateGraphics(theme.graphics);
+    parent.postMessage({ selectedPart: null }, "*");
     if (status) status.hidden = true;
   } catch (error) {
     if (status)
@@ -29,19 +57,25 @@ export async function mount(bundle: string, source: string) {
   }
 }
 
-function showScene({
-  root,
-  parts,
-  views,
-  layers,
-}: Awaited<ReturnType<typeof loadScene>>) {
+function applyCssTheme(theme: ViewerTheme) {
+  const { style } = document.documentElement;
+  style.colorScheme = theme.scheme;
+  for (const key of Object.keys(themeTokens) as (keyof typeof themeTokens)[])
+    style.setProperty(`--${key}`, theme.css[key]);
+}
+
+function showScene(
+  { root, parts, views, layers }: Awaited<ReturnType<typeof loadScene>>,
+  cad: boolean,
+) {
   function element<T extends HTMLElement>(selector: string) {
     const node = document.querySelector<T>(selector);
     if (!node) throw new Error(`Missing scene control: ${selector}`);
     return node;
   }
   const stage = element<HTMLElement>("#stage");
-  const chips = element<HTMLElement>("#views");
+  const viewSelect = element<HTMLSelectElement>("#views");
+  const fitButton = element<HTMLButtonElement>("#fit");
   const partSelect = element<HTMLSelectElement>("#parts");
   const layerSelect = element<HTMLSelectElement>("#layers");
   const hide = element<HTMLButtonElement>("#hide");
@@ -49,6 +83,8 @@ function showScene({
   const show = element<HTMLButtonElement>("#show");
   const reset = element<HTMLButtonElement>("#reset");
   const actions = element<HTMLElement>("#actions");
+  const explode = element<HTMLInputElement>("#explode");
+  const dimensions = element<HTMLOutputElement>("#dimensions");
 
   root.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(root);
@@ -61,7 +97,8 @@ function showScene({
   const center = bounds.getCenter(new Vector3());
   const radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
   const scene = new Scene();
-  scene.background = new Color(0x151a22);
+  const background = new Color();
+  scene.background = background;
   scene.add(root, new HemisphereLight(0xe4eeff, 0x7d695b, 2));
   const key = new DirectionalLight(0xffefd7, 2.4);
   key.position.set(3, 5, 4);
@@ -69,15 +106,16 @@ function showScene({
   fill.position.set(-4, 2, -3);
   scene.add(key, fill);
 
-  const step = 10 ** Math.floor(Math.log10(radius / 4));
-  const grid = new GridHelper(step * 40, 40, 0x65768b, 0x323d4d);
+  const step = 10 ** Math.floor(Math.log10(radius / 2));
+  const divisions = 40;
+  const grid = new GridHelper(step * divisions, divisions);
   grid.position.set(
     Math.round(center.x / step) * step,
-    -radius * 0.0001,
+    (cad ? bounds.min.y : 0) - radius * 0.0001,
     Math.round(center.z / step) * step,
   );
   scene.add(grid);
-  const outline = new Box3Helper(new Box3(), 0x9cc8ff);
+  const outline = new Box3Helper(new Box3());
   outline.visible = false;
   scene.add(outline);
 
@@ -86,7 +124,7 @@ function showScene({
   const canvas = renderer.domElement;
   canvas.setAttribute(
     "aria-label",
-    "3D scene. Drag to orbit, scroll to zoom, or use the controls to select parts.",
+    "3D view. Drag or Shift plus arrows to orbit. Scroll or press plus and minus to zoom. F fits visible parts. Escape clears selection.",
   );
   canvas.tabIndex = 0;
   stage.prepend(canvas);
@@ -105,7 +143,31 @@ function showScene({
   controls.maxDistance = radius * 100;
   controls.listenToKeyEvents(canvas);
   const render = () => renderer.render(scene, camera);
-  controls.addEventListener("change", render);
+  let autoFit = false;
+  controls.addEventListener("change", () => {
+    autoFit = false;
+    render();
+  });
+
+  function applyGraphics({
+    canvas,
+    grid: gridColor,
+    axis,
+    accent,
+  }: ViewerTheme["graphics"]) {
+    background.setHex(canvas, SRGBColorSpace);
+    if (outline.material instanceof LineBasicMaterial)
+      outline.material.color.setHex(accent, SRGBColorSpace);
+    const colors = grid.geometry.getAttribute("color");
+    const line = new Color(gridColor);
+    const middle = new Color(axis);
+    for (let index = 0; index < colors.count; index++) {
+      const color = Math.floor(index / 4) === divisions / 2 ? middle : line;
+      colors.setXYZ(index, color.r, color.g, color.b);
+    }
+    colors.needsUpdate = true;
+    render();
+  }
 
   function aim(position: Vector3, target: Vector3) {
     camera.position.copy(position);
@@ -122,21 +184,55 @@ function showScene({
     render();
   }
 
-  function overview() {
+  const overviewDirection = new Vector3(1, 0.7, 1.2);
+  function fitAngle(aspect: number) {
     const vertical = (camera.fov * Math.PI) / 360;
-    const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
-    const distance = (radius * 1.12) / Math.sin(Math.min(vertical, horizontal));
+    return Math.min(vertical, Math.atan(Math.tan(vertical) * aspect));
+  }
+  function fit(direction: Vector3, box: Box3) {
+    const sphere = (box.isEmpty() ? bounds : box).getBoundingSphere(
+      new Sphere(),
+    );
+    const distance =
+      (Math.max(sphere.radius, 0.1) * 1.12) / Math.sin(fitAngle(camera.aspect));
     controls.maxDistance = Math.max(radius * 100, distance * 2);
     aim(
-      new Vector3(1, 0.7, 1.2).normalize().multiplyScalar(distance).add(center),
-      center,
+      direction.clone().normalize().multiplyScalar(distance).add(sphere.center),
+      sphere.center,
     );
+    autoFit = true;
+  }
+
+  function fitVisible(direction: Vector3) {
+    const box = new Box3();
+    for (const { object } of parts) {
+      if (object.visible) box.expandByObject(object);
+    }
+    fit(direction, box);
   }
 
   let selected = "";
   let isolated = "";
   const hidden = new Set<string>();
   const byObject = new Map(parts.map(({ id, object }) => [object, id]));
+  const partById = new Map(parts.map((part) => [part.id, part]));
+  const cadLayout = cad
+    ? parts.map(({ object }, index) => {
+        const box = new Box3().setFromObject(object);
+        const direction = box.getCenter(new Vector3()).sub(center);
+        if (direction.length() < radius * 0.01) {
+          const angle = (index * 2 * Math.PI) / parts.length;
+          direction.set(Math.cos(angle), 0, Math.sin(angle));
+        }
+        return { object, box, direction: direction.normalize() };
+      })
+    : [];
+  const cadById = new Map(
+    cadLayout.map((layout, index) => [parts[index]?.id, layout]),
+  );
+  const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+  dimensions.hidden = !cad;
+  element("#explode-control").hidden = !cad || parts.length < 2;
   partSelect.add(new Option("Select part…", ""));
   layerSelect.add(new Option("All layers", ""));
   for (const { id, label } of parts) partSelect.add(new Option(label, id));
@@ -152,13 +248,20 @@ function showScene({
         ? isolated === id
         : !hidden.has(id) && (!layer || layer.ids.includes(id));
     }
-    const active = parts.find(({ id }) => id === selected);
+    const active = partById.get(selected);
     outline.visible = active?.object.visible ?? false;
     if (active && outline.visible) {
       outline.box.setFromObject(active.object);
       outline.visible = !outline.box.isEmpty();
     }
     partSelect.value = selected;
+    if (cad) {
+      const size = (cadById.get(selected)?.box ?? bounds).getSize(
+        new Vector3(),
+      );
+      const xyz = [size.x, size.z, size.y].map((value) => format.format(value));
+      dimensions.value = `${active ? "Part" : "Assembly"} X × Y × Z: ${xyz.join(" × ")} mm`;
+    }
     hide.disabled = !active;
     hide.textContent = hidden.has(selected) ? "Unhide" : "Hide";
     isolate.disabled = !active;
@@ -170,6 +273,12 @@ function showScene({
     render();
   }
 
+  function select(id: string) {
+    if (id !== selected) parent.postMessage({ selectedPart: id || null }, "*");
+    selected = id;
+    updateVisibility();
+  }
+
   function showAll() {
     hidden.clear();
     isolated = "";
@@ -177,10 +286,7 @@ function showScene({
     updateVisibility();
   }
 
-  partSelect.onchange = () => {
-    selected = partSelect.value;
-    updateVisibility();
-  };
+  partSelect.onchange = () => select(partSelect.value);
   layerSelect.onchange = () => {
     isolated = "";
     updateVisibility();
@@ -195,22 +301,69 @@ function showScene({
     updateVisibility();
   };
   show.onclick = showAll;
-  reset.onclick = () => {
-    selected = "";
+  function updateExplode() {
+    const spacing = (explode.valueAsNumber / 100) * radius;
+    for (const { object, direction } of cadLayout)
+      object.position.copy(direction).multiplyScalar(spacing);
+    updateVisibility();
+  }
+  explode.oninput = updateExplode;
+  function resetView() {
+    select("");
     showAll();
-    overview();
-  };
-
-  function chip(label: string, activate: () => void) {
-    const button = document.createElement("button");
-    button.textContent = label;
-    button.onclick = activate;
-    chips.append(button);
+    explode.value = "0";
+    if (cad) updateExplode();
+    viewSelect.value = "";
+    fit(overviewDirection, bounds);
   }
-  chip("Overview", overview);
+  reset.onclick = resetView;
+  const fitCurrent = () =>
+    fitVisible(camera.position.clone().sub(controls.target));
+  fitButton.onclick = fitCurrent;
+  const cameras = new Map<string, () => void>();
+  function addView(label: string, activate: () => void) {
+    const id = String(cameras.size);
+    cameras.set(id, activate);
+    viewSelect.add(new Option(label, id));
+  }
+  viewSelect.add(new Option("Camera view…", ""));
+  addView("Overview", () => fitVisible(overviewDirection));
+  if (cad) {
+    addView("Top", () => fitVisible(new Vector3(0, 1, 0.000001)));
+    addView("Front", () => fitVisible(new Vector3(0, 0, 1)));
+    addView("Right", () => fitVisible(new Vector3(1, 0, 0)));
+  }
   for (const { label, position, target } of views) {
-    chip(label, () => aim(new Vector3(...position), new Vector3(...target)));
+    addView(label, () => {
+      autoFit = false;
+      aim(new Vector3(...position), new Vector3(...target));
+    });
   }
+  viewSelect.onchange = () => {
+    cameras.get(viewSelect.value)?.();
+    viewSelect.value = "";
+  };
+  canvas.setAttribute("aria-keyshortcuts", "F Escape + -");
+  canvas.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    switch (event.key.toLowerCase()) {
+      case "f":
+        fitCurrent();
+        break;
+      case "escape":
+        select("");
+        break;
+      case "+":
+        controls.dollyIn(0.85);
+        break;
+      case "-":
+        controls.dollyOut(0.85);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  });
 
   const ray = new Raycaster();
   let down: { id: number; x: number; y: number } | undefined;
@@ -243,7 +396,7 @@ function showScene({
     const hits = ray.intersectObjects(
       parts.map(({ object }) => object).filter((object) => object.visible),
     );
-    selected = "";
+    let picked = "";
     for (const hit of hits) {
       let id: string | undefined;
       for (
@@ -255,27 +408,37 @@ function showScene({
         if (id !== undefined) break;
       }
       if (id === undefined) continue;
-      selected = id;
+      picked = id;
       break;
     }
-    updateVisibility();
+    select(picked);
   };
 
   function resize() {
-    const width = Math.max(1, stage.clientWidth);
-    const height = Math.max(1, stage.clientHeight);
+    const width = stage.clientWidth;
+    const height = stage.clientHeight;
+    if (!width || !height) return;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
   }
   actions.hidden = false;
-  reset.disabled = false;
+  element("#camera").hidden = false;
   resize();
-  overview();
+  fit(overviewDirection, bounds);
   updateVisibility();
   const observer = new ResizeObserver(() => {
+    const before = fitAngle(camera.aspect);
     resize();
-    render();
+    const after = fitAngle(camera.aspect);
+    if (autoFit && after !== before) {
+      const offset = camera.position.clone().sub(controls.target);
+      offset.multiplyScalar(Math.sin(before) / Math.sin(after));
+      aim(offset.add(controls.target), controls.target);
+      autoFit = true;
+    } else {
+      render();
+    }
   });
   observer.observe(stage);
   window.addEventListener(
@@ -287,4 +450,5 @@ function showScene({
     },
     { once: true },
   );
+  return applyGraphics;
 }
