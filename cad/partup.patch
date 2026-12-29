@@ -447,23 +447,39 @@ diff --git a/src/lib.rs b/src/lib.rs
 diff --git a/src/render.rs b/src/render.rs
 --- a/src/render.rs
 +++ b/src/render.rs
-@@ -565,6 +565,26 @@
+@@ -558,6 +558,7 @@
+ /// Reuse it across views and clips. Preparing a new solid requires a new
+ /// preview. Dropping the preview releases its mesh.
+ pub struct Preview {
++    face_count: usize,
+     positions: Vec<Vec3>,
+     triangles: Vec<[u32; 3]>,
+     face_ranges: Vec<std::ops::Range<usize>>,
+@@ -566,6 +567,34 @@
  }
 
  impl Preview {
 +    pub fn triangle_positions(&self, remaining: &mut usize) -> Result<Vec<f32>> {
-+        if self.triangles.is_empty() {
-+            return Err(crate::Error::model("empty preview mesh"));
++        let covered = self.face_ranges.iter().filter(|range| !range.is_empty()).count();
++        if covered != self.face_count {
++            return Err(Error::render(format!(
++                "incomplete tessellation: only {covered} of {} faces have triangles",
++                self.face_count
++            )));
 +        }
-+        *remaining = remaining.checked_sub(self.triangles.len())
-+            .ok_or_else(|| crate::Error::model("triangle limit exceeded"))?;
++        if self.triangles.is_empty() {
++            return Err(Error::render("empty preview mesh"));
++        }
++        *remaining = remaining
++            .checked_sub(self.triangles.len())
++            .ok_or_else(|| Error::render("triangle limit exceeded"))?;
 +        let mut positions = Vec::with_capacity(self.triangles.len() * 9);
 +        for triangle in &self.triangles {
 +            for index in triangle {
 +                let p = self.positions[*index as usize];
 +                let xyz = [p.x as f32, p.y as f32, p.z as f32];
 +                if !xyz.iter().all(|n| n.is_finite()) {
-+                    return Err(crate::Error::model("non-finite preview vertex"));
++                    return Err(Error::render("non-finite preview vertex"));
 +                }
 +                positions.extend(xyz);
 +            }
@@ -474,3 +490,68 @@ diff --git a/src/render.rs b/src/render.rs
      /// Render a view from this mesh. Clipping never changes later views.
      pub fn render_png_with(&self, options: &RenderOptions) -> Result<Vec<u8>> {
          render_mesh(
+@@ -829,9 +858,11 @@
+         return Err(Error::render("empty solid"));
+     }
+     let edge_segments = extract_feature_edges(body, span);
++    let face_count = body.face_ids().count();
+     let fine_err = match mesh::tessellate(body, &mesh::MeshOptions::new(span / 3000., 0.12)) {
+         Ok(m) => {
+             return Ok(Preview {
++                face_count,
+                 positions: m.positions,
+                 triangles: m.triangles,
+                 face_ranges: m.faces.into_iter().map(|(_, r)| r).collect(),
+@@ -846,6 +877,7 @@
+             && !m.triangles.is_empty()
+         {
+             return Ok(Preview {
++                face_count,
+                 positions: m.positions,
+                 triangles: m.triangles,
+                 face_ranges: m.faces.into_iter().map(|(_, r)| r).collect(),
+@@ -875,6 +907,7 @@
+         )
+     };
+     Ok(Preview {
++        face_count,
+         positions,
+         triangles,
+         face_ranges,
+@@ -3221,9 +3254,28 @@
+     use std::{collections::BTreeMap, io::Read};
+
+     #[test]
++    fn triangle_positions_rejects_missing_face() {
++        use super::{Preview, Vec3};
++        let preview = Preview {
++            face_count: 2,
++            positions: vec![Vec3::ZERO, Vec3::X, Vec3::Y],
++            triangles: vec![[0, 1, 2]],
++            face_ranges: std::iter::once(0..1).collect(),
++            edge_segments: Vec::new(),
++            warnings: Vec::new(),
++        };
++        let err = preview.triangle_positions(&mut 100).unwrap_err();
++        assert_eq!(
++            err.message(),
++            "incomplete tessellation: only 1 of 2 faces have triangles"
++        );
++    }
++
++    #[test]
+     fn preview_reports_keep_fallback_warnings() {
+         use super::{Preview, Vec3};
+         let preview = Preview {
++            face_count: 1,
+             positions: vec![
+                 Vec3::new(0., 0., 0.),
+                 Vec3::new(1., 0., 0.),
+@@ -4323,6 +4375,7 @@
+         // Two triangles in the same face meeting at x = 0.000009999 vs 0.000010001
+         // (straddling WELD_CELL = 1e-5) plus a degenerate NaN triangle that must be skipped.
+         let preview = Preview {
++            face_count: 1,
+             positions: vec![
+                 Vec3::new(0.0, 0.0, 0.0),
+                 Vec3::new(0.000009999, 0.0, 0.0),

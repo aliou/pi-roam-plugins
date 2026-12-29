@@ -108,8 +108,8 @@ pub fn compile_project(entry: &str, sources_json: &str) -> Result<CadResult, JsE
             .iter()
             .map(|(id, part)| {
                 let positions = part
-                    .prepare_preview()?
-                    .triangle_positions(&mut remaining)
+                    .prepare_preview()
+                    .and_then(|preview| preview.triangle_positions(&mut remaining))
                     .map_err(|e| e.with_file(id))?;
                 Ok(CadPart {
                     id: id.clone(),
@@ -125,8 +125,8 @@ pub fn compile_project(entry: &str, sources_json: &str) -> Result<CadResult, JsE
         let part = partup::compile_part_memory(entry, &sources).map_err(model_error)?;
         let positions = part
             .prepare_preview()
-            .and_then(|p| p.triangle_positions(&mut remaining))
-            .map_err(model_error)?;
+            .and_then(|preview| preview.triangle_positions(&mut remaining))
+            .map_err(|e| model_error(e.with_file(entry)))?;
         let item = CadPart {
             id: entry.to_owned(),
             name: part.model().name.clone(),
@@ -135,9 +135,13 @@ pub fn compile_project(entry: &str, sources_json: &str) -> Result<CadResult, JsE
         };
         (vec![item], part.export_ap214())
     };
-    let step = step.map_err(model_error)?.into_bytes();
+    let step = step
+        .map_err(|e| model_error(e.with_file(entry)))?
+        .into_bytes();
     if step.len() > MAX_STEP_BYTES {
-        return Err(JsError::new("CAD STEP export exceeds 16 MiB"));
+        return Err(JsError::new(&format!(
+            "{entry}: CAD STEP export exceeds 16 MiB"
+        )));
     }
     Ok(CadResult { parts, step })
 }

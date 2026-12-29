@@ -8,7 +8,7 @@ const { parts, step } = await compile({ entry: "main.asm", files });
 
 - `parts`: one record per placed leaf, not per unique source. Each has a stable placement `id` (for example `carrier.pad[1]`), its part declaration `name`, and its `#rrggbb` `color` (neutral gray when unset). `positions` is a `Float32Array` of nonindexed XYZ triangles in millimeters, Z-up, with placement baked in. A single part uses its filename as its `id`.
 - `step`: a `Uint8Array` of the complete entry's STEP export. An assembly export is flattened at its declared joint settings; it does not preserve instance IDs or expose named poses. Use `parts` for selection and per-instance mesh export.
-- Compile, model check, tessellation, and STEP errors reject as `Error`. Partdown diagnostics include the source name and location where available. Asset imports (such as STL, STEP and SVG) cannot read disk; sibling `.part` references use `files`.
+- Compile, model check, tessellation, and STEP errors reject as `Error`. Mesh output requires triangles for every face. Partdown diagnostics include the source name and location where available. Asset imports (such as STL, STEP and SVG) cannot read disk; sibling `.part` references use `files`.
 
 The adapter caps the manifest at 128 files, 1 MiB per file, 4 MiB of serialized UTF-8 input, 128 placed leaves, 500,000 triangles, and 16 MiB of STEP. The WASM module caps linear memory at 512 MiB per instance. This does not cap worker time or allocations outside WASM. A dedicated worker must own timeouts and termination. Do not initialize this module in the scene worker or viewer frame.
 
@@ -38,4 +38,4 @@ The tests compile synthetic Partdown with the actual WASM engine. They do not re
 
 ## Licenses
 
-PartUp, PartUp IR, and the upstream WASM bridge use Apache-2.0. `cad/partup.patch` changes the source resolver and adds per-instance geometry to the in-memory assembly path. SpringRep and the locked Rust dependencies are covered by `cad/licenses/Dependencies.txt`. Embedded DejaVu outlines use `cad/licenses/DejaVu.txt`.
+PartUp, PartUp IR, and the upstream WASM bridge use Apache-2.0. `cad/partup.patch` adds in-memory source resolution and per-instance geometry, and prevents incomplete mesh export. `cad/licenses/Dependencies.txt` lists SpringRep and the normal WASM dependency tree; it does not list every crate in the lockfile. Embedded DejaVu outlines use `cad/licenses/DejaVu.txt`.
