@@ -22,6 +22,7 @@ import { OrbitControls } from "three/addons";
 import { updateCameraDepth } from "./camera-depth.ts";
 import { loadParts } from "./load-parts.ts";
 import { loadScene } from "./load-scene.ts";
+import { createPartSelection } from "./part-selection.ts";
 import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
 
 export async function mount(
@@ -266,7 +267,9 @@ function showScene(model: Awaited<ReturnType<typeof loadScene>>, cad: boolean) {
     fit(direction, box);
   }
 
-  let selected = "";
+  const selection = createPartSelection((selectedPart) =>
+    parent.postMessage({ selectedPart }, "*"),
+  );
   let isolated = "";
   const hidden = new Set<string>();
   const byObject = new Map<Object3D, string>();
@@ -313,6 +316,7 @@ function showScene(model: Awaited<ReturnType<typeof loadScene>>, cad: boolean) {
         ? isolated === id
         : !hidden.has(id) && (!layer || layer.ids.includes(id));
     }
+    const selected = selection.id;
     const active = partById.get(selected);
     outline.visible = active?.object.visible ?? false;
     if (active && outline.visible) {
@@ -339,8 +343,7 @@ function showScene(model: Awaited<ReturnType<typeof loadScene>>, cad: boolean) {
   }
 
   function select(id: string) {
-    if (id !== selected) parent.postMessage({ selectedPart: id || null }, "*");
-    selected = id;
+    selection.select(id);
     updateVisibility();
   }
 
@@ -358,11 +361,12 @@ function showScene(model: Awaited<ReturnType<typeof loadScene>>, cad: boolean) {
   };
   hide.onclick = () => {
     isolated = "";
+    const selected = selection.id;
     if (!hidden.delete(selected)) hidden.add(selected);
     updateVisibility();
   };
   isolate.onclick = () => {
-    isolated = isolated === selected ? "" : selected;
+    isolated = isolated === selection.id ? "" : selection.id;
     updateVisibility();
   };
   show.onclick = showAll;
@@ -516,12 +520,12 @@ function showScene(model: Awaited<ReturnType<typeof loadScene>>, cad: boolean) {
     radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
     placeGrid();
     indexParts();
-    if (!partById.has(selected)) selected = "";
+    selection.retain(partById);
     if (!partById.has(isolated)) isolated = "";
     for (const id of hidden) if (!partById.has(id)) hidden.delete(id);
-    updateClipping();
+    if (!autoFit) updateClipping();
     updateExplode();
-    parent.postMessage({ selectedPart: selected || null }, "*");
+    if (autoFit) fitVisible(camera.position.clone().sub(controls.target));
   }
   window.addEventListener(
     "pagehide",
