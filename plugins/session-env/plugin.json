@@ -1,0 +1,8 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "ad.session-env",
+  "version": "0.1.0",
+  "title": "Session env",
+  "description": "The session's conversation id, provider, model and reasoning level as ROAM_* environment variables in the coding tools' bash.",
+  "icon": "terminal"
+}

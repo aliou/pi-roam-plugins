@@ -8,6 +8,7 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - "@aliou/*"
 overrides:
+  "@earendil-works/chord": "1.12.0"
   "@earendil-works/pi-agent-core": "1.12.0"
   "@earendil-works/pi-ai": "1.12.0"
   "@earendil-works/pi-codemode": "1.12.0"
