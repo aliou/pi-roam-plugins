@@ -1,11 +1,6 @@
 import { ObjectLoader } from "three";
-import {
-  attributeRanges,
-  materialTypes,
-  objectTypes,
-  sceneLimits,
-  validCoordinate,
-} from "./scene-author.ts";
+import { sceneLimits, validCoordinate } from "../../scene-limits.ts";
+import { attributeRanges, materialTypes, objectTypes } from "./scene-author.ts";
 import { validSceneLabel } from "./scene-label.ts";
 
 type Point = [number, number, number];

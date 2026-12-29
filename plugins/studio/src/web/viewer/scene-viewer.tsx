@@ -6,8 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
+import type { CadPart } from "../../cad-output.ts";
 import { Frame } from "../../frame.ts";
-import type { CadPart } from "./load-parts.ts";
 import { validSceneLabel } from "./scene-label.ts";
 import { type ViewerTheme, watchViewerTheme } from "./viewer-theme.ts";
 

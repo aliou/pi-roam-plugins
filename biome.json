@@ -7,7 +7,14 @@
     }
   },
   "files": {
-    "includes": ["**/*.ts", "**/*.tsx", "**/*.css", "**/*.json"],
+    "includes": [
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.css",
+      "**/*.json",
+      "!!cad/.build",
+      "!!cad/generated"
+    ],
     "ignoreUnknown": true
   },
   "plugins": [

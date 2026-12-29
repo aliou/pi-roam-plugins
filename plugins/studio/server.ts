@@ -2,6 +2,8 @@ import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { studioPlugin } from "./plugin.ts";
+import { cadScript } from "./src/cad-route.generated.ts";
+import { cadBundle } from "./src/cad-runtime.generated.ts";
 import { Frame } from "./src/frame.ts";
 import { frameDocument } from "./src/web/viewer/frame-document.ts";
 export default defineFacet((host, self) => {
@@ -20,8 +22,20 @@ export default defineFacet((host, self) => {
     };
   });
   self.contribute(Http, {
-    csp: { "frame-src": ["'self'"] },
+    csp: { "frame-src": ["'self'"], "worker-src": ["'self'"] },
     routes: {
+      [`GET ${studioPlugin.route(cadScript)}`]: {
+        handler: async () => ({
+          kind: "html" as const,
+          body: cadBundle,
+          headers: {
+            "Content-Type": "text/javascript; charset=utf-8",
+            "Content-Security-Policy":
+              "default-src 'none'; script-src 'wasm-unsafe-eval'",
+            "Cache-Control": "private, max-age=31536000, immutable",
+          },
+        }),
+      },
       [`GET ${studioPlugin.route("frame")}`]: {
         handler: async (request) => ({
           kind: "html" as const,

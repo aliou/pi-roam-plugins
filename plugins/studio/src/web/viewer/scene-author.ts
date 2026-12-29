@@ -1,20 +1,8 @@
 import * as THREE from "three";
+import { sceneLimits, validCoordinate } from "../../scene-limits.ts";
 import { sceneLabelLimit, validSceneLabel } from "./scene-label.ts";
 
 type Point = readonly [number, number, number];
-
-export const sceneLimits = {
-  objects: 2000,
-  depth: 64,
-  elements: 1_000_000,
-  attributes: 16,
-  materials: 256,
-  groups: 256,
-  views: 32,
-  layers: 64,
-  label: sceneLabelLimit,
-  magnitude: 1_000_000_000,
-};
 
 export const objectTypes = new Set([
   "Group",
@@ -47,10 +35,6 @@ export const attributeRanges = new Map<string, readonly [number, number]>([
   ["Int32Array", [-2147483648, 2147483647]],
   ["Uint32Array", [0, 4294967295]],
 ]);
-
-export function validCoordinate(value: unknown): value is number {
-  return typeof value === "number" && Math.abs(value) <= sceneLimits.magnitude;
-}
 
 type SceneApi = {
   part(id: string, label: string, object: THREE.Object3D): void;

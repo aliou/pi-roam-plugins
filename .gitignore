@@ -2,4 +2,6 @@ node_modules/
 dist/
 *.tsbuildinfo
 .pnpm-store/
+plugins/studio/src/cad-route.generated.ts
+plugins/studio/src/cad-runtime.generated.ts
 plugins/studio/src/web/viewer/scene-runtime.generated.ts

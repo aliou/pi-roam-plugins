@@ -5,6 +5,8 @@ How to run these plugins on a Pi, and update them.
 ## Install
 
 Roam loads the plugins from a clone, so keep the folder where it is. This needs the Node version in `package.json` and pnpm, both in `nix develop`.
+Studio also needs the generated CAD kernel. Follow [Build and bundle](../cad/README.md#build-and-bundle)
+to generate `cad/generated/` before `pnpm install`, which runs Studio's build.
 
 ```sh
 git clone https://github.com/aliou/pi-roam-plugins
@@ -26,7 +28,10 @@ pi-roam apply
 ```
 
 Run `pi-roam apply` after editing a plugin too. Run `pnpm build` first when
-changing Studio's 3D viewer: it bundles Three.js for the isolated scene frame.
+changing Studio's viewer or compiler. The build bundles Three.js for the scene
+frame and packages the CAD kernel into a separate worker for the session host
+and the browser. The browser does not need a separate WASM download or a change
+to the scene frame's content security policy.
 
 ## Reopen 3D Builds prototype sessions
 
