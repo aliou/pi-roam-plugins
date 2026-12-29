@@ -1,0 +1,476 @@
+diff --git a/src/assembly.rs b/src/assembly.rs
+--- a/src/assembly.rs
++++ b/src/assembly.rs
+@@ -74,8 +74,27 @@
+     pub cylinders: Vec<[f64; 7]>,
+     pub checks: Vec<crate::ir::CheckResult>,
+     solid: Brep,
++    parts: BTreeMap<String, MemoryPart>,
+ }
++
++#[derive(Clone)]
++pub struct MemoryPart {
++    pub name: String,
++    pub color: Option<String>,
++    solid: Brep,
++}
++
++impl MemoryPart {
++    pub fn prepare_preview(&self) -> Result<crate::Preview> {
++        crate::render::tessellate_body_with_fallback(&self.solid)
++    }
++}
++
+ impl Assembly {
++    pub fn parts(&self) -> &BTreeMap<String, MemoryPart> {
++        &self.parts
++    }
++
+     /// Tessellate once for repeated views of this solid. The returned
+     /// preview owns its mesh and remains a snapshot if the design changes.
+     pub fn prepare_preview(&self) -> Result<crate::Preview> {
+@@ -746,6 +765,7 @@
+     uses_facets: bool,
+     sets: BTreeMap<String, Vec<Frame>>,
+     solid: Brep,
++    parts: BTreeMap<String, MemoryPart>,
+     frames: Frames,
+     checks: Vec<crate::ir::CheckResult>,
+ }
+@@ -762,6 +782,35 @@
+     }
+ }
+ impl Instance {
++    fn transform(&mut self, matrix: [[f64; 3]; 3], delta: Vec3) -> Result<()> {
++        self.solid
++            .transform_similar(matrix, delta)
++            .map_err(|e| Error::kernel(e.to_string()))?;
++        for part in self.parts.values_mut() {
++            part.solid
++                .transform_similar(matrix, delta)
++                .map_err(|e| Error::kernel(e.to_string()))?;
++        }
++        Ok(())
++    }
++
++    fn collect_parts(
++        &mut self,
++        prefix: &str,
++        parts: &mut BTreeMap<String, MemoryPart>,
++    ) -> Result<()> {
++        for (id, part) in std::mem::take(&mut self.parts) {
++            let id = if id.is_empty() { prefix.to_owned() } else { format!("{prefix}.{id}") };
++            if parts.insert(id, part).is_some() {
++                return Err(Error::model("duplicate placed part"));
++            }
++            if parts.len() > 128 {
++                return Err(Error::model("placed part count limit"));
++            }
++        }
++        Ok(())
++    }
++
+     fn place(&mut self, source: &Frame, target: &Frame, j: &Joint) -> Result<()> {
+         let source = compose(source, j.offset_b.as_ref());
+         let target = compose(target, j.offset_a.as_ref());
+@@ -783,9 +832,7 @@
+                 arr(rotate(v(axis)))[i]
+             })
+         });
+-        self.solid
+-            .transform_similar(matrix, delta)
+-            .map_err(|e| Error::kernel(e.to_string()))?;
++        self.transform(matrix, delta)?;
+         for f in self
+             .frames
+             .values_mut()
+@@ -800,6 +847,7 @@
+ }
+ struct Loader<'a> {
+     root: &'a Path,
++    sources: Option<&'a BTreeMap<String, String>>,
+     stack: BTreeSet<PathBuf>,
+     remaining: usize,
+     max_import_bytes: Option<u64>,
+@@ -817,18 +865,20 @@
+         if !validate_sibling_name(&u.file, &[ext]) {
+             return Err(Error::io("expected sibling component").with_byte(u.span));
+         }
+-        let (path, _) = resolve_sibling_file(
+-            self.root,
+-            &u.file,
+-            true,
+-            Some(1_048_576),
+-            "invalid component",
+-        )
+-        .map_err(|e| e.with_file(&u.file))?;
++        let (path, text) = if let Some(sources) = self.sources {
++            let text = sources.get(&u.file)
++                .ok_or_else(|| Error::io("missing in-memory component").with_file(&u.file))?;
++            (PathBuf::from(&u.file), text.clone())
++        } else {
++            let (path, _) = resolve_sibling_file(
++                self.root, &u.file, true, Some(1_048_576), "invalid component",
++            ).map_err(|e| e.with_file(&u.file))?;
++            let text = fs::read_to_string(&path).map_err(|e| Error::from(e).with_file(&u.file))?;
++            (path, text)
++        };
+         if !self.stack.insert(path.clone()) {
+             return Err(Error::model("cyclic component").with_file(&u.file));
+         }
+-        let text = fs::read_to_string(&path).map_err(|e| Error::from(e).with_file(&u.file))?;
+         let mut result = if u.nested {
+             let sub = parse(&text, &u.params).map_err(|e| e.in_file(&u.file, &text))?;
+             let inst = self.solve(sub).map_err(|e| e.in_file(&u.file, &text))?;
+@@ -840,13 +890,26 @@
+             inst
+         } else {
+             let part = crate::parse(&text).map_err(|e| e.in_file(&u.file, &text))?;
+-            let compiled = compile_component(&part, &u.params, &path, self.max_import_bytes)
+-                .map_err(|e| e.in_file(&u.file, &text))?;
++            let compiled = if let Some(sources) = self.sources {
++                crate::eval::compile_component_memory(&part, &u.params, &u.file, sources)
++            } else {
++                compile_component(&part, &u.params, &path, self.max_import_bytes)
++            }.map_err(|e| e.in_file(&u.file, &text))?;
+             if !compiled.model().pmi.is_empty() {
+                 return Err(Error::model("cannot flatten component PMI").with_file(&u.file));
+             }
+             let (m, solid) = compiled.into_parts();
++            let parts = if self.sources.is_some() {
++                BTreeMap::from([(String::new(), MemoryPart {
++                    name: m.name.clone(),
++                    color: m.metadata.color.clone(),
++                    solid: solid.clone(),
++                })])
++            } else {
++                BTreeMap::new()
++            };
+             Instance {
++                parts,
+                 relationships: Relationships::new(),
+                 uses_facets: m.uses_facets(),
+                 solid,
+@@ -859,8 +922,7 @@
+             let n = v(plane.world([0., 0.], 1.));
+             let reflect = |p: [f64; 3]| arr(v(p) - n * (2. * v(p).dot(n)));
+             result
+-                .solid
+-                .transform_similar(
++                .transform(
+                     [
+                         reflect([1., 0., 0.]),
+                         reflect([0., 1., 0.]),
+@@ -868,7 +930,7 @@
+                     ],
+                     Vec3::ZERO,
+                 )
+-                .map_err(|e| Error::kernel(e.to_string()).with_file(&u.file))?;
++                .map_err(|e| e.with_file(&u.file))?;
+             for f in result
+                 .frames
+                 .values_mut()
+@@ -896,6 +958,7 @@
+                 .values()
+                 .any(|r| matches!(r, Relationship::PinSlot { .. }));
+         let mut placed = BTreeMap::new();
++        let mut parts = BTreeMap::new();
+         let mut frames = plan.frames;
+         let mut sets = BTreeMap::<String, Vec<Frame>>::new();
+         let mut solid = Brep::new();
+@@ -969,6 +1032,7 @@
+                         let mut copy = instance.clone();
+                         copy.place(&source, target, &j)
+                             .map_err(|e| e.with_byte(j.span))?;
++                        copy.collect_parts(&format!("{}[{i}]", u.id), &mut parts)?;
+                         for (key, f) in copy.frames {
+                             frames.insert(format!("{}[{i}].{key}", u.id), f);
+                         }
+@@ -994,6 +1058,7 @@
+             } else if u.copies != 1 {
+                 return Err(Error::model("copies require a parent joint").with_byte(u.span));
+             }
++            instance.collect_parts(&u.id, &mut parts)?;
+             grounded = true;
+             for (k, f) in instance.frames {
+                 frames.insert(format!("{}.{}", u.id, k), f);
+@@ -1056,6 +1121,7 @@
+         }
+         let checks = verify_pose(&plan.checks, &placed)?;
+         Ok(Instance {
++            parts,
+             relationships,
+             uses_facets,
+             solid,
+@@ -1116,8 +1182,6 @@
+     max_import_bytes: Option<u64>,
+ ) -> Result<Assembly> {
+     let plan = parse(source, &numeric_overrides(overrides))?;
+-    let version = plan.version;
+-    let parameters = plan.parameters.clone();
+     let (root, stack) = match path.canonicalize() {
+         Ok(canon) if canon.is_dir() => (canon, BTreeSet::new()),
+         Ok(canon) => {
+@@ -1137,21 +1201,43 @@
+         }
+         Err(e) => return Err(e.into()),
+     };
++    finish_assembly(plan, Loader {
++        root: &root,
++        sources: None,
++        stack,
++        remaining: 128,
++        max_import_bytes,
++    }, enforce_checks)
++}
++
++pub fn compile_assembly_memory(entry: &str, sources: &BTreeMap<String, String>) -> Result<Assembly> {
++    let source = sources.get(entry).ok_or_else(|| Error::io("missing in-memory entry"))?;
++    let result = (|| {
++        let plan = parse(source, &BTreeMap::new())?;
++        finish_assembly(plan, Loader {
++            root: Path::new(""),
++            sources: Some(sources),
++            stack: BTreeSet::from([PathBuf::from(entry)]),
++            remaining: 128,
++            max_import_bytes: None,
++        }, true)
++    })();
++    result.map_err(|e| e.in_file(entry, source))
++}
++
++fn finish_assembly(plan: Plan, mut loader: Loader<'_>, enforce_checks: bool) -> Result<Assembly> {
++    let version = plan.version;
++    let parameters = plan.parameters.clone();
+     let name = plan.name.clone();
+     let Instance {
++        parts,
+         relationships,
+         solid,
+         frames,
+         uses_facets,
+         checks,
+         ..
+-    } = Loader {
+-        root: &root,
+-        stack,
+-        remaining: 128,
+-        max_import_bytes,
+-    }
+-    .solve(plan)?;
++    } = loader.solve(plan)?;
+     if enforce_checks && let Some(failed) = checks.iter().find(|c| !c.passed) {
+         return Err(Error::model(failed.detail.clone()).with_byte_opt(failed.byte));
+     }
+@@ -1180,6 +1266,7 @@
+     }
+     let faces = solid.face_ids().count();
+     Ok(Assembly {
++        parts,
+         relationships,
+         version,
+         parameters,
+diff --git a/src/assembly/coordinate.rs b/src/assembly/coordinate.rs
+--- a/src/assembly/coordinate.rs
++++ b/src/assembly/coordinate.rs
+@@ -971,6 +971,7 @@
+             effective_params_key = canonical_numeric_params_key(&ov.compiled_overrides);
+             let m = compiled.model();
+             let inst = Instance {
++                parts: BTreeMap::new(),
+                 relationships: Relationships::new(),
+                 uses_facets: m.uses_facets(),
+                 solid: compiled.solid().clone(),
+@@ -1006,6 +1007,7 @@
+             }
+             let (m, solid) = compiled.into_parts();
+             let inst = Instance {
++                parts: BTreeMap::new(),
+                 relationships: Relationships::new(),
+                 uses_facets: m.uses_facets(),
+                 solid,
+@@ -1041,6 +1043,7 @@
+     fn solve_nested(&mut self, plan: Plan) -> Result<Instance> {
+         let mut inner = Loader {
+             root: self.root,
++            sources: None,
+             stack: self.stack.clone(),
+             remaining: self.remaining,
+             max_import_bytes: self.max_import_bytes,
+@@ -1815,6 +1818,7 @@
+     };
+
+     let assembly = Assembly {
++        parts: BTreeMap::new(),
+         relationships,
+         version,
+         parameters,
+diff --git a/src/eval.rs b/src/eval.rs
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -886,7 +886,7 @@
+     let mut reversed = BTreeSet::new();
+     let mut cache = crate::step::SupportCache::with_incremental(part.version, incremental);
+     let mut loader = loader;
+-    let root = loader.as_ref().map(|l| l.root);
++    let root = loader.as_ref().and_then(|l| l.root);
+     let defaults = BTreeMap::new();
+     let mut tools = BTreeMap::new();
+     for import in &part.imports {
+@@ -3539,12 +3539,13 @@
+ }
+ mod imports;
+ pub use imports::{
++    compile_part_memory,
+     CompileOptions, compile_at, compile_at_report, compile_at_report_with_options,
+     compile_at_with_options, evaluate_at,
+ };
+ pub(crate) use imports::{
+     compile_at_report_with_cache, compile_at_report_with_cache_options, compile_at_with_cache,
+-    compile_component, resolve_sibling_file, validate_sibling_name,
++    compile_component, compile_component_memory, resolve_sibling_file, validate_sibling_name,
+ };
+ fn resolve(
+     part: &Part,
+diff --git a/src/eval/imports.rs b/src/eval/imports.rs
+--- a/src/eval/imports.rs
++++ b/src/eval/imports.rs
+@@ -125,6 +125,28 @@
+     compile_component_inner(part, overrides, source, true, max_import_bytes, None)
+ }
+
++pub fn compile_part_memory(entry: &str, sources: &BTreeMap<String, String>) -> Result<crate::Compiled> {
++    let source = sources.get(entry).ok_or_else(|| Error::io("missing in-memory entry"))?;
++    let part = crate::parse(source).map_err(|e| e.in_file(entry, source))?;
++    compile_component_memory(&part, &BTreeMap::new(), entry, sources)
++        .map_err(|e| e.in_file(entry, source))
++}
++
++pub(crate) fn compile_component_memory(
++    part: &Part,
++    overrides: &Overrides,
++    entry: &str,
++    sources: &BTreeMap<String, String>,
++) -> Result<crate::Compiled> {
++    Loader {
++        root: None,
++        sources: Some(sources),
++        stack: BTreeSet::from([entry.into()]),
++        remaining: 128,
++        max_import_bytes: None,
++    }.compiled_inner(part, overrides, true, None, false)
++}
++
+ const MAX_DEPENDENCY_DEPTH: usize = 16;
+ const MAX_SIBLING_READS: usize = 1024;
+
+@@ -232,7 +254,8 @@
+         Err(e) => return Err(e.into()),
+     };
+     let mut loader = Loader {
+-        root: &root,
++        root: Some(&root),
++        sources: None,
+         stack,
+         remaining: MAX_SIBLING_READS,
+         max_import_bytes,
+@@ -286,7 +309,8 @@
+         })
+ }
+ pub(super) struct Loader<'a> {
+-    pub(super) root: &'a Path,
++    pub(super) root: Option<&'a Path>,
++    sources: Option<&'a BTreeMap<String, String>>,
+     stack: BTreeSet<std::path::PathBuf>,
+     remaining: usize,
+     pub(super) max_import_bytes: Option<u64>,
+@@ -304,11 +328,22 @@
+             )));
+         }
+         self.remaining -= 1;
+-        let path = sibling(self.root, file)?;
++        let (path, text) = if let Some(sources) = self.sources {
++            if !validate_sibling_name(file, &[".part"]) {
++                return Err(Error::io(format!("expected sibling .part file: {file}")));
++            }
++            let text = sources.get(file)
++                .ok_or_else(|| Error::io(format!("missing in-memory dependency {file}")))?;
++            (file.into(), text.clone())
++        } else {
++            let root = self.root.ok_or_else(|| Error::io("missing design directory"))?;
++            let path = sibling(root, file)?;
++            let text = fs::read_to_string(&path)?;
++            (path, text)
++        };
+         if !self.stack.insert(path.clone()) {
+             return Err(Error::model(format!("cyclic dependency {file}")));
+         }
+-        let text = fs::read_to_string(&path)?;
+         Ok((path, text))
+     }
+
+@@ -342,9 +377,10 @@
+         if !validate_sibling_name(file, &[".svg", ".SVG"]) {
+             return Err(Error::io(format!("expected sibling .svg file: {file}")));
+         }
++        let root = self.root.ok_or_else(|| Error::io("SVG assets are unavailable in memory projects"))?;
+         let invalid = format!("invalid SVG dependency {file}");
+         let (path, _) =
+-            resolve_sibling_file(self.root, file, false, self.max_import_bytes, &invalid)?;
++            resolve_sibling_file(root, file, false, self.max_import_bytes, &invalid)?;
+         let text = fs::read_to_string(&path)?;
+         Ok(text)
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -26,8 +26,8 @@
+ pub use assembly::{
+     Assembly, AssemblyBaseline, AssemblyContract, AssemblyIntegrationReport, CheckContract,
+     CollisionPair, ComponentCache, ComponentContract, ComponentOverride, ContractParameter,
+-    FrameDrift, InterfaceChange, JointContract, PlacedComponentInfo, Relationship,
+-    compile_assembly, compile_assembly_report, compile_assembly_report_with_options,
++    FrameDrift, InterfaceChange, JointContract, MemoryPart, PlacedComponentInfo, Relationship,
++    compile_assembly, compile_assembly_memory, compile_assembly_report, compile_assembly_report_with_options,
+     compile_assembly_with, compile_assembly_with_options, inspect_assembly_contract,
+     integrate_assembly, is_assembly, validate_override_key,
+ };
+@@ -44,7 +44,7 @@
+ pub use error::{Error, ErrorKind, Location, NearestEdge, NearestFace, Result, SelectorCandidate};
+ pub use eval::{
+     CompileOptions, check_preamble, compile, compile_at, compile_at_report,
+-    compile_at_report_with_options, compile_at_with_options, compile_report, evaluate, evaluate_at,
++    compile_at_report_with_options, compile_at_with_options, compile_part_memory, compile_report, evaluate, evaluate_at,
+ };
+ pub use heal::{
+     HealMetrics, HealOptions, HealReport, ImportDiagnostics, heal_step, verify_step_roundtrip,
+diff --git a/src/render.rs b/src/render.rs
+--- a/src/render.rs
++++ b/src/render.rs
+@@ -565,6 +565,26 @@
+ }
+
+ impl Preview {
++    pub fn triangle_positions(&self, remaining: &mut usize) -> Result<Vec<f32>> {
++        if self.triangles.is_empty() {
++            return Err(crate::Error::model("empty preview mesh"));
++        }
++        *remaining = remaining.checked_sub(self.triangles.len())
++            .ok_or_else(|| crate::Error::model("triangle limit exceeded"))?;
++        let mut positions = Vec::with_capacity(self.triangles.len() * 9);
++        for triangle in &self.triangles {
++            for index in triangle {
++                let p = self.positions[*index as usize];
++                let xyz = [p.x as f32, p.y as f32, p.z as f32];
++                if !xyz.iter().all(|n| n.is_finite()) {
++                    return Err(crate::Error::model("non-finite preview vertex"));
++                }
++                positions.extend(xyz);
++            }
++        }
++        Ok(positions)
++    }
++
+     /// Render a view from this mesh. Clipping never changes later views.
+     pub fn render_png_with(&self, options: &RenderOptions) -> Result<Vec<u8>> {
+         render_mesh(
