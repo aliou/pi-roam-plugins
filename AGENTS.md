@@ -19,6 +19,7 @@ Run from the repository root inside `nix develop`. Build before typechecking: pa
 - Plugin package manifests declare `chord.plugins: ["."]`; the root manifest lists `chord.plugins: ["plugins/*"]`.
 - Plugin names use the `ad.` prefix (e.g. `ad.notes` in `plugin.json`).
 - A plugin adds a document, entry, or extension name only after checking it does not collide with Pi Roam's own or another installed plugin's.
+- Use Roam's `--semantic-color-*` properties for UI colors, including viewer controls, canvas backgrounds, grids and selection. For isolated frames and WebGL, resolve them in the host and pass updates on theme changes. Keep model materials independent of the UI theme.
 
 ## Documentation
 
