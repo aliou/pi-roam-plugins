@@ -33,6 +33,22 @@ export function useSide({
   const [wanted, setWanted] = usePageSlot(SideOpen);
   const [openEmpty, setOpenEmpty] = useState<boolean>();
   const [previous, setPrevious] = useState<PaneId>();
+  const known = useRef(panes);
+  useEffect(() => {
+    const before = known.current;
+    known.current = panes;
+    if (panes.length <= before.length) return;
+    const added = panes.find(
+      (view) => view.closable && !before.some((old) => old.pane === view.pane),
+    );
+    if (!added) return;
+    setPrevious(added.pane);
+    if (
+      panes.some((view) => view.closable && view.pane === focused) &&
+      focused !== added.pane
+    )
+      onFocus(added.pane, { by: "tab" });
+  }, [panes, focused, onFocus]);
   const arrangement = arrange(panes, tree, focused, previous);
   const shown = arrangement?.shown?.pane;
   if (shown !== previous) setPrevious(shown);

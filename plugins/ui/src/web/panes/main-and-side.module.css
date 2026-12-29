@@ -57,6 +57,15 @@
   visibility: hidden;
 }
 
+.root[data-side-expanded] > .main {
+  display: none;
+}
+
+.root[data-side-expanded] > .side {
+  border-inline-start: 0;
+  --side-start-room: var(--start-room, 0px);
+}
+
 .sideIcon {
   transform: scaleX(-1);
 }

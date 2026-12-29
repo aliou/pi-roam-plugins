@@ -6,6 +6,7 @@ export function Divider({
   value,
   min,
   max,
+  onCancel,
   onDrag,
   onDrop,
   onStep,
@@ -14,6 +15,7 @@ export function Divider({
   readonly value: number;
   readonly min: number;
   readonly max: number;
+  readonly onCancel: () => void;
   readonly onDrag: (x: number) => void;
   readonly onDrop: (x: number) => void;
   readonly onStep: (direction: number) => void;
@@ -38,6 +40,7 @@ export function Divider({
       aria-valuenow={value}
       className={styles.divider}
       onKeyDown={step}
+      onLostPointerCapture={onCancel}
       onPointerDown={(event) =>
         event.currentTarget.setPointerCapture(event.pointerId)
       }

@@ -1,6 +1,12 @@
 import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import type { RefObject } from "react";
+import { type RefObject, useCallback, useState } from "react";
 import { MAX_SHARE, MIN_SHARE, SideShare } from "./page-slots.ts";
+import {
+  resizeSide,
+  sideShare,
+  sideSizing,
+  toggleSideExpansion,
+} from "./side-sizing.ts";
 
 const STEP = 2;
 
@@ -8,18 +14,38 @@ function within(share: number): number {
   return Math.min(MAX_SHARE, Math.max(MIN_SHARE, Math.round(share)));
 }
 
-export function useSideShare(root: RefObject<HTMLElement | null>) {
-  const [share, setShare] = usePageSlot(SideShare);
+export function useSideShare(
+  root: RefObject<HTMLElement | null>,
+  pane: string | undefined,
+) {
+  const [saved, setSaved] = usePageSlot(SideShare);
+  const [requests, setRequests] = useState(0);
+  const requestWide = useCallback(() => {
+    setRequests((count) => count + 1);
+    return () => setRequests((count) => count - 1);
+  }, []);
+  const wide = pane !== undefined && requests > 0;
+  const [before, setSizing] = useState(() => sideSizing(undefined, pane, wide));
+  const sizing = sideSizing(before, pane, wide);
+  if (sizing !== before) setSizing(sizing);
+  const share = sideShare(sizing, saved);
   const shareAt = (x: number) => {
     if (root.current === null) return share;
     const box = root.current.getBoundingClientRect();
     return within(((box.right - x) / box.width) * 100);
   };
+  const resize = (next: number) => {
+    if (!wide) setSaved(next);
+    setSizing(resizeSide(sizing, next));
+  };
   return {
     share,
-    drag: (x: number) =>
-      root.current?.style.setProperty("--side-share", `${shareAt(x)}%`),
-    drop: (x: number) => setShare(shareAt(x)),
-    step: (direction: number) => setShare(within(share + direction * STEP)),
+    expanded: sizing.expanded,
+    requestWide,
+    toggleExpanded: () => setSizing(toggleSideExpansion),
+    drag: (x: number) => setSizing({ ...sizing, preview: shareAt(x) }),
+    cancel: () => setSizing((current) => ({ ...current, preview: undefined })),
+    drop: (x: number) => resize(shareAt(x)),
+    step: (direction: number) => resize(within(share + direction * STEP)),
   };
 }

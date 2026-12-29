@@ -5,7 +5,8 @@
   gap: 0.125rem;
   box-sizing: border-box;
   block-size: var(--title-row-block-size, 2.5rem);
-  padding-inline: 0.5rem calc(0.5rem + var(--end-room, 0px));
+  padding-inline: calc(0.5rem + var(--side-start-room, 0px))
+    calc(0.5rem + var(--end-room, 0px));
   border-block-end: 1px solid var(--semantic-color-border-secondary);
 }
 

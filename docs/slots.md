@@ -75,6 +75,21 @@ The menu then lists Roam's other views and the session's things that are not ope
 
 Phones don't show this slot yet; see `docs/phone.md`.
 
+### Requesting a wider side view
+
+Call `useWideSide()` from `plugins/ui/src/contract.web.ts` in the side
+view's component. Import it by relative path, like `SideItem`. The hook takes
+no arguments and does nothing outside a visible desktop `ad.ui` side view.
+
+The side takes at least 72% of the split while the view requests it. Dragging
+the divider or resizing it with the keyboard overrides that width for the
+current showing. Hiding or closing the view, or switching to another view,
+ends the override without changing the saved split.
+
+**Expand side view** hides the chat. **Show chat** restores the split. Neither
+action unmounts the chat or the active view. Switching or hiding the view ends
+expansion.
+
 ## Changing the contract
 
 Changing the shape of a part needs a higher `version` on `UiParts`.

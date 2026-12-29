@@ -4,6 +4,8 @@ import type { ComponentType, ReactNode } from "react";
 import { uiPlugin } from "../plugin.ts";
 import { uiWeb } from "./web/web-plugin.ts";
 
+export { useWideSide } from "./wide.web.ts";
+
 export type SessionPlaceProps = { readonly session: SessionId };
 
 export type UiPart = { readonly part: string; readonly order: number } & (

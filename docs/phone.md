@@ -4,6 +4,9 @@ What `ad.ui` does on a wide screen and not yet on a phone. Remove an entry when 
 
 On a phone there is no side. The views button in the top bar opens a menu (`plugins/ui/src/web/views/views-button.tsx`), and a view covers the chat, with Back and close buttons.
 
+`useWideSide()` has no effect on phones. **Expand side view** and **Show chat**
+are desktop split controls, not part of phone view navigation.
+
 ## Views menu
 
 - **`side-items` parts don't show.** Rows and groups from other plugins are missing. The menu lists Roam's own views and the session's things instead.
