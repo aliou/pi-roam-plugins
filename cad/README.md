@@ -1,4 +1,4 @@
-# Formwork CAD
+# Studio CAD
 
 Compile a named, in-memory Partdown project to selectable meshes and STEP. Run `compile({ entry, files })` from `cad/index.ts` inside a dedicated worker. It accepts both Partdown 2 and 3, with a `.part` or `.asm` entry and sibling sources keyed by filename.
 
@@ -10,7 +10,7 @@ const { parts, step } = await compile({ entry: "main.asm", files });
 - `step`: a `Uint8Array` of the complete entry's STEP export. An assembly export is flattened at its declared joint settings; it does not preserve instance IDs or expose named poses. Use `parts` for selection and per-instance mesh export.
 - Compile, model check, tessellation, and STEP errors reject as `Error`. Partdown diagnostics include the source name and location where available. Asset imports (such as STL, STEP and SVG) cannot read disk; sibling `.part` references use `files`.
 
-The adapter caps the manifest at 128 files, 1 MiB per file, 4 MiB of serialized UTF-8 input, 128 placed leaves, 500,000 triangles, and 16 MiB of STEP. Output caps apply after kernel work; they do not bound kernel time or peak memory. A dedicated worker must own timeouts and termination. Do not initialize this module in the scene worker or viewer frame.
+The adapter caps the manifest at 128 files, 1 MiB per file, 4 MiB of serialized UTF-8 input, 128 placed leaves, 500,000 triangles, and 16 MiB of STEP. The WASM module caps linear memory at 512 MiB per instance. This does not cap worker time or allocations outside WASM. A dedicated worker must own timeouts and termination. Do not initialize this module in the scene worker or viewer frame.
 
 ## Build and bundle
 

@@ -128,6 +128,14 @@ test("rejects a cycle in named part dependencies", async () => {
   }), { name: "Error", message: /cyclic dependency block\.part/ });
 });
 
+test("rejects an external SVG asset instead of opening it", async () => {
+  const block = files["block.part"].replace("rect(width, 2 mm)", 'import("shape.svg")');
+  await assert.rejects(compile({
+    entry: "block.part",
+    files: { "block.part": block },
+  }), { name: "Error", message: /SVG assets are unavailable in memory projects/ });
+});
+
 test("rejects files that exceed the UTF-8 byte limit", async () => {
   await assert.rejects(compile({
     entry: "block.part",

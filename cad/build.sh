@@ -19,7 +19,8 @@ export CARGO_ENCODED_RUSTFLAGS
 CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s' \
   "--remap-path-prefix=$source_dir=/partup" \
   "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo")
-cargo build --locked --offline --release --target wasm32-unknown-unknown \
-  --target-dir "$target" --manifest-path "$source_dir/web/wasm/Cargo.toml"
+cargo rustc --lib --locked --offline --release --target wasm32-unknown-unknown \
+  --target-dir "$target" --manifest-path "$source_dir/web/wasm/Cargo.toml" \
+  -- -C link-arg=--max-memory=536870912
 wasm-bindgen --target web --remove-name-section --out-dir "$cad/generated" \
   "$target/wasm32-unknown-unknown/release/partup_wasm.wasm"
