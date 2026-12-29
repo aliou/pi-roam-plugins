@@ -111,7 +111,7 @@ function showScene(
   const grid = new GridHelper(step * divisions, divisions);
   grid.position.set(
     Math.round(center.x / step) * step,
-    (cad ? bounds.min.y : 0) - radius * 0.0001,
+    bounds.min.y - radius * 0.01,
     Math.round(center.z / step) * step,
   );
   scene.add(grid);
@@ -144,8 +144,12 @@ function showScene(
   controls.listenToKeyEvents(canvas);
   const render = () => renderer.render(scene, camera);
   let autoFit = false;
+  let aiming = false;
   controls.addEventListener("change", () => {
-    autoFit = false;
+    if (!aiming) {
+      autoFit = false;
+      viewSelect.value = "";
+    }
     render();
   });
 
@@ -180,7 +184,9 @@ function showScene(
       distance + target.distanceTo(center) + radius * 4,
     );
     camera.updateProjectionMatrix();
+    aiming = true;
     controls.update();
+    aiming = false;
     render();
   }
 
@@ -317,8 +323,10 @@ function showScene(
     fit(overviewDirection, bounds);
   }
   reset.onclick = resetView;
-  const fitCurrent = () =>
+  function fitCurrent() {
+    viewSelect.value = "";
     fitVisible(camera.position.clone().sub(controls.target));
+  }
   fitButton.onclick = fitCurrent;
   const cameras = new Map<string, () => void>();
   function addView(label: string, activate: () => void) {
@@ -341,7 +349,6 @@ function showScene(
   }
   viewSelect.onchange = () => {
     cameras.get(viewSelect.value)?.();
-    viewSelect.value = "";
   };
   canvas.setAttribute("aria-keyshortcuts", "F Escape + -");
   canvas.addEventListener("keydown", (event) => {
@@ -435,7 +442,6 @@ function showScene(
       const offset = camera.position.clone().sub(controls.target);
       offset.multiplyScalar(Math.sin(before) / Math.sin(after));
       aim(offset.add(controls.target), controls.target);
-      autoFit = true;
     } else {
       render();
     }
