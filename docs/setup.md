@@ -31,7 +31,8 @@ Run `pi-roam apply` after editing a plugin too. Run `pnpm build` first when
 changing Studio's viewer or compiler. The build bundles Three.js for the scene
 frame and packages the CAD kernel into a separate worker for the session host
 and the browser. The browser does not need a separate WASM download or a change
-to the scene frame's content security policy.
+to the scene frame's content security policy. The signed-in page requests a
+single-use URL for each CAD worker; the worker response is not cached.
 
 ## Reopen 3D Builds prototype sessions
 

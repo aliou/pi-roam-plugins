@@ -1,12 +1,11 @@
-import { studioPlugin } from "../../plugin.ts";
 import type { WorkerReply } from "../cad-output.ts";
-import { cadScript } from "../cad-route.generated.ts";
 
 export function startWorker(
+  address: string,
   receive: (reply: WorkerReply) => void,
   fail: (error: Error) => void,
 ) {
-  const worker = new Worker(studioPlugin.route(cadScript), {
+  const worker = new Worker(address, {
     name: "studio-cad",
   });
   worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => receive(data);
