@@ -23,8 +23,8 @@ importers:
   .:
     devDependencies:
       '@aliou/biome-plugins':
-        specifier: ^0.19.0
-        version: 0.19.0(@biomejs/biome@2.6.12)
+        specifier: ^0.21.0
+        version: 0.21.0(@biomejs/biome@2.6.12)
       '@biomejs/biome':
         specifier: ^2.6.12
         version: 2.6.12
@@ -104,10 +104,10 @@ importers:
 
 packages:
 
-  '@aliou/biome-plugins@0.19.0':
-    resolution: {integrity: sha512-pdSdF1X8B+ScGofPNqMFCdLW8Lb2ttctMcbVvHbd6tEnPmnOrZjU+8NmYhH7Hzd6ehwFdNqqAsInvFuZVISjUw==}
+  '@aliou/biome-plugins@0.21.0':
+    resolution: {integrity: sha512-bpXUSYMgF9ZlDxD7jZWpGasrwlD8wZ0q4XkAO4N3kugh1ZdLUh/nXoKo7EAekmuNnZ5rRadbj86cEK+WcStmKA==}
     peerDependencies:
-      '@biomejs/biome': '>=2.6.0'
+      '@biomejs/biome': '>=2.6.4'
 
   '@anthropic-ai/sdk@0.129.0':
     resolution: {integrity: sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw==}
@@ -1402,7 +1402,7 @@ packages:
 
 snapshots:
 
-  '@aliou/biome-plugins@0.19.0(@biomejs/biome@2.6.12)':
+  '@aliou/biome-plugins@0.21.0(@biomejs/biome@2.6.12)':
     dependencies:
       '@biomejs/biome': 2.6.12
 
