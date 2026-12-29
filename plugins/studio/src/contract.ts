@@ -28,6 +28,7 @@ export const Revision = obj({
 export type Revision = Static<typeof Revision>;
 export type Draft = Static<typeof Draft>;
 export const Manifest = obj({ revisions: arr(Revision) });
+export const maxParameterEdits = 64;
 const Apply = obj({
   artifact: id,
   base: int({ min: 1 }),
@@ -36,7 +37,7 @@ const Apply = obj({
     obj({ file: id, name: str({ min: 1, max: 200000 }), value: num() }),
     {
       min: 1,
-      max: 64,
+      max: maxParameterEdits,
     },
   ),
 });

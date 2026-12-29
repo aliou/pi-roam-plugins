@@ -31,3 +31,110 @@
   min-height: 0;
   position: relative;
 }
+.inspector {
+  background: var(--semantic-color-background-surface);
+  border-top: 1px solid var(--semantic-color-border-secondary);
+  color: var(--semantic-color-text-primary);
+  flex: 0 1 auto;
+  font-size: 13px;
+  max-height: 45%;
+  overflow: auto;
+  padding: 10px 14px;
+}
+.toolbar,
+.exports,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.toolbar {
+  justify-content: space-between;
+  row-gap: 8px;
+}
+.status {
+  color: var(--semantic-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.status small,
+.field small {
+  display: block;
+  color: var(--semantic-color-text-secondary);
+}
+.exportHint {
+  color: var(--semantic-color-text-secondary);
+}
+.inspector button,
+.number input {
+  background: var(--semantic-color-background-canvas);
+  border: 1px solid var(--semantic-color-border-primary);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.inspector button:disabled {
+  opacity: 0.55;
+}
+.inspector button:not(:disabled) {
+  cursor: pointer;
+}
+.inspector button:not(:disabled):hover {
+  background: var(--semantic-color-background-fill-ghost-hover);
+}
+.inspector .apply {
+  background: var(--semantic-color-background-fill-primary);
+  border-color: transparent;
+  color: var(--semantic-color-text-on-primary-fill);
+}
+.inspector .apply:not(:disabled):hover {
+  background: var(--semantic-color-background-fill-primary-hover);
+}
+.inspector :is(button, input):focus-visible {
+  outline: 2px solid var(--semantic-color-focus-ring);
+  outline-offset: 2px;
+}
+.parameters,
+.exports {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0;
+}
+.parameters {
+  border-top: 1px solid var(--semantic-color-border-secondary);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 6px 12px;
+  padding-block: 8px 2px;
+}
+.field {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.number {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+.number input {
+  width: 5.5rem;
+}
+.number input:invalid {
+  border-color: var(--semantic-color-text-negative);
+}
+.error {
+  color: var(--semantic-color-text-negative);
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -22,6 +22,10 @@ import { studioPlugin } from "../../plugin.ts";
 import { Library } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
+import { readProject } from "../project.ts";
+import type { ParameterEdit } from "./cad-draft.ts";
+import { CadEditor } from "./cad-editor.tsx";
+import { displayedRevision } from "./cad-revision.ts";
 import styles from "./pane.module.css";
 import { PlateDownload } from "./plate-download.tsx";
 import { SceneViewer } from "./viewer/scene-viewer.tsx";
@@ -85,76 +89,129 @@ export function BuildItems({ session }: SessionPlaceProps) {
 }
 export function BuildPane({ session, route }: SidePartProps<string>) {
   useWideSide();
+  return (
+    <DesignPane
+      key={`${session}:${route.value}`}
+      session={session}
+      artifact={route.value}
+    />
+  );
+}
+
+function DesignPane({
+  session,
+  artifact,
+}: {
+  session: SessionId;
+  artifact: string;
+}) {
   const { t } = useMessages(messages);
   const library = useLibrary(session);
   const [selected, select] = useState("");
   const rows =
     library?.data.manifest.revisions.filter(
-      (row) => row.artifact === route.value,
+      (row) => row.artifact === artifact,
     ) ?? [];
-  const row = rows.find((item) => item.task === selected) ?? rows.at(-1);
+  const latest = rows.at(-1);
+  const row = displayedRevision(rows, selected);
   const task = row?.task;
   const plain = library?.can.read;
   const action = useAction(plain);
+  const send = library?.can.send;
+  const applyAction = useAction(send);
   const ask = useEffectEvent(action.overlap);
   const [loaded, setLoaded] = useState<{ task: string; source?: string }>();
   useEffect(() => {
     if (!task || !plain) return;
     let active = true;
     void ask((ctx) => plain.source({ task }, ctx)).then((result) => {
-      if (active)
-        setLoaded(
-          result.kind === "done" ? { task, source: result.value } : { task },
-        );
+      if (!active) return;
+      if (result.kind === "done") setLoaded({ task, source: result.value });
+      else setLoaded((last) => (last?.task === task ? last : { task }));
     });
     return () => {
       active = false;
     };
   }, [task, plain]);
-  const plate = useMemo(
-    () => (loaded?.source ? readPlate(loaded.source) : undefined),
-    [loaded],
-  );
+  const source = loaded?.source;
+  const design = useMemo(() => {
+    if (!source) return;
+    try {
+      const project = readProject(source);
+      return project ? { project } : { plate: readPlate(source) };
+    } catch (error) {
+      return { error: String(error) };
+    }
+  }, [source]);
   if (!row || !loaded || loaded.task !== task)
-    return <p>{t(library && !row ? "missing" : "loading")}</p>;
-  if (!loaded.source) return <p>{t("missing")}</p>;
+    return (
+      <p role="status">
+        {t(library && !row && !selected ? "missing" : "loading")}
+      </p>
+    );
+  if (!loaded.source || !design) return <p>{t("missing")}</p>;
+  const { project, plate, error } = design;
+  const name = `${row.title}-v${row.version}`;
+  const pastRevision = row.task !== latest?.task;
+  const apply =
+    !pastRevision && send
+      ? async (edits: ParameterEdit[]) => {
+          const result = await applyAction.run((ctx) =>
+            send.apply(
+              { artifact, base: row.version, task: row.task, edits },
+              ctx,
+            ),
+          );
+          return result.kind === "done" ? result.value : undefined;
+        }
+      : undefined;
   return (
     <section className={styles.pane}>
       <header>
         <strong>{row.title}</strong>
-        {plate ? (
-          <PlateDownload
-            stl={plate.stl}
-            name={`${row.title}-v${row.version}.stl`}
-          />
-        ) : null}
+        {plate ? <PlateDownload stl={plate.stl} name={`${name}.stl`} /> : null}
         <select
           aria-label={t("history")}
           value={selected}
           onChange={(event) => select(event.currentTarget.value)}
         >
           <option value="">
-            {t("latest")} · v{rows.at(-1)?.version}
+            {t("latest")} · v{latest?.version}
           </option>
-          {rows
-            .slice(0, -1)
-            .reverse()
-            .map((item) => (
-              <option key={item.task} value={item.task}>
-                v{item.version}
-              </option>
-            ))}
+          {rows.toReversed().map((item) => (
+            <option key={item.task} value={item.task}>
+              v{item.version}
+            </option>
+          ))}
         </select>
-        <a
-          download={`${row.title}-v${row.version}.js`}
-          href={`data:text/plain;charset=utf-8,${encodeURIComponent(loaded.source)}`}
-        >
-          {t("download")}
-        </a>
+        {!project && !error && (
+          <a
+            download={`${name}.js`}
+            href={`data:text/plain;charset=utf-8,${encodeURIComponent(loaded.source)}`}
+          >
+            {t("download")}
+          </a>
+        )}
       </header>
-      <div className={styles.canvas}>
-        <SceneViewer source={plate?.source ?? loaded.source} />
-      </div>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : project ? (
+        <CadEditor
+          key={row.task}
+          project={project}
+          name={name}
+          apply={apply}
+          pastRevision={pastRevision}
+          onEdit={() => select(row.task)}
+          onSaved={({ task }) => select(task)}
+        />
+      ) : (
+        <div className={styles.canvas}>
+          <SceneViewer source={plate?.source ?? loaded.source} />
+        </div>
+      )}
     </section>
   );
 }
