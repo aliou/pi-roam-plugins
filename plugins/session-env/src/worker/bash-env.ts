@@ -1,8 +1,4 @@
-import type {
-  Agent,
-  ExecutionEnv,
-  Wrap,
-} from "@earendil-works/pi-roam/v1/worker";
+import type { ExecutionEnv, Wrap } from "@earendil-works/pi-roam/v1/worker";
 
 function withSessionEnv(
   env: ExecutionEnv,
