@@ -1,11 +1,14 @@
 import {
   Box3,
   Box3Helper,
+  BufferGeometry,
   Color,
   DirectionalLight,
   GridHelper,
   HemisphereLight,
   LineBasicMaterial,
+  Material,
+  type Object3D,
   PerspectiveCamera,
   Raycaster,
   Scene,
@@ -16,6 +19,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons";
+import { updateCameraDepth } from "./camera-depth.ts";
 import { loadParts } from "./load-parts.ts";
 import { loadScene } from "./load-scene.ts";
 import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
@@ -27,33 +31,56 @@ export async function mount(
   theme: ViewerTheme,
 ) {
   const status = document.getElementById("status");
+  const cad = input !== undefined;
+  let runtime: ReturnType<typeof showScene> | undefined;
+  function report(error: unknown) {
+    if (!status) return;
+    status.textContent =
+      error instanceof Error ? error.message : "Unable to display scene.";
+    status.hidden = false;
+  }
+  function showParts(parts: unknown) {
+    try {
+      const model = loadParts(parts);
+      if (runtime) runtime.replaceParts(model);
+      else {
+        runtime = showScene(model, true);
+        runtime.applyGraphics(theme.graphics);
+        parent.postMessage({ selectedPart: null }, "*");
+      }
+      if (status) status.hidden = true;
+    } catch (error) {
+      report(error);
+    }
+  }
   try {
     applyCssTheme(theme);
-    let updateGraphics:
-      | ((graphics: ViewerTheme["graphics"]) => void)
-      | undefined;
-    function receiveTheme(event: MessageEvent) {
-      if (event.source !== parent || !event.data?.theme) return;
-      theme = event.data.theme;
-      applyCssTheme(theme);
-      updateGraphics?.(theme.graphics);
+    function receive(event: MessageEvent) {
+      if (event.source !== parent) return;
+      if (event.data?.theme) {
+        theme = event.data.theme;
+        applyCssTheme(theme);
+        runtime?.applyGraphics(theme.graphics);
+      }
+      if (cad && event.data?.parts !== undefined) showParts(event.data.parts);
     }
-    window.addEventListener("message", receiveTheme);
+    window.addEventListener("message", receive);
     window.addEventListener(
       "pagehide",
-      () => window.removeEventListener("message", receiveTheme),
+      () => window.removeEventListener("message", receive),
       { once: true },
     );
-    const cad = input !== undefined;
-    const scene = cad ? loadParts(input) : await loadScene(bundle, source);
-    updateGraphics = showScene(scene, cad);
-    updateGraphics(theme.graphics);
+    if (cad) {
+      showParts(input);
+      return;
+    }
+    const model = await loadScene(bundle, source);
+    runtime = showScene(model, false);
+    runtime.applyGraphics(theme.graphics);
     parent.postMessage({ selectedPart: null }, "*");
     if (status) status.hidden = true;
   } catch (error) {
-    if (status)
-      status.textContent =
-        error instanceof Error ? error.message : "Unable to display scene.";
+    report(error);
   }
 }
 
@@ -64,10 +91,33 @@ function applyCssTheme(theme: ViewerTheme) {
     style.setProperty(`--${key}`, theme.css[key]);
 }
 
-function showScene(
-  { root, parts, views, layers }: Awaited<ReturnType<typeof loadScene>>,
-  cad: boolean,
-) {
+function disposeModel(root: Object3D) {
+  const resources = new Set<BufferGeometry | Material>();
+  root.traverse((object) => {
+    if ("geometry" in object && object.geometry instanceof BufferGeometry)
+      resources.add(object.geometry);
+    if (!("material" in object)) return;
+    for (const material of [object.material].flat()) {
+      if (material instanceof Material) resources.add(material);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+}
+
+function modelBounds(root: Object3D) {
+  root.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(root);
+  if (
+    bounds.isEmpty() ||
+    ![...bounds.min.toArray(), ...bounds.max.toArray()].every(Number.isFinite)
+  )
+    throw new Error("The scene has no finite geometry to frame.");
+  return bounds;
+}
+
+function showScene(model: Awaited<ReturnType<typeof loadScene>>, cad: boolean) {
+  const { views, layers } = model;
+  let { root, parts } = model;
   function element<T extends HTMLElement>(selector: string) {
     const node = document.querySelector<T>(selector);
     if (!node) throw new Error(`Missing scene control: ${selector}`);
@@ -86,16 +136,9 @@ function showScene(
   const explode = element<HTMLInputElement>("#explode");
   const dimensions = element<HTMLOutputElement>("#dimensions");
 
-  root.updateMatrixWorld(true);
-  const bounds = new Box3().setFromObject(root);
-  if (
-    bounds.isEmpty() ||
-    ![...bounds.min.toArray(), ...bounds.max.toArray()].every(Number.isFinite)
-  ) {
-    throw new Error("The scene has no finite geometry to frame.");
-  }
+  const bounds = modelBounds(root);
   const center = bounds.getCenter(new Vector3());
-  const radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
+  let radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
   const scene = new Scene();
   const background = new Color();
   scene.background = background;
@@ -106,14 +149,18 @@ function showScene(
   fill.position.set(-4, 2, -3);
   scene.add(key, fill);
 
-  const step = 10 ** Math.floor(Math.log10(radius / 2));
   const divisions = 40;
-  const grid = new GridHelper(step * divisions, divisions);
-  grid.position.set(
-    Math.round(center.x / step) * step,
-    bounds.min.y - radius * 0.01,
-    Math.round(center.z / step) * step,
-  );
+  const grid = new GridHelper(divisions, divisions);
+  function placeGrid() {
+    const step = 10 ** Math.floor(Math.log10(radius / 2));
+    grid.scale.setScalar(step);
+    grid.position.set(
+      Math.round(center.x / step) * step,
+      bounds.min.y - radius * 0.01,
+      Math.round(center.z / step) * step,
+    );
+  }
+  placeGrid();
   scene.add(grid);
   const outline = new Box3Helper(new Box3());
   outline.visible = false;
@@ -146,10 +193,10 @@ function showScene(
   let autoFit = false;
   let aiming = false;
   controls.addEventListener("change", () => {
-    if (!aiming) {
-      autoFit = false;
-      viewSelect.value = "";
-    }
+    if (aiming) return;
+    autoFit = false;
+    viewSelect.value = "";
+    updateClipping();
     render();
   });
 
@@ -173,20 +220,20 @@ function showScene(
     render();
   }
 
+  function updateClipping() {
+    updateCameraDepth(camera, controls.target, center, radius);
+  }
+
   function aim(position: Vector3, target: Vector3) {
     camera.position.copy(position);
     controls.target.copy(target);
     const distance = position.distanceTo(target);
     controls.maxDistance = Math.max(controls.maxDistance, distance * 2);
     controls.minDistance = Math.min(controls.minDistance, distance);
-    camera.far = Math.max(
-      radius * 200,
-      distance + target.distanceTo(center) + radius * 4,
-    );
-    camera.updateProjectionMatrix();
     aiming = true;
     controls.update();
     aiming = false;
+    updateClipping();
     render();
   }
 
@@ -200,8 +247,10 @@ function showScene(
       new Sphere(),
     );
     const distance =
-      (Math.max(sphere.radius, 0.1) * 1.12) / Math.sin(fitAngle(camera.aspect));
+      (Math.max(sphere.radius, 1e-6) * 1.12) /
+      Math.sin(fitAngle(camera.aspect));
     controls.maxDistance = Math.max(radius * 100, distance * 2);
+    controls.minDistance = distance / 100;
     aim(
       direction.clone().normalize().multiplyScalar(distance).add(sphere.center),
       sphere.center,
@@ -220,28 +269,38 @@ function showScene(
   let selected = "";
   let isolated = "";
   const hidden = new Set<string>();
-  const byObject = new Map(parts.map(({ id, object }) => [object, id]));
-  const partById = new Map(parts.map((part) => [part.id, part]));
-  const cadLayout = cad
-    ? parts.map(({ object }, index) => {
+  const byObject = new Map<Object3D, string>();
+  const partById = new Map<string, (typeof parts)[number]>();
+  const cadLayout = new Map<
+    string,
+    { object: Object3D; box: Box3; direction: Vector3 }
+  >();
+  function indexParts() {
+    byObject.clear();
+    partById.clear();
+    cadLayout.clear();
+    partSelect.replaceChildren(new Option("Select part…", ""));
+    for (const [index, part] of parts.entries()) {
+      const { id, label, object } = part;
+      byObject.set(object, id);
+      partById.set(id, part);
+      partSelect.add(new Option(label, id));
+      if (cad) {
         const box = new Box3().setFromObject(object);
         const direction = box.getCenter(new Vector3()).sub(center);
         if (direction.length() < radius * 0.01) {
           const angle = (index * 2 * Math.PI) / parts.length;
           direction.set(Math.cos(angle), 0, Math.sin(angle));
         }
-        return { object, box, direction: direction.normalize() };
-      })
-    : [];
-  const cadById = new Map(
-    cadLayout.map((layout, index) => [parts[index]?.id, layout]),
-  );
+        cadLayout.set(id, { object, box, direction: direction.normalize() });
+      }
+    }
+    element("#explode-control").hidden = !cad || parts.length < 2;
+  }
+  indexParts();
   const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
   dimensions.hidden = !cad;
-  element("#explode-control").hidden = !cad || parts.length < 2;
-  partSelect.add(new Option("Select part…", ""));
   layerSelect.add(new Option("All layers", ""));
-  for (const { id, label } of parts) partSelect.add(new Option(label, id));
   for (const [index, layer] of layers.entries())
     layerSelect.add(new Option(layer.label, String(index)));
   layerSelect.hidden = layers.length === 0;
@@ -262,7 +321,7 @@ function showScene(
     }
     partSelect.value = selected;
     if (cad) {
-      const size = (cadById.get(selected)?.box ?? bounds).getSize(
+      const size = (cadLayout.get(selected)?.box ?? bounds).getSize(
         new Vector3(),
       );
       const xyz = [size.x, size.z, size.y].map((value) => format.format(value));
@@ -309,7 +368,7 @@ function showScene(
   show.onclick = showAll;
   function updateExplode() {
     const spacing = (explode.valueAsNumber / 100) * radius;
-    for (const { object, direction } of cadLayout)
+    for (const { object, direction } of cadLayout.values())
       object.position.copy(direction).multiplyScalar(spacing);
     updateVisibility();
   }
@@ -447,14 +506,34 @@ function showScene(
     }
   });
   observer.observe(stage);
+  function replaceParts(next: ReturnType<typeof loadParts>) {
+    bounds.copy(modelBounds(next.root));
+    scene.remove(root);
+    disposeModel(root);
+    ({ root, parts } = next);
+    scene.add(root);
+    bounds.getCenter(center);
+    radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
+    placeGrid();
+    indexParts();
+    if (!partById.has(selected)) selected = "";
+    if (!partById.has(isolated)) isolated = "";
+    for (const id of hidden) if (!partById.has(id)) hidden.delete(id);
+    updateClipping();
+    updateExplode();
+    parent.postMessage({ selectedPart: selected || null }, "*");
+  }
   window.addEventListener(
     "pagehide",
     () => {
       observer.disconnect();
       controls.dispose();
+      disposeModel(root);
+      grid.dispose();
+      disposeModel(outline);
       renderer.dispose();
     },
     { once: true },
   );
-  return applyGraphics;
+  return { applyGraphics, replaceParts };
 }

@@ -18,16 +18,17 @@ type ViewerProps = {
 };
 
 export function SceneViewer({ source, parts, onSelectPart }: ViewerProps) {
-  const [input, setInput] = useState({ source, parts, attempt: 0 });
-  if (input.source !== source || input.parts !== parts)
-    setInput({ source, parts, attempt: input.attempt + 1 });
+  const cad = parts !== undefined;
+  const [input, setInput] = useState({ source, cad, attempt: 0 });
+  if (input.source !== source || input.cad !== cad)
+    setInput({ source, cad, attempt: input.attempt + 1 });
   return (
     <Runtime
       key={input.attempt}
       source={source}
       parts={parts}
       onSelectPart={onSelectPart}
-      retry={() => setInput({ source, parts, attempt: input.attempt + 1 })}
+      retry={() => setInput({ source, cad, attempt: input.attempt + 1 })}
     />
   );
 }
@@ -41,41 +42,49 @@ function Runtime({
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, fail] = useState(false);
   const select = useEffectEvent((id: string | null) => onSelectPart?.(id));
+  const isCurrentPart = useEffectEvent(
+    (id: string) => !parts || parts.some((part) => part.id === id),
+  );
+  const readyFrame = useRef<Window | null>(null);
+  const start = useEffectEvent((child: Window, theme: ViewerTheme) => {
+    child.postMessage({ scene: source, parts, theme }, "*");
+  });
   const [url, setUrl] = useState<string>();
   useLayoutEffect(() => {
     const node = frame.current;
     if (!node || !url) return;
     const timer = setTimeout(() => fail(true), 15000);
-    let ready = false;
     let theme: ViewerTheme;
     const unwatch = watchViewerTheme(node, (next) => {
       theme = next;
-      if (ready) node.contentWindow?.postMessage({ theme }, "*");
+      readyFrame.current?.postMessage({ theme }, "*");
     });
     function receive(event: MessageEvent) {
       const child = frame.current?.contentWindow;
       if (!child || event.source !== child || event.origin !== "null") return;
       if (event.data === "ad.studio.accepted") clearTimeout(timer);
       if (event.data === "ad.studio.ready") {
-        ready = true;
-        child.postMessage({ scene: source, parts, theme }, "*");
+        readyFrame.current = child;
+        start(child, theme);
       }
       const id: unknown = event.data?.selectedPart;
       if (
-        ready &&
-        (id === null ||
-          (validSceneLabel(id) &&
-            (!parts || parts.some((part) => part.id === id))))
+        readyFrame.current &&
+        (id === null || (validSceneLabel(id) && isCurrentPart(id)))
       )
         select(id);
     }
     window.addEventListener("message", receive);
     return () => {
+      readyFrame.current = null;
       clearTimeout(timer);
       window.removeEventListener("message", receive);
       unwatch();
     };
-  }, [source, parts, url]);
+  }, [url]);
+  useLayoutEffect(() => {
+    if (parts !== undefined) readyFrame.current?.postMessage({ parts }, "*");
+  }, [parts]);
   const hold = useHeld(Frame, {}, []);
   const plain = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(plain);
