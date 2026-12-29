@@ -1,6 +1,6 @@
 import { method, Server, str } from "@earendil-works/pi-roam/v1";
-import { buildsPlugin } from "../plugin.ts";
-export const Frame = buildsPlugin.remote("frame-url", {
+import { studioPlugin } from "../plugin.ts";
+export const Frame = studioPlugin.remote("frame-url", {
   version: 1,
   params: {},
   hostAddress: () => Server(),

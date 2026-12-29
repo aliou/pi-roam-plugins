@@ -1,7 +1,7 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { buildsPlugin } from "./plugin.ts";
+import { studioPlugin } from "./plugin.ts";
 import { Frame } from "./src/frame.ts";
 import { frameDocument } from "./src/web/viewer/frame-document.ts";
 export default defineFacet((host, self) => {
@@ -12,7 +12,7 @@ export default defineFacet((host, self) => {
         if (principal?.kind !== "person" || !principal.signIn)
           throw new Error("Sign in to open a 3D scene.");
         const signed = await signIns.urlToken(
-          { signIn: principal.signIn, path: buildsPlugin.route("frame") },
+          { signIn: principal.signIn, path: studioPlugin.route("frame") },
           ctx,
         );
         return signed.url;
@@ -22,7 +22,7 @@ export default defineFacet((host, self) => {
   self.contribute(Http, {
     csp: { "frame-src": ["'self'"] },
     routes: {
-      [`GET ${buildsPlugin.route("frame")}`]: {
+      [`GET ${studioPlugin.route("frame")}`]: {
         handler: async (request) => ({
           kind: "html" as const,
           body: frameDocument(),

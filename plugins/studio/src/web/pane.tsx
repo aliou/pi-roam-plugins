@@ -18,7 +18,7 @@ import {
   SideItem,
   useWideSide,
 } from "../../../ui/src/contract.web.ts";
-import { buildsPlugin } from "../../plugin.ts";
+import { studioPlugin } from "../../plugin.ts";
 import { Library } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
@@ -26,7 +26,7 @@ import styles from "./pane.module.css";
 import { PlateDownload } from "./plate-download.tsx";
 import { SceneViewer } from "./viewer/scene-viewer.tsx";
 
-export const Pane = plugin(buildsPlugin.name).sidePart<string>("pane");
+export const Pane = plugin(studioPlugin.name).sidePart<string>("pane");
 export const route: RouteShape<string> = {
   parse: ([value, ...inner]) =>
     value && /^[a-f0-9-]{36}$/.test(value) ? { value, inner } : undefined,

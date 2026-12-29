@@ -1,7 +1,7 @@
-import { buildsPlugin } from "../plugin.ts";
-export const messages = buildsPlugin.messages({
+import { studioPlugin } from "../plugin.ts";
+export const messages = studioPlugin.messages({
   en: {
-    title: "3D Builds",
+    title: "Studio",
     loading: "Loading design…",
     missing: "Design unavailable",
     history: "Version",

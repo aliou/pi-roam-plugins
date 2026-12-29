@@ -218,7 +218,7 @@ const design = defineTool({
 
 export function createDesignerExtension() {
   return defineExtension({
-    name: "ad.builds.designer",
+    name: "ad.studio.designer",
     tools: [
       { ...design, direct: true, scope: "main" } as const,
       scopedPublish,

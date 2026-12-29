@@ -21,8 +21,8 @@ function Runtime({ source, retry }: { source: string; retry: () => void }) {
     function receive(event: MessageEvent) {
       const child = frame.current?.contentWindow;
       if (!child || event.source !== child || event.origin !== "null") return;
-      if (event.data === "ad.builds.accepted") clearTimeout(timer);
-      if (event.data === "ad.builds.ready")
+      if (event.data === "ad.studio.accepted") clearTimeout(timer);
+      if (event.data === "ad.studio.ready")
         child.postMessage({ scene: source }, "*");
     }
     window.addEventListener("message", receive);

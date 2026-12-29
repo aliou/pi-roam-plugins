@@ -1,7 +1,7 @@
 {
   "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-  "name": "ad.builds",
+  "name": "ad.studio",
   "version": "0.1.0",
-  "title": "3D Builds",
+  "title": "Studio",
   "description": "Design and inspect versioned 3D scenes beside a conversation."
 }

@@ -1,20 +1,20 @@
 import { defineFacet, eq, query, str } from "@earendil-works/pi-roam/v1";
 import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins } from "@earendil-works/pi-roam/v1/worker/harness";
-import { buildsPlugin } from "./plugin.ts";
+import { studioPlugin } from "./plugin.ts";
 import { Store } from "./src/artifacts.ts";
 import { Library, Manifest } from "./src/contract.ts";
 import { createDesignerExtension } from "./src/designer/index.ts";
 import { revision } from "./src/history.ts";
 
-const History = buildsPlugin.document("history", {
+const History = studioPlugin.document("history", {
   schema: Manifest,
   version: 1,
   persist: true,
   initial: () => ({ revisions: [] }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 32,
 });
-const Sources = buildsPlugin.table("sources", {
+const Sources = studioPlugin.table("sources", {
   version: 1,
   columns: { task: str(), source: str() },
   key: ["task"],

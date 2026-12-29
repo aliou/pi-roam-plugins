@@ -4,7 +4,7 @@ import {
   sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { UiParts } from "../ui/src/contract.web.ts";
-import { buildsPlugin } from "./plugin.ts";
+import { studioPlugin } from "./plugin.ts";
 import { messages } from "./src/messages.ts";
 import {
   BuildIcon,
@@ -31,7 +31,7 @@ export default defineFacet((_host, self) => {
   self.contribute(UiParts, [
     {
       slot: "side-items",
-      part: buildsPlugin.id("items"),
+      part: studioPlugin.id("items"),
       order: 40,
       component: BuildItems,
     },

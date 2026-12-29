@@ -26,7 +26,18 @@ pi-roam apply
 ```
 
 Run `pi-roam apply` after editing a plugin too. Run `pnpm build` first when
-changing the 3D viewer: it bundles Three.js for the isolated scene frame.
+changing Studio's 3D viewer: it bundles Three.js for the isolated scene frame.
+
+## Reopen 3D Builds prototype sessions
+
+Studio (`ad.studio`) uses a separate Roam namespace from 3D Builds
+(`ad.builds`). It does not migrate or delete prototype history or sources.
+To reopen a prototype design, you need a local checkout that contains commit
+`fc871f2` and access to the Roam instance that holds the original session.
+Build `fc871f2` in a separate worktree. Disable Studio before loading
+`ad.builds` from that worktree, then reopen the same session and design pane.
+Do not load both plugins together: they register the same tools. You do not
+need to reset a checkout or delete any Roam data.
 
 ## Dependencies
 

@@ -9,7 +9,7 @@ import {
   type Static,
   str,
 } from "@earendil-works/pi-roam/v1";
-import { buildsPlugin } from "../plugin.ts";
+import { studioPlugin } from "../plugin.ts";
 
 const id = str({ min: 1, max: 100 });
 export const Draft = obj({
@@ -27,7 +27,7 @@ export const Revision = obj({
 export type Revision = Static<typeof Revision>;
 export type Draft = Static<typeof Draft>;
 export const Manifest = obj({ revisions: arr(Revision) });
-export const Library = buildsPlugin.remote("library", {
+export const Library = studioPlugin.remote("library", {
   version: 1,
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),

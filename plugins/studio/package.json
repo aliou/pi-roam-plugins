@@ -1,5 +1,5 @@
 {
-  "name": "@aliou/pi-roam-builds",
+  "name": "@aliou/pi-roam-studio",
   "version": "0.1.0",
   "private": true,
   "description": "Design and inspect versioned 3D scenes beside a conversation.",

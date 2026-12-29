@@ -1,11 +1,11 @@
 import { bool, method, obj, str } from "@earendil-works/pi-roam/v1";
 import { chord, defineTool } from "@earendil-works/pi-roam/v1/worker";
 import { Shows } from "@earendil-works/pi-roam/v1/worker/harness";
-import { buildsPlugin } from "../plugin.ts";
+import { studioPlugin } from "../plugin.ts";
 import { Draft, Manifest, Revision } from "./contract.ts";
 import { readPlate } from "./plate.ts";
 
-export const Store = buildsPlugin.local("store", {
+export const Store = studioPlugin.local("store", {
   version: 1,
   params: {},
   members: {
@@ -34,7 +34,7 @@ export const publishTool = defineTool({
       await chord(async (ctx) => {
         const shows = await ctx.get(Shows, {});
         return shows.showPart(
-          { part: buildsPlugin.id("pane"), value: row.artifact },
+          { part: studioPlugin.id("pane"), value: row.artifact },
           ctx,
         );
       }, context);

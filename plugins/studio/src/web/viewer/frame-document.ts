@@ -9,10 +9,10 @@ export function frameDocument() {
     `${frameBundle}\n;window.addEventListener("message", function accept(event) {
       if(event.source!==parent || typeof event.data?.scene!=="string") return;
       window.removeEventListener("message",accept);
-      parent.postMessage("ad.builds.accepted","*");
+      parent.postMessage("ad.studio.accepted","*");
       SceneFrame.mount(${args},event.data.scene);
     });
-    parent.postMessage("ad.builds.ready","*");`,
+    parent.postMessage("ad.studio.ready","*");`,
   ).replaceAll("<", "\\u003c");
 
   return `<!doctype html>
