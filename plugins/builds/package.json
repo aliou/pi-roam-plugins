@@ -1,0 +1,39 @@
+{
+  "name": "@aliou/pi-roam-builds",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Design and inspect versioned 3D scenes beside a conversation.",
+  "license": "MIT",
+  "type": "module",
+  "chord": {
+    "plugins": [
+      "."
+    ]
+  },
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepare": "node build.mjs",
+    "check": "tsc -p .",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\""
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "devDependencies": {
+    "@earendil-works/chord": "1.12.0",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/node": "^25.0.10",
+    "typescript": "^5.9.3",
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.27.0"
+  },
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "dependencies": {
+    "three": "0.187.0"
+  }
+}

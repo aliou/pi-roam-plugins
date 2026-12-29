@@ -10,6 +10,7 @@ Roam loads the plugins from a clone, so keep the folder where it is. This needs 
 git clone https://github.com/aliou/pi-roam-plugins
 cd pi-roam-plugins
 pnpm install
+pnpm build
 pi-roam plugin install "$PWD"
 ```
 
@@ -20,10 +21,12 @@ pi-roam plugin install "$PWD"
 ```sh
 git pull
 pnpm install
+pnpm build
 pi-roam apply
 ```
 
-Run `pi-roam apply` after editing a plugin too.
+Run `pi-roam apply` after editing a plugin too. Run `pnpm build` first when
+changing the 3D viewer: it bundles Three.js for the isolated scene frame.
 
 ## Dependencies
 

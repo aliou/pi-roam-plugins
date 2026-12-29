@@ -1,0 +1,33 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+.pane header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.pane strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pane select,
+.pane a {
+  color: inherit;
+  font: inherit;
+}
+.pane select {
+  background: transparent;
+  border: none;
+}
+.canvas {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}

@@ -1,0 +1,40 @@
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+  SessionParts,
+  sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { UiParts } from "../ui/src/contract.web.ts";
+import { buildsPlugin } from "./plugin.ts";
+import { messages } from "./src/messages.ts";
+import {
+  BuildIcon,
+  BuildItems,
+  BuildName,
+  BuildPane,
+  Pane,
+  route,
+} from "./src/web/pane.tsx";
+export default defineFacet((_host, self) => {
+  self.contribute(SessionParts, [
+    sidePart({
+      token: Pane,
+      title: messages.message("title"),
+      icon: BuildIcon,
+      component: BuildPane,
+      route,
+      opens: "open",
+      tabs: "each",
+      tabName: BuildName,
+      keepMounted: true,
+    }),
+  ]);
+  self.contribute(UiParts, [
+    {
+      slot: "side-items",
+      part: buildsPlugin.id("items"),
+      order: 40,
+      component: BuildItems,
+    },
+  ]);
+  self.contribute(Translations, messages.translations);
+});
