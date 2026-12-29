@@ -3,9 +3,10 @@ import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins } from "@earendil-works/pi-roam/v1/worker/harness";
 import { studioPlugin } from "./plugin.ts";
 import { Store } from "./src/artifacts.ts";
+import { compile } from "./src/compile.ts";
 import { Library, Manifest } from "./src/contract.ts";
 import { createDesignerExtension } from "./src/designer/index.ts";
-import { revision } from "./src/history.ts";
+import { applyRevision, revision } from "./src/history.ts";
 
 const History = studioPlugin.document("history", {
   schema: Manifest,
@@ -54,6 +55,15 @@ export default defineFacet((host, self) => {
       return {
         manifest: () => store.manifest,
         source: (args, ctx) => store.read(args, ctx),
+        apply: (args, ctx) =>
+          applyRevision(store.manifest.value.revisions, args, {
+            read: (task) => store.read({ task }, ctx),
+            save: async (draft, task) => {
+              const { row } = await store.save({ draft, task }, ctx);
+              return row;
+            },
+            compile: (project) => compile(project, { signal: ctx.abortSignal }),
+          }),
       };
     },
     { admit: admitBySessionAccess(Library) },
