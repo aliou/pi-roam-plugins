@@ -13,6 +13,7 @@ import {
 import { publishTool, Store } from "../artifacts.ts";
 import { PlateSpec, plateSource } from "../plate.ts";
 import { designerInstructions } from "./instructions.ts";
+import { publishReserved } from "./publication.ts";
 
 const designAnswered = "design-answered";
 const Target = defineDoc<{
@@ -33,6 +34,16 @@ function designRequestId(taskId: TaskId): string {
   return `ad.builds.design:${taskId}`;
 }
 
+function publishedByTask(
+  task: string,
+  context: Parameters<typeof publishTool.execute>[2],
+) {
+  return chord(async (ctx) => {
+    const store = await ctx.get(Store, {});
+    return store.manifest.value.revisions.find((row) => row.task === task);
+  }, context);
+}
+
 const scopedPublish = {
   ...publishTool,
   direct: true,
@@ -40,6 +51,7 @@ const scopedPublish = {
   async execute(
     ...[args, api, context]: Parameters<typeof publishTool.execute>
   ) {
+    const task = String(api.taskId);
     const active = await api.commit(async (tx) => {
       const current = await tx.conversation(api.conversationId);
       const owner = current?.owner;
@@ -57,19 +69,23 @@ const scopedPublish = {
         throw new Error(
           "Use only the artifact and base supplied for this design.",
         );
-      if (target.publication && target.publication !== String(api.taskId))
+      if (target.publication && target.publication !== task)
         throw new Error("This design request was already published.");
+      target.publication = task;
       return true;
     }, context);
     if (!active) {
       throw new Error("publish_3d is only for an active 3D design delegation.");
     }
-    const result = await publishTool.execute(args, api, context);
-    await api.commit(async (tx) => {
-      const target = await tx.doc(Target, api.conversationId);
-      target.publication = String(api.taskId);
-    }, context);
-    return result;
+    return publishReserved(
+      () => publishTool.execute(args, api, context),
+      () => publishedByTask(task, context),
+      () =>
+        api.commit(async (tx) => {
+          const target = await tx.doc(Target, api.conversationId);
+          if (target.publication === task) target.publication = "";
+        }, context),
+    );
   },
 } as const;
 
@@ -201,11 +217,20 @@ const design = defineTool({
       };
     }
 
-    if (
-      settled.kind !== "value" ||
-      settled.value.status !== "done" ||
-      settled.value.type !== "input"
-    ) {
+    const publication = await api.commit(async (tx) => {
+      const target = await tx.doc(Target, childId);
+      return target.publication;
+    }, context);
+    const published = publication
+      ? await publishedByTask(publication, context)
+      : undefined;
+    const answer =
+      settled.kind === "value" &&
+      settled.value.status === "done" &&
+      settled.value.type === "input"
+        ? settled.value.answer
+        : undefined;
+    if (!published && answer === undefined) {
       const reason =
         settled.kind === "value" && settled.value.status === "unanswered"
           ? ` (${settled.value.reason})`
@@ -215,22 +240,10 @@ const design = defineTool({
       );
     }
 
-    const { answer } = settled.value;
-    const { entry, publication } = await api.commit(async (tx) => {
-      const target = await tx.doc(Target, childId);
-      return {
-        entry: await tx.entry(AssistantEntry, answer),
-        publication: target.publication,
-      };
-    }, context);
-    const published = publication
-      ? await chord(async (ctx) => {
-          const store = await ctx.get(Store, {});
-          return store.manifest.value.revisions.find(
-            (row) => row.task === publication,
-          );
-        }, context)
-      : undefined;
+    const entry =
+      answer === undefined
+        ? undefined
+        : await api.commit((tx) => tx.entry(AssistantEntry, answer), context);
     const message = entry?.model?.[0];
     const text =
       message?.role === "assistant"
