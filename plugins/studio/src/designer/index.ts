@@ -12,7 +12,9 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { publishTool, Store } from "../artifacts.ts";
 import { PlateSpec, plateSource } from "../plate.ts";
+import { readProject } from "../project.ts";
 import { designerInstructions } from "./instructions.ts";
+import { createProjectTools, requireSceneSource } from "./project-tools.ts";
 import { publishReserved } from "./publication.ts";
 
 const designAnswered = "design-answered";
@@ -89,6 +91,29 @@ const scopedPublish = {
   },
 } as const;
 
+const sceneTool = {
+  ...scopedPublish,
+  async execute(
+    ...[args, api, context]: Parameters<typeof publishTool.execute>
+  ) {
+    requireSceneSource(args.source);
+    return scopedPublish.execute(args, api, context);
+  },
+} as const;
+
+const [checkProject, publishProject] = createProjectTools(
+  scopedPublish.execute,
+  (api, context) =>
+    chord(async (ctx) => {
+      const store = await ctx.get(Store, {});
+      const task = String(api.taskId);
+      if (store.manifest.value.revisions.some((row) => row.task === task)) {
+        return store.read({ task }, ctx);
+      }
+      return undefined;
+    }, context),
+);
+
 const publishPlate = defineTool({
   name: "publish_plate",
   description:
@@ -118,7 +143,7 @@ const plateTool = {
 const design = defineTool({
   name: "design_3d",
   description:
-    "Delegate an interactive 3D scene or a printable plate. Pass the requested change in brief and relevant evidence, decisions, measurements and uncertainties in context. Set artifact to revise an existing design, or deriveFrom to create a separate design from its source without changing the original. Omit both to start from scratch.",
+    "Delegate a dimensioned Partdown CAD project, an interactive 3D scene, or a printable plate. Pass the requested change in brief and relevant evidence, decisions, measurements and uncertainties in context. Set artifact to revise an existing design, or deriveFrom to create a separate design from its source without changing the original. Omit both to start from scratch.",
   parameters: obj({
     brief: str(),
     context: str(),
@@ -156,8 +181,8 @@ const design = defineTool({
       });
       await configure(tx, child.id, {
         instructions: designerInstructions,
-        tools: [scopedPublish, plateTool],
-        modelTools: [scopedPublish, plateTool],
+        tools: [sceneTool, plateTool, checkProject, publishProject],
+        modelTools: [sceneTool, plateTool, checkProject, publishProject],
       });
       return child.id;
     }, context);
@@ -186,7 +211,7 @@ const design = defineTool({
             return JSON.stringify({
               artifact: row.artifact,
               base: row.version,
-              source,
+              source: readProject(source) ?? source,
             });
           }, context)
         : "";
@@ -273,12 +298,16 @@ export function createDesignerExtension() {
     name: "ad.studio.designer",
     tools: [
       { ...design, direct: true, scope: "main" } as const,
-      scopedPublish,
+      sceneTool,
       plateTool,
+      checkProject,
+      publishProject,
     ],
     wraps: [
-      wrapTool(scopedPublish, (tool) => ({ ...tool, deferred: true })),
+      wrapTool(sceneTool, (tool) => ({ ...tool, deferred: true })),
       wrapTool(plateTool, (tool) => ({ ...tool, deferred: true })),
+      wrapTool(checkProject, (tool) => ({ ...tool, deferred: true })),
+      wrapTool(publishProject, (tool) => ({ ...tool, deferred: true })),
     ],
   });
 }
