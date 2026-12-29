@@ -132,16 +132,24 @@ describe("once it is set up", () => {
     await pi.unlink(pi.me);
   });
 
-  it("refuses a forged signature, another nonce and another state", async () => {
+  it("refuses a forged signature", async () => {
     await pi.visit(true, pi.server.token(pi.me));
     pi.idp.signature = "forged";
     const forged = await pi.visit(false);
     assert.equal(forged.status, 403);
-    pi.idp.signature = "own";
+    await pi.unlink(pi.me);
+  });
+
+  it("refuses an answer that answers another nonce", async () => {
+    await pi.visit(true, pi.server.token(pi.me));
     pi.idp.nonce = "other";
     const nonce = await pi.visit(false);
     assert.equal(nonce.status, 403);
-    pi.idp.nonce = "asked";
+    await pi.unlink(pi.me);
+  });
+
+  it("refuses an answer that answers another state", async () => {
+    await pi.visit(true, pi.server.token(pi.me));
     const attempt = await pi.throughIdp(false);
     const search = attempt.search.replace(/state=[^&]+/, "state=other");
     const state = await pi.post("callback", { ...attempt, search });
@@ -156,9 +164,8 @@ describe("once it is set up", () => {
     assert.match(answer.error ?? "", /tagged node/);
   });
 
-  it("is added once, in Global only, and forgets the client when deleted", async () => {
+  it("is added once, in Global only", async () => {
     const store = await thingsStore(pi.server.host, context);
-    const thing = await pi.settings();
     await assert.rejects(pi.addSettings(store.pi));
     const by = { kind: "person", person: pi.me.person } as const;
     const project = await store.makeWorkspace(
@@ -166,6 +173,11 @@ describe("once it is set up", () => {
       context,
     );
     await assert.rejects(pi.addSettings(project), /Global/);
+  });
+
+  it("forgets the client when its thing is deleted", async () => {
+    const store = await thingsStore(pi.server.host, context);
+    const thing = await pi.settings();
     await store.remove({ workspace: store.pi, thing }, context);
     const cleared = await pi.server.host.get(ClientStore, {}, context);
     await until(cleared.client, ({ hasSecret }) => !hasSecret, context);
