@@ -1,9 +1,13 @@
 .pane {
   background: var(--semantic-color-background-canvas);
   color: var(--semantic-color-text-primary);
+  container-type: size;
+  display: grid;
   font:
     13px / 1.4 system-ui,
     sans-serif;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   height: 100%;
   isolation: isolate;
   min-width: 0;
@@ -11,8 +15,9 @@
   position: relative;
 }
 .canvas {
-  inset: 0;
-  position: absolute;
+  grid-area: 2 / 1;
+  min-height: 0;
+  position: relative;
 }
 .canvas > :is(button, p) {
   left: 50%;
@@ -24,11 +29,10 @@
 .header {
   align-items: center;
   display: flex;
-  inset: 8px 8px auto;
+  gap: 4px;
+  grid-area: 1 / 1 / 2 / -1;
   justify-content: space-between;
-  pointer-events: none;
-  position: absolute;
-  z-index: 1;
+  padding: 8px;
 }
 .headerActions {
   align-items: center;
@@ -49,7 +53,7 @@
   min-height: 28px;
   padding: 3px 8px;
 }
-.pane button:disabled {
+.pane button:where(:disabled) {
   cursor: default;
   opacity: 0.55;
 }
@@ -70,9 +74,6 @@
   gap: 6px;
   min-height: 28px;
   padding: 3px 10px;
-}
-.header button {
-  pointer-events: auto;
 }
 .header .version {
   background: var(--semantic-color-background-fill-secondary);
@@ -107,18 +108,16 @@
   border: 1px solid var(--semantic-color-border-secondary);
   border-radius: 12px;
   box-shadow: var(--semantic-shadow-popup);
-  position: absolute;
-  z-index: 1;
 }
 .dock {
   align-items: center;
-  bottom: 24px;
   display: flex;
   gap: 6px;
-  left: 50%;
+  grid-area: 4 / 1 / 5 / -1;
+  justify-self: center;
+  margin-block: 4px 8px;
   max-inline-size: calc(100% - 16px);
   padding: 3px;
-  transform: translateX(-50%);
   width: max-content;
 }
 .dock > span {
@@ -167,10 +166,21 @@
   width: 28px;
 }
 .history {
+  align-self: start;
+  grid-area: 2 / 2;
   inline-size: 336px;
-  max-block-size: calc(100% - 160px);
-  right: 8px;
-  top: 97px;
+  margin: 52px 8px 8px;
+  max-block-size: calc(100% - 60px);
+  max-inline-size: 100%;
+}
+@container (max-width: 700px) or (max-height: 320px) {
+  .history {
+    grid-area: 3 / 1 / 4 / -1;
+    justify-self: end;
+    margin: 4px 8px;
+    max-block-size: 40cqh;
+    max-inline-size: calc(100% - 16px);
+  }
 }
 .revisions,
 .revisionChanges ul {
@@ -230,11 +240,11 @@
   padding: 4px 0 2px 12px;
 }
 .parameters {
-  bottom: 66px;
+  grid-area: 3 / 1 / 4 / -1;
   inline-size: 360px;
-  left: 50%;
-  max-block-size: calc(100% - 122px);
-  transform: translateX(-50%);
+  justify-self: center;
+  margin-block-start: 4px;
+  max-block-size: 42cqh;
 }
 .fields {
   display: grid;
@@ -298,11 +308,11 @@
   align-content: center;
   color: var(--semantic-color-text-secondary);
   display: grid;
-  inset: 44px 12px 66px;
+  grid-area: 2 / 1;
   justify-items: center;
   overflow: auto;
+  padding-inline: 12px;
   pointer-events: none;
-  position: absolute;
   text-align: center;
 }
 .stageStatus button {
@@ -310,7 +320,7 @@
   border-color: var(--semantic-color-border-secondary);
   pointer-events: auto;
 }
-.stageStatus .error {
+:where(.stageStatus) .error {
   max-block-size: min(12rem, 40vh);
   overflow: auto;
   pointer-events: auto;
