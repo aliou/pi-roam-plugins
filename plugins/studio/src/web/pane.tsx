@@ -1,5 +1,4 @@
 import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   useAction,
   useHeld,
@@ -42,7 +41,6 @@ import {
 } from "./cad-draft.ts";
 import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
-import { changeName, useChangeComposer } from "./change-composer.ts";
 import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
 import { Pane, type PaneTarget } from "./pane-route.ts";
@@ -172,7 +170,6 @@ export function BuildPane({
     <DesignPane
       key={JSON.stringify([session, conversation, artifact, pinned?.task])}
       session={session}
-      conversation={conversation}
       artifact={artifact}
       pinnedTask={pinned?.task}
       go={route.go}
@@ -182,20 +179,17 @@ export function BuildPane({
 
 function DesignPane({
   session,
-  conversation,
   artifact,
   pinnedTask,
   go,
 }: {
   session: SessionId;
-  conversation: ConversationKey;
   artifact: string;
   pinnedTask: string | undefined;
   go: ViewRoute<PaneTarget>["go"];
 }) {
   const { t } = useMessages(messages);
   const library = useLibrary(session);
-  const composer = useChangeComposer(session, conversation);
   const [selected, select] = useState("");
   const [comparison, compare] = useState<{
     left: string;
@@ -279,26 +273,6 @@ function DesignPane({
           return result.kind === "done" ? result.value : undefined;
         }
       : undefined;
-  const change =
-    row && !readOnly && composer
-      ? {
-          blocked: Array.from(latestDesigns(revisions).values()).some(
-            (other) =>
-              other.artifact !== artifact &&
-              changeName(other.title) === changeName(row.title),
-          )
-            ? t("changeDuplicateTitle")
-            : undefined,
-          draft(partName: string | undefined, unsaved: boolean) {
-            const prompt = t("changeBase", row.title, row.version);
-            const scope = partName ? t("changePart", partName) : "";
-            const base = unsaved ? t("changeSavedOnly") : "";
-            return composer(
-              `${prompt}${scope}${base}\n\n${t("describeChange")}`,
-            );
-          },
-        }
-      : undefined;
 
   function exitComparison() {
     if (!pinnedTask && comparison && comparison.right !== latest?.task)
@@ -359,7 +333,6 @@ function DesignPane({
           name={name}
           header={header}
           apply={apply}
-          change={change}
           inputs={draftInputs(drafts, row.task, readOnly)}
           parametersOpen={panel === "parameters"}
           showParameters={(open) => showPanel(open ? "parameters" : null)}

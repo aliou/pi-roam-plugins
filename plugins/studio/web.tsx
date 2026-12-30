@@ -1,6 +1,5 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
-  composerPart,
   SessionParts,
   sidePart,
   toolCard,
@@ -9,7 +8,6 @@ import { UiParts } from "../ui/src/contract.web.ts";
 import { studioPlugin } from "./plugin.ts";
 import { DESIGN_TOOL } from "./src/contract.ts";
 import { messages } from "./src/messages.ts";
-import { ChangeComposer } from "./src/web/change-composer.ts";
 import { designCard } from "./src/web/design-card/design-card.tsx";
 import { messages as cardMessages } from "./src/web/design-card/messages.ts";
 import {
@@ -42,11 +40,6 @@ export default defineFacet((_host, self) => {
       component: BuildItems,
     },
   ]);
-  composerPart(self, {
-    part: studioPlugin.id("change-composer"),
-    slot: "below",
-    component: ChangeComposer,
-  });
   toolCard(self, DESIGN_TOOL, designCard);
   self.contribute(Translations, [
     ...messages.translations,

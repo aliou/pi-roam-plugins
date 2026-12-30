@@ -14,14 +14,7 @@ export const CardHistory = fixturePlugin.remote("history", {
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
   methods: {
-    seed: method(
-      obj({
-        withRevision: bool(),
-        duplicateTitle: bool(),
-        repeatedParts: bool(),
-      }),
-      Revision,
-    ),
+    seed: method(obj({ withRevision: bool() }), Revision),
   },
 });
 

@@ -38,7 +38,6 @@ export function useCadPreview(
   return {
     fields,
     draft,
-    savedParts: published.valid?.output.parts,
     valid: preview.valid ?? published.valid,
     failed: preview.failed,
     current: preview.current,

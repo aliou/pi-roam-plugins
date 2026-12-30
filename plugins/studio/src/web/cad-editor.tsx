@@ -1,8 +1,4 @@
-import {
-  CloseIcon,
-  EditIcon,
-  useMessages,
-} from "@earendil-works/pi-roam/v1/web";
+import { CloseIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
   type ReactNode,
   useEffect,
@@ -22,7 +18,6 @@ import {
   type ParameterEdit,
   parameterKey,
 } from "./cad-draft.ts";
-import { changeName } from "./change-composer.ts";
 import { useCompile } from "./compile.ts";
 import styles from "./pane.module.css";
 import { PaneViewer } from "./pane-viewer.tsx";
@@ -35,7 +30,6 @@ export function CadEditor({
   name,
   header,
   apply,
-  change,
   inputs,
   parametersOpen,
   showParameters,
@@ -48,12 +42,6 @@ export function CadEditor({
   header: (actions: ReactNode) => ReactNode;
   apply:
     | ((edits: ParameterEdit[]) => Promise<Revision | undefined>)
-    | undefined;
-  change:
-    | {
-        blocked: string | undefined;
-        draft: (partName: string | undefined, unsaved: boolean) => boolean;
-      }
     | undefined;
   inputs: CadInputs;
   parametersOpen: boolean;
@@ -73,10 +61,8 @@ export function CadEditor({
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [changeFailed, setChangeFailed] = useState(false);
   const [focusParts, setFocusParts] = useState<(() => void) | null>(null);
   const id = useId();
-  const dockStatusId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
@@ -101,21 +87,6 @@ export function CadEditor({
 
   const part = valid?.output.parts.find(({ id }) => id === picked);
   if (valid && picked !== null && !part) setPicked(null);
-  const savedPart = preview.savedParts?.find(({ id }) => id === picked);
-  const duplicatePart =
-    savedPart &&
-    preview.savedParts?.some(
-      ({ id, name }) =>
-        id !== savedPart.id && changeName(name) === changeName(savedPart.name),
-    );
-  const changeBlocked =
-    change &&
-    (change.blocked ??
-      (duplicatePart
-        ? t("changeDuplicatePart")
-        : picked !== null && !savedPart
-          ? t("changeMissingPart")
-          : undefined));
   const changed = draft.kind === "ready" && draft.edits.length > 0;
   const invalid = draft.kind !== "ready";
   const detail =
@@ -137,14 +108,6 @@ export function CadEditor({
     ] as const
   ).find(([show]) => show)?.[1];
   const status = statusMessage && t(statusMessage);
-  const dockStatus =
-    changeBlocked ??
-    (change && changeFailed ? t("changeNotDrafted") : apply && status);
-
-  function draftChange() {
-    if (change && !changeBlocked)
-      setChangeFailed(!change.draft(savedPart?.name, changed || invalid));
-  }
 
   function closeParameters() {
     restoreFocus.current = true;
@@ -334,26 +297,9 @@ export function CadEditor({
           </div>
         </section>
       )}
-      {valid && (dockStatus || change) && (
+      {valid && status && (apply || saving) && (
         <div className={styles.dock}>
-          {dockStatus && (
-            <span id={dockStatusId} role="status">
-              {dockStatus}
-            </span>
-          )}
-          {change && (
-            <button
-              type="button"
-              className={styles.change}
-              title={t("draftChangeInChat")}
-              disabled={Boolean(changeBlocked)}
-              aria-describedby={changeBlocked ? dockStatusId : undefined}
-              onClick={draftChange}
-            >
-              <EditIcon aria-hidden="true" />
-              {t("change")}
-            </button>
-          )}
+          <span role="status">{status}</span>
         </div>
       )}
     </>
