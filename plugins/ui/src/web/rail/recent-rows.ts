@@ -1,15 +1,18 @@
 import type { SelectionRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { PINNED_MARK } from "./selections.ts";
 
 type SessionRow = SelectionRow<WorkspaceId>;
 
-const PINNED = "pi.coding.pinned";
-
-export function recentRows(rows: readonly SessionRow[]): readonly RailRow[] {
-  return rows.filter((row) => row.marks[PINNED] !== true).map(railRow);
+export function isPinnedRow(row: RailRow): boolean {
+  return (
+    row.kind === "workspace" &&
+    row.presence.kind === "present" &&
+    row.presence.marks[PINNED_MARK] === true
+  );
 }
 
-function railRow({
+export function railRow({
   row,
   kind,
   name,
@@ -28,4 +31,14 @@ function railRow({
     presence: { kind: "present", touchedAt, attention, summary, marks },
     access: undefined,
   };
+}
+
+export function recentRows(
+  rows: readonly SessionRow[],
+  pinnedProjects: ReadonlySet<WorkspaceId>,
+): readonly RailRow[] {
+  return rows
+    .filter((row) => row.marks[PINNED_MARK] !== true)
+    .filter((row) => !pinnedProjects.has(row.parent))
+    .map(railRow);
 }

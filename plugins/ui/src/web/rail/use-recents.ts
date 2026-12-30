@@ -1,30 +1,107 @@
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { useAction, useSelection } from "@earendil-works/pi-roam/v1/web";
-import { useMemo } from "react";
-import { groupsByHost, runsOn } from "./hosts.ts";
+import { useEffect, useMemo, useState } from "react";
 import { recentRows } from "./recent-rows.ts";
-import { RecentSessions } from "./selections.ts";
+import {
+  effectiveChoices,
+  filterActive,
+  groupRecents,
+  matches,
+  type RecentsChoices,
+} from "./recents-choices.ts";
+import {
+  RecentSessions,
+  RecentSessionsByCreated,
+  RecentSessionsByName,
+} from "./selections.ts";
 import { useHosts } from "./use-hosts.ts";
+import { useRecentsChoices } from "./use-recents-choices.ts";
 
-export function useRecents(root: WorkspaceId) {
+const PAGE_FLOOR = 10;
+
+const AUTO_PAGES = 5;
+
+const MINUTE_MS = 60_000;
+
+export function useRecents(
+  root: WorkspaceId,
+  pinnedProjects: ReadonlySet<WorkspaceId>,
+) {
   const hosts = useHosts();
+  const [choices] = useRecentsChoices();
   const { run, pending, error } = useAction();
-  const recents = useSelection(RecentSessions, {
+  const recents = useSelection(sortSelection(choices.sortBy), {
     workspace: root,
     screen: CodingApp,
   });
   const listed = recents.kind === "ready" ? recents.rows : undefined;
-  const rows = useMemo(() => recentRows(listed ?? []), [listed]);
+  const now = useNow();
+  const effective = useMemo(
+    () => effectiveChoices(choices, hosts?.machines ?? []),
+    [choices, hosts],
+  );
+  const rows = useMemo(
+    () => recentRows(listed ?? [], pinnedProjects),
+    [listed, pinnedProjects],
+  );
+  const shown = useMemo(
+    () => rows.filter((row) => matches(row, effective, hosts, now)),
+    [rows, effective, hosts, now],
+  );
+  const groups = useMemo(
+    () => groupRecents(shown, effective, hosts, now),
+    [shown, effective, hosts, now],
+  );
+  const active = filterActive(effective);
+  const more =
+    recents.kind === "ready" && recents.moreAfter ? recents.more : undefined;
+
+  const [pages, setPages] = useState(0);
+  const choiceKey = `${effective.status}\u0000${effective.activity}\u0000${effective.machine ?? ""}\u0000${effective.sortBy}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the count starts over at each change of choice, which the key carries
+  useEffect(() => {
+    setPages(0);
+  }, [choiceKey]);
+  useEffect(() => {
+    if (
+      !active ||
+      shown.length >= PAGE_FLOOR ||
+      pages >= AUTO_PAGES ||
+      pending ||
+      error !== undefined ||
+      more === undefined
+    ) {
+      return;
+    }
+    setPages(pages + 1);
+    void run(more);
+  }, [active, shown.length, pages, pending, error, more, run]);
   if (recents.kind !== "ready") return recents;
-  const { more, moreAfter } = recents;
-  const shown = rows.filter(({ workspace }) => runsOn(hosts, workspace));
   return {
     kind: "ready",
-    workspaces: rows.map(({ workspace }) => workspace),
-    groups: groupsByHost(shown, hosts),
-    empty: shown.length === 0 && !moreAfter,
-    more: moreAfter ? { load: () => run(more), pending } : undefined,
+    rows,
+    probe: effective.machine !== null || effective.groupBy === "machine",
+    groups,
+    empty: shown.length === 0,
+    filtered: active,
+    more:
+      more === undefined ? undefined : { load: () => void run(more), pending },
     error,
   } as const;
+}
+
+function sortSelection(sortBy: RecentsChoices["sortBy"]) {
+  if (sortBy === "madeAt") return RecentSessionsByCreated;
+  if (sortBy === "name") return RecentSessionsByName;
+  return RecentSessions;
+}
+
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), MINUTE_MS);
+    return () => clearInterval(tick);
+  }, []);
+  return now;
 }

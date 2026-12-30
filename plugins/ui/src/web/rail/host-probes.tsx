@@ -10,15 +10,13 @@ import { useHosts } from "./use-hosts.ts";
 
 export function HostProbes({
   workspaces,
+  probe,
 }: {
   readonly workspaces: readonly WorkspaceId[];
+  readonly probe: boolean;
 }) {
   const hosts = useHosts();
-  if (
-    hosts === undefined ||
-    (hosts.choice.only === null && !hosts.choice.grouped)
-  )
-    return null;
+  if (!probe || hosts === undefined) return null;
   return workspaces.map((workspace) => (
     <HostProbe
       key={workspace}

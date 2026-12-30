@@ -1,13 +1,5 @@
-import {
-  bool,
-  nul,
-  obj,
-  type SessionId,
-  union,
-  type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
-import { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import {
   createContext,
@@ -16,16 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { uiWeb } from "../web-plugin.ts";
-import type { HostChoice, HostOf, Hosts } from "./hosts.ts";
-
-const Choice = uiWeb.pageSlot<HostChoice>("hosts", {
-  initial: { only: null, grouped: false },
-  stored: {
-    version: 1,
-    schema: obj({ only: union([MachineId, nul()]), grouped: bool() }),
-  },
-});
+import type { HostOf, Hosts } from "./hosts.ts";
 
 export const HostsContext = createContext<Hosts | undefined>(undefined);
 
@@ -34,7 +17,6 @@ export function useHosts(): Hosts | undefined {
 }
 
 export function useHostsIn(root: WorkspaceId): Hosts | undefined {
-  const [choice, choose] = usePageSlot(Choice);
   const held = useMachines(root);
   const [hostOf, setHostOf] = useState<HostOf>(new Map());
   const tell = useCallback(
@@ -51,7 +33,7 @@ export function useHostsIn(root: WorkspaceId): Hosts | undefined {
     () =>
       rows === undefined || rows.length < 2
         ? undefined
-        : { machines: rows, choice, choose, hostOf, tell },
-    [rows, choice, choose, hostOf, tell],
+        : { machines: rows, hostOf, tell },
+    [rows, hostOf, tell],
   );
 }

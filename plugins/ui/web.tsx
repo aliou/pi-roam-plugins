@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarView } from "@earendil-works/pi-roam/v1/web/chrome";
 import {
+  CodingRailActions,
   CodingScreenTitle,
   RailFootView,
   RailView,
@@ -30,6 +31,7 @@ import { PageTitleHold } from "./src/web/page-title/page-title-hold.ts";
 import { MainAndSide } from "./src/web/panes/main-and-side.tsx";
 import { ScreenTitle } from "./src/web/panes/screen-title.tsx";
 import { composeParts } from "./src/web/parts/ui-parts.ts";
+import { PinProject, UnpinProject } from "./src/web/rail/pin-actions.ts";
 import { Rail } from "./src/web/rail/rail.tsx";
 import { RailFoot } from "./src/web/rail/rail-foot.tsx";
 import { SideGroupView } from "./src/web/side-items/side-group.tsx";
@@ -45,6 +47,7 @@ import { ViewsButton } from "./src/web/views/views-button.tsx";
 
 export default defineFacet((host, self) => {
   host.serve(UiParts, { compose: composeParts });
+  self.contribute(CodingRailActions, [PinProject, UnpinProject]);
   pageHold(self, StylesHold);
   pageHold(self, PageTitleHold);
   pageHold(self, FaviconHold);

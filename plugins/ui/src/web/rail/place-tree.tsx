@@ -7,10 +7,8 @@ import {
 import type { CSSProperties } from "react";
 import { NotReady } from "../components/not-ready.tsx";
 import { Reveal } from "../components/reveal.tsx";
-import { HostProbes } from "./host-probes.tsx";
-import { runsOn } from "./hosts.ts";
+import { isPinnedRow } from "./recent-rows.ts";
 import { SessionItem } from "./session-item.tsx";
-import { useHosts } from "./use-hosts.ts";
 
 type PlaceRow = Extract<RailRow, { readonly kind: "workspace" }>;
 
@@ -71,14 +69,12 @@ function Level({
   readonly model: RailModel;
   readonly depth: number;
 }) {
-  const hosts = useHosts();
   const answer = model.source.useLevel(row.workspace, row.path);
   if (answer.kind !== "ready") return <NotReady answer={answer} />;
   const { sessions, places } = model.level(answer.value);
-  const shown = sessions.filter(({ workspace }) => runsOn(hosts, workspace));
+  const shown = sessions.filter((session) => !isPinnedRow(session));
   return (
     <>
-      <HostProbes workspaces={sessions.map(({ workspace }) => workspace)} />
       {shown.length === 0 ? null : (
         <SideNavigation.Root>
           <SideNavigation.List>

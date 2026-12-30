@@ -1,5 +1,6 @@
-import { IconButton, Sidebar } from "@earendil-works/elanor-react";
+import { Button, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import {
+  createPortal,
   DockToRightIcon,
   InboxIcon,
   SettingsIcon,
@@ -16,6 +17,7 @@ import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { messages } from "../../messages.ts";
 import { SidebarToggleItem } from "../bar/title-bar.tsx";
 import styles from "./rail-foot.module.css";
+import { useInboxElement } from "./use-inbox-slot.ts";
 
 export function RailFoot({
   model: { frame, inbox, settings },
@@ -23,6 +25,7 @@ export function RailFoot({
   readonly model: RailFootModel;
 }) {
   const { t } = useMessages(messages);
+  const slot = useInboxElement();
   return (
     <>
       {frame.kind === "sidebar" ? (
@@ -32,23 +35,6 @@ export function RailFoot({
       ) : null}
       <div className={styles.foot} data-coding-rail-foot="">
         <Account />
-        {inbox === undefined ? null : (
-          <IconButton
-            aria-label={inbox.label}
-            aria-pressed={inbox.pressed}
-            className={styles.button}
-            data-coding-inbox-entry=""
-            density="compact"
-            hierarchy="tertiary"
-            onClick={inbox.toggle}
-            title={inbox.tip}
-          >
-            <InboxIcon />
-            {inbox.waiting ? (
-              <span aria-hidden="true" className={styles.waiting} />
-            ) : null}
-          </IconButton>
-        )}
         {settings === undefined ? null : (
           <IconButton
             aria-label={t("settings")}
@@ -64,7 +50,33 @@ export function RailFoot({
           </IconButton>
         )}
       </div>
+      {inbox === undefined || slot === null
+        ? null
+        : createPortal(<InboxRow inbox={inbox} />, slot)}
     </>
+  );
+}
+
+function InboxRow({
+  inbox,
+}: {
+  readonly inbox: NonNullable<RailFootModel["inbox"]>;
+}) {
+  return (
+    <Button
+      aria-label={inbox.label}
+      aria-pressed={inbox.pressed}
+      className={styles.inbox}
+      data-coding-inbox-entry=""
+      hierarchy="tertiary"
+      iconStart={<InboxIcon />}
+      onClick={inbox.toggle}
+    >
+      {inbox.tip}
+      {inbox.waiting ? (
+        <span aria-hidden="true" className={styles.waiting} />
+      ) : null}
+    </Button>
   );
 }
 
