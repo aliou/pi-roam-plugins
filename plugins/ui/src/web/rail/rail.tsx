@@ -8,13 +8,12 @@ import { HostsProvider } from "./hosts-provider.tsx";
 import { MarksHold } from "./marks-hold.tsx";
 import { NewProject } from "./new-project.tsx";
 import { NewSession } from "./new-session.tsx";
+import { OtherPlaces } from "./other-places.tsx";
 import { PinnedList } from "./pinned-list.tsx";
-import { PlaceTree } from "./place-tree.tsx";
 import { Projects } from "./projects.tsx";
 import styles from "./rail.module.css";
 import { RailSection } from "./rail-section.tsx";
 import { Recents } from "./recents.tsx";
-import { RecentsMenu } from "./recents-menu.tsx";
 import { setInboxElement } from "./use-inbox-slot.ts";
 import { usePinned } from "./use-pinned.ts";
 import { useRootPlaces } from "./use-root-places.ts";
@@ -87,16 +86,10 @@ export function Rail({ model }: { readonly model: RailModel }) {
         )}
         {others.length === 0 ? null : (
           <RailSection name="places" title={t("places")}>
-            <PlaceTree model={model} rows={others} />
+            <OtherPlaces model={model} rows={others} />
           </RailSection>
         )}
-        <RailSection
-          action={<RecentsMenu />}
-          name="recents"
-          title={t("recents")}
-        >
-          <Recents model={model} pinnedProjects={pinnedProjects} root={root} />
-        </RailSection>
+        <Recents model={model} pinnedProjects={pinnedProjects} root={root} />
         {added.map(({ part, title, component: Other }) => (
           <RailSection
             key={part}
