@@ -6,8 +6,8 @@ import {
   useHeld,
   useMessages,
   usePopup,
-  type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   type SidePartProps,
@@ -47,9 +47,16 @@ import {
 } from "./cad-draft.ts";
 import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
+import {
+  onDesignOpen,
+  revisionPane,
+  useDesignSelection,
+  useOpenDesign,
+  useRestoreDesignTabs,
+} from "./design-tabs.ts";
 import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
-import { onDesignOpen, openDesign, type PaneTarget } from "./pane-route.ts";
+import type { PaneTarget, RevisionTarget } from "./pane-route.ts";
 import { PaneViewer } from "./pane-viewer.tsx";
 import { VersionHistory } from "./version-history.tsx";
 import { floatingChromeInsets } from "./viewer/chrome-insets.ts";
@@ -124,16 +131,9 @@ export function BuildName({
   onName,
 }: SideTabNameProps<PaneTarget>) {
   const rows = useLibrary(session)?.data.manifest.revisions;
-  const row =
-    typeof value === "string"
-      ? rows?.findLast((row) => row.artifact === value)
-      : value &&
-        rows?.find(
-          (row) => row.artifact === value.artifact && row.task === value.task,
-        );
-  const title =
-    row &&
-    (typeof value === "string" ? row.title : `${row.title} · v${row.version}`);
+  useRestoreDesignTabs(session, value);
+  const artifact = typeof value === "string" ? value : value?.artifact;
+  const title = rows?.findLast((row) => row.artifact === artifact)?.title;
   useEffect(() => onName(title), [title, onName]);
   return null;
 }
@@ -142,11 +142,11 @@ function latestDesigns(revisions: readonly Revision[] | undefined) {
 }
 
 export function BuildItems({ session }: SessionPlaceProps) {
-  const side = useSessionSide();
+  const openDesign = useOpenDesign(session);
   const { t } = useMessages(messages);
   const library = useLibrary(session);
   const items = latestDesigns(library?.data.manifest.revisions);
-  if (!items.size || !side) return null;
+  if (!items.size || !openDesign) return null;
   return (
     <SideGroup title={t("title")}>
       {Array.from(items.values(), (row) => (
@@ -155,7 +155,7 @@ export function BuildItems({ session }: SessionPlaceProps) {
           icon={BuildIcon}
           title={row.title}
           detail={`v${row.version}`}
-          onOpen={() => openDesign(side, row.artifact)}
+          onOpen={() => openDesign(row.artifact)}
         />
       ))}
     </SideGroup>
@@ -174,11 +174,11 @@ export function BuildPane({
   if (!artifact) return <p role="status">{t("missing")}</p>;
   return (
     <DesignPane
-      key={JSON.stringify([session, conversation])}
+      key={JSON.stringify([session, conversation, artifact])}
       session={session}
       artifact={artifact}
-      pinnedTask={pinned?.task}
-      go={route.go}
+      legacy={pinned}
+      replace={route.replace}
     />
   );
 }
@@ -186,17 +186,26 @@ export function BuildPane({
 function DesignPane({
   session,
   artifact,
-  pinnedTask,
-  go,
+  legacy,
+  replace,
 }: {
   session: SessionId;
   artifact: string;
-  pinnedTask: string | undefined;
-  go: ViewRoute<PaneTarget>["go"];
+  legacy: RevisionTarget | undefined;
+  replace: (target: string) => void;
 }) {
   const { t } = useMessages(messages);
   const shown = usePaneShown();
   const area = useSessionSide()?.area;
+  const focused = useSessionTabs()?.shown;
+  const [selection, select] = useDesignSelection(session, artifact);
+  const pinnedTask = legacy?.task ?? (selection || undefined);
+  const legacyPane = legacy && revisionPane(legacy);
+  useEffect(() => {
+    if (!legacyPane || focused !== legacyPane || !pinnedTask) return;
+    select(pinnedTask);
+    replace(artifact);
+  }, [artifact, focused, legacyPane, pinnedTask, replace, select]);
   const library = useLibrary(session);
   const [comparison, compare] = useState<CadComparison | null>(null);
   const [save, setSave] = useState<{
@@ -222,8 +231,9 @@ function DesignPane({
     compare(null);
   }, [artifact, pinnedTask, shown, setHistoryOpen]);
   useLayoutEffect(() => {
-    if (area !== undefined) return onDesignOpen(area, () => compare(null));
-  }, [area]);
+    if (area !== undefined)
+      return onDesignOpen(area, artifact, () => compare(null));
+  }, [area, artifact]);
   const revisions = library?.data.manifest.revisions;
   const rows = useMemo(
     () => revisions?.filter((row) => row.artifact === artifact) ?? [],
@@ -247,7 +257,7 @@ function DesignPane({
       ? previousSavedRevision(rows, row)
       : undefined;
   const sources = useRevisionSources(
-    library?.can.read,
+    shown ? library?.can.read : undefined,
     row?.task,
     previous?.task,
     history.open ? rows : undefined,
@@ -327,7 +337,7 @@ function DesignPane({
         version: destination.version,
       };
     }
-    go(task ? { artifact, task } : artifact);
+    select(task);
   }
 
   const name = row ? `${row.title}-v${row.version}` : "";

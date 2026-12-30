@@ -9,7 +9,7 @@ test("an existing artifact link still opens the design without a task", () => {
   assert.deepEqual(route.format(artifact), [artifact]);
 });
 
-test("a published revision has its own reloadable route", () => {
+test("recognizes revision links with an exact saved task", () => {
   const target = { artifact, task: "apply:abcd" };
   const segments = [artifact, "revision", "apply:abcd"];
   assert.deepEqual(route.format(target), segments);

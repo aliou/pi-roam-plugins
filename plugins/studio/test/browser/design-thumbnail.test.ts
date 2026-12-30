@@ -102,8 +102,7 @@ async function openSavedCad(
     );
   await page.open(path([]));
   const pane = ["~side", "ad.studio.pane", publication.artifact];
-  const target = withRevision ? [...pane, "revision", publication.task] : pane;
-  return { ...page, designPath: new URL(path(target), page.origin).pathname };
+  return { ...page, designPath: new URL(path(pane), page.origin).pathname };
 }
 
 for (const [scheme, surface, historical] of [
@@ -147,6 +146,11 @@ for (const [scheme, surface, historical] of [
 
     await browser.click(button);
     await browser.wait(`location.pathname === ${JSON.stringify(designPath)}`);
+    const pane = '[data-pane-body^="side:ad.studio.pane/"]:not([hidden])';
+    const history = `${pane} button[aria-label="Version history · v1"]`;
+    await browser.wait(
+      `${element(history)}?.textContent === ${JSON.stringify(historical ? "v1" : "Latest · v1")}`,
+    );
   });
 }
 

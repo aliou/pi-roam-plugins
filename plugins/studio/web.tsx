@@ -27,6 +27,7 @@ export default defineFacet((_host, self) => {
       component: BuildPane,
       route,
       opens: "open",
+      tabs: "each",
       tabName: BuildName,
       keepMounted: true,
     }),

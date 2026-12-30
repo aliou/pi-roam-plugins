@@ -59,6 +59,16 @@ export default defineFacet((host) => {
       const store = scope.get(Store, {});
       return {
         seed: (options, ctx) => seed(harness, store, options, ctx),
+        derive: async (base, ctx) => {
+          const { row } = await store.save(
+            {
+              task: "derived",
+              draft: { title: `Derived ${base.title}`, source: source(8) },
+            },
+            ctx,
+          );
+          return row;
+        },
         advance: async (base, ctx) => {
           const { row } = await store.save(
             {

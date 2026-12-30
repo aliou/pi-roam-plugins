@@ -23,6 +23,7 @@ export const CardHistory = fixturePlugin.remote("history", {
       obj({ first: Revision, publication: Revision }),
     ),
     advance: method(Revision, Revision),
+    derive: method(Revision, Revision),
   },
 });
 

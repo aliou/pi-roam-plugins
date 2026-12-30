@@ -68,7 +68,7 @@ for (const [colorScheme, surface] of [
     });
     await page.user.click(button);
 
-    assert.deepEqual(opened, [[Pane, { artifact, task: "publisher" }]]);
+    assert.deepEqual(opened, [[Pane, artifact]]);
     assert.equal(button.textContent, "SpacerStudio · 3D design");
   });
 }

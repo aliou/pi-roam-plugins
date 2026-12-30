@@ -34,7 +34,7 @@ const showSide = '[data-ad-toggle-side][aria-expanded="false"]';
 const hideSide = '[data-ad-toggle-side][aria-expanded="true"]';
 const card = "button:has(> span > bdi)";
 const inlineCard = `[data-transcript-scroller] ${card}`;
-const studioPane = '[data-pane-body="side:ad.studio.pane"]';
+const studioPane = '[data-pane-body^="side:ad.studio.pane/"]';
 const shown = `${studioPane}:not([hidden])`;
 const viewer = `${shown} iframe`;
 const editParameters = `${shown} button[aria-label="Parameters"]`;
@@ -188,6 +188,56 @@ async function openDesignSession(
     path,
     publication,
     server,
+    restoreTabs: async (
+      entries: readonly { piece: readonly string[]; tabs: "one" | "each" }[],
+      active: number,
+    ) => {
+      const part = pane[0];
+      const views = Object.fromEntries(
+        entries.map(({ piece, tabs }) => [
+          `side:${part}${tabs === "each" ? `/${piece.map(encodeURIComponent).join("/")}` : ""}`,
+          { kind: "part", part, tabs, piece },
+        ]),
+      );
+      const tabs = Object.keys(views);
+      const record = {
+        version: 1,
+        lastUse: Date.now(),
+        value: {
+          tree: {
+            kind: "split",
+            direction: "row",
+            sizes: [0.6, 0.4],
+            children: [
+              {
+                kind: "group",
+                paneGroup: "g1",
+                tabs: ["transcript"],
+                active: "transcript",
+              },
+              { kind: "group", paneGroup: "g2", tabs, active: tabs[active] },
+            ],
+          },
+          views,
+          lastThing: "g2",
+          unseen: [],
+          recent: [tabs[active], "transcript"],
+        },
+      };
+      const key = `pi.page-slot:${as.person}:pi.coding.area:${session}`;
+      await browser.evaluate(
+        `localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(record))})`,
+      );
+      await page.open(path(["~side", part, ...entries[active].piece]));
+      await browser.wait(`${element(showSide)} || ${element(hideSide)}`);
+      await browser.evaluate(`${element(showSide)}?.click()`);
+    },
+    derive: () =>
+      server.host.root(async (ctx) => {
+        const history = await ctx.get(CardHistory, { session });
+        assert.ok(history.derive);
+        return history.derive(publication, ctx);
+      }, context),
     advance: () =>
       server.host.root(async (ctx) => {
         const history = await ctx.get(CardHistory, { session });
@@ -196,7 +246,11 @@ async function openDesignSession(
       }, context),
     openPublished: async () => {
       await page.open(path(["~side", ...pane, "revision", publication.task]));
-      await browser.click(showSide);
+      await browser.wait(
+        `location.pathname === ${JSON.stringify(new URL(path(["~side", ...pane]), origin).pathname)}`,
+      );
+      await browser.wait(`${element(showSide)} || ${element(hideSide)}`);
+      await browser.evaluate(`${element(showSide)}?.click()`);
     },
     openLatest: () =>
       browser.click(
@@ -234,23 +288,18 @@ it("opens a stored call's published version from Transcript and Steps without lo
   const canCompareFirst = await browser.evaluate(`!!${element(compare)}`);
   assert.equal(canCompareFirst, false);
   const browsing = await browser.evaluate("location.pathname");
-  assert.equal(
-    browsing,
-    new URL(path(["~side", ...pane, "revision", publication.task]), origin)
-      .pathname,
-  );
+  assert.equal(browsing, latest);
   await browser.click(latestChoice);
   await browser.wait(element(version(2)));
   await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "7"`);
 
-  async function expectPublished(task: string, number: number) {
+  async function expectPublished(number: number) {
     await browser.wait(element(version(number)));
     await browser.wait(element(viewer));
-    const pinnedPath = path(["~side", ...pane, "revision", task]);
     const observed = await browser.evaluate("location.pathname");
     const canEdit = await browser.evaluate(`!!${element(editParameters)}`);
-    assert.equal(observed, new URL(pinnedPath, origin).pathname);
+    assert.equal(observed, latest);
     assert.equal(canEdit, false);
   }
 
@@ -262,7 +311,7 @@ it("opens a stored call's published version from Transcript and Steps without lo
   );
   assert.equal(cards, 1);
   await browser.click(inlineCard);
-  await expectPublished(publication.task, 1);
+  await expectPublished(1);
 
   await browser.click(activity);
   await browser.wait(`document.querySelector(${JSON.stringify(step)})`);
@@ -283,7 +332,7 @@ it("opens a stored call's published version from Transcript and Steps without lo
     ),
   );
   await browser.click(detail);
-  await expectPublished(publication.task, 1);
+  await expectPublished(1);
 
   await browser.click(version(1));
   await browser.wait(element(history));
@@ -318,18 +367,17 @@ it("opens a stored call's published version from Transcript and Steps without lo
 it("reopens editable v2 from its card after selecting v1 in history", {
   skip: BROWSER_SKIP,
 }, async (t) => {
-  const { browser, first, origin, pane, path, openLatest } =
-    await openDesignSession(t, "latest");
+  const { browser, origin, pane, path, openLatest } = await openDesignSession(
+    t,
+    "latest",
+  );
   await disableViewerWebgl(browser);
   await openLatest();
   await browser.click(version(2));
   await browser.click(revisionChoice(1));
   await browser.wait(element(version(1)));
   const past = await browser.evaluate("location.pathname");
-  assert.equal(
-    past,
-    new URL(path(["~side", ...pane, "revision", first.task]), origin).pathname,
-  );
+  assert.equal(past, new URL(path(["~side", ...pane]), origin).pathname);
 
   await browser.click(inlineCard);
 
@@ -341,6 +389,99 @@ it("reopens editable v2 from its card after selecting v1 in history", {
   await incrementWidth(browser);
   await browser.wait(`${widthInput}?.value === "7"`);
 });
+
+for (const layout of ["each", "one"] as const) {
+  it(`keeps restored designs on their own tabs when the derived design was in a ${layout === "each" ? "per-design" : "shared"} tab`, {
+    skip: BROWSER_SKIP,
+  }, async (t) => {
+    const { browser, first, derive, restoreTabs, origin, path, pane } =
+      await openDesignSession(t);
+    const derived = await derive();
+    const studioTabs = '[data-ad-tab^="side:ad.studio.pane"]';
+    const studioTab = (artifact: string) =>
+      `[data-ad-tab="side:ad.studio.pane/${artifact}"]`;
+    const selectedTab = `${studioTabs}[aria-selected="true"]`;
+    const firstTab = element(studioTab(first.artifact));
+    const derivedTab = element(studioTab(derived.artifact));
+    const tabCount = `document.querySelectorAll(${JSON.stringify(studioTabs)}).length`;
+    const onDesign = (artifact: string) =>
+      `location.pathname === ${JSON.stringify(new URL(path(["~side", pane[0], artifact]), origin).pathname)}`;
+    await disableViewerWebgl(browser);
+    await restoreTabs(
+      [
+        { piece: [first.artifact, "revision", first.task], tabs: "each" },
+        {
+          piece:
+            layout === "each"
+              ? [derived.artifact]
+              : [derived.artifact, "revision", derived.task],
+          tabs: layout,
+        },
+        { piece: [first.artifact], tabs: "each" },
+      ],
+      layout === "each" ? 2 : 0,
+    );
+    await browser.wait(
+      `${tabCount} === 2 && ${firstTab}?.title === ${JSON.stringify(first.title)} && ${derivedTab}?.title === ${JSON.stringify(derived.title)}`,
+    );
+    const stayedOnFirst = await browser.evaluate(
+      `${element(selectedTab)} === ${firstTab}`,
+    );
+    assert.equal(stayedOnFirst, true);
+    if (layout === "one") {
+      await browser.wait(
+        `${onDesign(first.artifact)} && ${element(version(1))}?.textContent === "v1"`,
+      );
+      await browser.click(version(1));
+      await browser.click(latestChoice);
+      await browser.wait(element(editParameters));
+    }
+
+    await browser.settled(studioTab(derived.artifact));
+    await browser.click(studioTab(derived.artifact));
+    await browser.wait(
+      `${onDesign(derived.artifact)} && ${element(version(1))}`,
+    );
+    const selectedDerived = await browser.evaluate(
+      `${element(selectedTab)} === ${derivedTab}`,
+    );
+    assert.equal(selectedDerived, true);
+    if (layout === "one") {
+      await browser.wait(`${element(version(1))}?.textContent === "v1"`);
+      await browser.click(version(1));
+      await browser.click(latestChoice);
+    }
+    await browser.click(editParameters);
+    await browser.wait(`${widthInput}?.value === "8"`);
+    await incrementWidth(browser);
+    await browser.wait(`${widthInput}?.value === "9"`);
+
+    await browser.click(studioTab(first.artifact));
+    await browser.wait(
+      `${onDesign(first.artifact)} && ${element(editParameters)}`,
+    );
+    await browser.click(version(2));
+    await browser.click(revisionChoice(1));
+    await browser.wait(`${element(version(1))}?.textContent === "v1"`);
+    const tabs = await browser.evaluate(`Array.from(
+      document.querySelectorAll(${JSON.stringify(studioTabs)}),
+      tab => [tab.title, tab.getAttribute("aria-selected")]
+    ).sort()`);
+    assert.deepEqual(tabs, [
+      [derived.title, "false"],
+      [first.title, "true"],
+    ]);
+    await browser.wait(element(viewer));
+    const frames = await browser.evaluate(
+      `document.querySelectorAll(${JSON.stringify(`${studioPane} iframe`)}).length`,
+    );
+    assert.equal(frames, 1);
+
+    await browser.click(studioTab(derived.artifact));
+    await browser.click(editParameters);
+    await browser.wait(`${widthInput}?.value === "9"`);
+  });
+}
 
 it("reopens editable Latest from its card without leaving its comparison route first", {
   skip: BROWSER_SKIP,
@@ -393,7 +534,7 @@ it("keeps focus in the open version history while the design loads", {
 it("focuses the destination history trigger when choosing a saved revision by keyboard", {
   skip: BROWSER_SKIP,
 }, async (t) => {
-  const { browser, openLatest, publication, origin, pane, path } =
+  const { browser, openLatest, origin, pane, path } =
     await openDesignSession(t);
   await disableViewerWebgl(browser);
   await openLatest();
@@ -411,11 +552,7 @@ it("focuses the destination history trigger when choosing a saved revision by ke
   const focused = await browser.evaluate(
     `document.activeElement === ${element(version(1))}`,
   );
-  assert.equal(
-    route,
-    new URL(path(["~side", ...pane, "revision", publication.task]), origin)
-      .pathname,
-  );
+  assert.equal(route, new URL(path(["~side", ...pane]), origin).pathname);
   assert.equal(focused, true);
 });
 

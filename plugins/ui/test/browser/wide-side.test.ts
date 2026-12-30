@@ -22,7 +22,7 @@ import {
 import { CardHistory } from "../../../../test/fixtures/studio-card-history/contract.ts";
 
 const root = "[data-ad-ui]";
-const studio = '[data-pane-body="side:ad.studio.pane"]:not([hidden])';
+const studio = '[data-pane-body^="side:ad.studio.pane/"]:not([hidden])';
 const card = "[data-transcript-scroller] button:has(> span > bdi)";
 const activity = "button[data-transcript-activity]";
 const step = "[data-transcript-steps] [data-step=design]";

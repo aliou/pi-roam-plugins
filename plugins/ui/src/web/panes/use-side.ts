@@ -39,7 +39,10 @@ export function useSide({
     known.current = panes;
     if (panes.length <= before.length) return;
     const added = panes.find(
-      (view) => view.closable && !before.some((old) => old.pane === view.pane),
+      (view) =>
+        view.closable &&
+        !view.unseen &&
+        !before.some((old) => old.pane === view.pane),
     );
     if (!added) return;
     setPrevious(added.pane);

@@ -16,6 +16,7 @@ export function useCadPreview(
   compile: ReturnType<typeof useCompile>,
   project: Project,
   inputs: CadInputs,
+  shown: boolean,
 ) {
   const fields = useMemo(() => parameters(project), [project]);
   const draft = useMemo(() => {
@@ -26,10 +27,15 @@ export function useCadPreview(
     }
   }, [fields, inputs, project]);
   const changed = draft.kind === "ready" && draft.edits.length > 0;
-  const published = usePreview(compile, project, noInputs, false);
+  const published = usePreview(
+    compile,
+    shown ? project : undefined,
+    noInputs,
+    false,
+  );
   const edited = usePreview(
     compile,
-    changed ? draft.project : undefined,
+    shown && changed ? draft.project : undefined,
     inputs,
     true,
   );

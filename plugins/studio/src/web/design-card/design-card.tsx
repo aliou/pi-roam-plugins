@@ -1,13 +1,13 @@
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
-import {
-  type ItemCall,
-  type ToolCard,
-  useSessionSide,
+import type {
+  ItemCall,
+  ToolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Library } from "../../contract.ts";
+import { useOpenDesign } from "../design-tabs.ts";
 import { BuildIcon } from "../pane.tsx";
-import { openDesign, type RevisionTarget } from "../pane-route.ts";
+import type { RevisionTarget } from "../pane-route.ts";
 import styles from "./design-card.module.css";
 import { designCardState, publishedTarget } from "./design-card-state.ts";
 import { DesignThumbnail } from "./design-thumbnail.tsx";
@@ -54,7 +54,7 @@ function PublishedCard({
   title: string;
 }) {
   const { t } = useMessages(messages);
-  const side = useSessionSide();
+  const openDesign = useOpenDesign(session);
   const library = useHeld(Library, { session }, ["manifest"]);
   const revisions =
     library.kind === "ready" ? library.held.data.manifest.revisions : undefined;
@@ -69,11 +69,11 @@ function PublishedCard({
       <CardCopy title={title} subtitle={t("ready")} />
     </>
   );
-  return side ? (
+  return openDesign ? (
     <button
       className={styles.card}
       type="button"
-      onClick={() => openDesign(side, publishedTarget(target, revisions))}
+      onClick={() => openDesign(publishedTarget(target, revisions))}
     >
       {content}
     </button>

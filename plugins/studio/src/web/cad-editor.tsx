@@ -48,7 +48,7 @@ export function CadEditor({
 }) {
   const { t } = useMessages(messages);
   const compile = useCompile();
-  const preview = useCadPreview(compile, project, inputs);
+  const preview = useCadPreview(compile, project, inputs, shown);
   const { draft, valid, failed, current, pending } = preview;
   const savedParts =
     current && valid?.project === project && !valid.modified
