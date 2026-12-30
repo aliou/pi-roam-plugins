@@ -22,7 +22,6 @@ export function sideSizing(
 }
 
 export function sideShare(sizing: SideSizing, saved: number): number {
-  if (sizing.expanded) return 100;
   return (
     sizing.preview ??
     sizing.override ??

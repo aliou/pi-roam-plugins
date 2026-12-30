@@ -33,13 +33,23 @@ describe("side pane sizing", () => {
   it("expands the side and restores the current split without changing its width", () => {
     const sized = resizeSide(sideSizing(undefined, "test-1", true), 54);
     const expanded = toggleSideExpansion(sized);
-    assert.equal(sideShare(expanded, 46), 100);
-    assert.equal(sideShare(toggleSideExpansion(expanded), 46), 54);
+    assert.equal(expanded.expanded, true);
+    assert.equal(sideShare(expanded, 46), 54);
+
+    const restored = toggleSideExpansion(expanded);
+    assert.equal(restored.expanded, false);
+    assert.equal(sideShare(restored, 46), 54);
+  });
+
+  it("discards an unfinished drag when expanding the side", () => {
+    const split = sideSizing(undefined, "test-1", false);
+    const expanded = toggleSideExpansion({ ...split, preview: 60 });
+    assert.equal(sideShare(expanded, 46), 46);
   });
 
   it("leaves expansion behind when changing or hiding the view", () => {
     const expanded = toggleSideExpansion(sideSizing(undefined, "test-1", true));
-    assert.equal(sideShare(sideSizing(expanded, "test-2", true), 46), 72);
-    assert.equal(sideShare(sideSizing(expanded, undefined, false), 46), 46);
+    assert.equal(sideSizing(expanded, "test-2", true).expanded, false);
+    assert.equal(sideSizing(expanded, undefined, false).expanded, false);
   });
 });

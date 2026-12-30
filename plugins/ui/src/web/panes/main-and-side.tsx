@@ -1,4 +1,4 @@
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
   DockToRightIcon,
   useMessages,
@@ -65,6 +65,7 @@ export function MainAndSide(props: PaneLayoutProps) {
   if (arrangement === undefined) return null;
   const { main, views, shown } = arrangement;
   const slots = { start, menu, open };
+  const expansionLabel = expanded ? t("showChat") : t("expandSide");
   const changeExpansion = () => {
     if (active === undefined) return;
     if (expanded) {
@@ -95,26 +96,45 @@ export function MainAndSide(props: PaneLayoutProps) {
       ref={root}
       style={{ "--side-share": `${share}%` } as CSSProperties}
     >
-      {active !== undefined ? (
-        <TitleBarItem id={uiPlugin.id("expand-side")}>
-          <Button hierarchy="tertiary" onClick={changeExpansion}>
-            {expanded ? t("showChat") : t("expandSide")}
-          </Button>
-        </TitleBarItem>
-      ) : null}
       <TitleBarItem id={uiPlugin.id("toggle-side")}>
-        <IconButton
-          aria-expanded={open}
-          aria-label={open ? t("hideSide") : t("showSide")}
-          data-ad-toggle-side=""
-          hierarchy="tertiary"
-          onClick={toggle}
-        >
-          <DockToRightIcon className={styles.sideIcon} />
-        </IconButton>
+        <div className={styles.sideControls}>
+          {active !== undefined ? (
+            <IconButton
+              aria-label={expansionLabel}
+              hierarchy="tertiary"
+              onClick={changeExpansion}
+              title={expansionLabel}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d={
+                    expanded
+                      ? "M20 4l-6 6m0-6v6h6M4 20l6-6m0 6v-6H4"
+                      : "M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"
+                  }
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.75"
+                />
+              </svg>
+            </IconButton>
+          ) : null}
+          <IconButton
+            aria-expanded={open}
+            aria-label={open ? t("hideSide") : t("showSide")}
+            data-ad-toggle-side=""
+            hierarchy="tertiary"
+            onClick={toggle}
+          >
+            <DockToRightIcon className={styles.sideIcon} />
+          </IconButton>
+        </div>
       </TitleBarItem>
       <div
         className={styles.main}
+        inert={expanded}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement)
             lastChatFocus.current = event.target;
