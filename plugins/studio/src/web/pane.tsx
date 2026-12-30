@@ -1,4 +1,4 @@
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
   plugin,
   type RouteShape,
@@ -27,7 +27,7 @@ import {
   useWideSide,
 } from "../../../ui/src/contract.web.ts";
 import { studioPlugin } from "../../plugin.ts";
-import { Library } from "../contract.ts";
+import { Library, type Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
 import { readProject } from "../project.ts";
@@ -36,7 +36,7 @@ import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
 import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
-import { VersionChanges, VersionHistory } from "./version-history.tsx";
+import { VersionHistory } from "./version-history.tsx";
 import { SceneViewer } from "./viewer/scene-viewer.tsx";
 
 export const Pane = plugin(studioPlugin.name).sidePart<string>("pane");
@@ -65,25 +65,42 @@ function useLibrary(session: SessionId) {
   return hold.kind === "ready" ? hold.held : undefined;
 }
 
-function useRevisionSource(
+function useRevisionSources(
   read: NonNullable<ReturnType<typeof useLibrary>>["can"]["read"] | undefined,
   task: string | undefined,
+  previous: string | undefined,
+  history: readonly Revision[] | undefined,
 ) {
   const action = useAction(read);
   const ask = useEffectEvent(action.overlap);
-  const [loaded, setLoaded] = useState<{ task: string; source: string }>();
+  const [sources, setSources] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const cached = useEffectEvent((task: string) => Boolean(sources.get(task)));
   useEffect(() => {
-    if (!task || !read) return;
-    let active = true;
-    void ask((ctx) => read.source({ task }, ctx)).then((result) => {
-      if (active)
-        setLoaded({ task, source: result.kind === "done" ? result.value : "" });
-    });
-    return () => {
-      active = false;
-    };
-  }, [task, read]);
-  return loaded?.task === task ? loaded?.source : undefined;
+    if (!read) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const tasks = new Set([
+      task,
+      previous,
+      ...(history?.map((row) => row.task).reverse() ?? []),
+    ]);
+    void (async () => {
+      for (const task of tasks) {
+        if (signal.aborted) return;
+        if (!task || cached(task)) continue;
+        const result = await ask((ctx) =>
+          read.source({ task }, withAbortSignal(signal, ctx)),
+        );
+        if (signal.aborted) return;
+        const source = result.kind === "done" ? result.value : "";
+        setSources((current) => new Map(current).set(task, source));
+      }
+    })();
+    return () => controller.abort();
+  }, [task, previous, history, read]);
+  return sources;
 }
 
 export function BuildName({
@@ -143,16 +160,22 @@ function DesignPane({
   const version = useRef<HTMLButtonElement>(null);
   const historyId = useId();
   const historyOpen = panel === "history";
-  const rows =
-    library?.data.manifest.revisions.filter(
-      (row) => row.artifact === artifact,
-    ) ?? [];
+  const revisions = library?.data.manifest.revisions;
+  const rows = useMemo(
+    () => revisions?.filter((row) => row.artifact === artifact) ?? [],
+    [artifact, revisions],
+  );
   const latest = rows.at(-1);
   const row = displayedRevision(rows, selected);
   const readOnly = historyOpen || (row !== undefined && row !== latest);
   const previous = historyOpen && row ? rows[rows.indexOf(row) - 1] : undefined;
-  const source = useRevisionSource(library?.can.read, row?.task);
-  const before = useRevisionSource(library?.can.read, previous?.task);
+  const sources = useRevisionSources(
+    library?.can.read,
+    row?.task,
+    previous?.task,
+    historyOpen ? rows : undefined,
+  );
+  const source = row && sources.get(row.task);
   const send = library?.can.send;
   const applyAction = useAction(send);
   const design = useMemo(() => {
@@ -291,17 +314,10 @@ function DesignPane({
           id={historyId}
           rows={rows}
           shown={row?.task}
+          sources={sources}
           onChoose={(chosen) => select(chosen === latest ? "" : chosen.task)}
           onClose={closeHistory}
-        >
-          {previous && (
-            <VersionChanges
-              previous={previous}
-              before={before}
-              after={source}
-            />
-          )}
-        </VersionHistory>
+        />
       )}
       {readOnly && (
         <div className={styles.dock}>

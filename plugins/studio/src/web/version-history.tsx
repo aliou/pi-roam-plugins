@@ -9,14 +9,14 @@ export function VersionHistory({
   id,
   rows,
   shown,
-  children,
+  sources,
   onChoose,
   onClose,
 }: {
   id: string;
   rows: readonly Revision[];
   shown: string | undefined;
-  children: React.ReactNode;
+  sources: ReadonlyMap<string, string>;
   onChoose: (row: Revision) => void;
   onClose: () => void;
 }) {
@@ -50,41 +50,44 @@ export function VersionHistory({
         </button>
       </div>
       <ol className={styles.revisions}>
-        {rows.toReversed().map((row) => (
-          <li
-            key={row.task}
-            className={styles.revision}
-            data-viewed={row.task === shown}
-          >
-            <button
-              type="button"
-              className={styles.revisionButton}
-              aria-current={row.task === shown ? "true" : undefined}
-              onClick={() => onChoose(row)}
-            >
-              <span>{row.title}</span>
-              <span className={styles.revisionTag}>
-                {row.task === current
-                  ? t("currentVersion", row.version)
-                  : `v${row.version}`}
-              </span>
-            </button>
-            {row.task === shown && children}
-          </li>
-        ))}
+        {rows.toReversed().map((row, i) => {
+          const previous = rows[rows.length - i - 2];
+          return (
+            <HistoryRow
+              key={row.task}
+              row={row}
+              previous={previous}
+              before={previous && sources.get(previous.task)}
+              after={sources.get(row.task)}
+              current={row.task === current}
+              shown={row.task === shown}
+              onChoose={onChoose}
+            />
+          );
+        })}
       </ol>
     </section>
   );
 }
 
-export function VersionChanges({
+type Changes = ReturnType<typeof revisionChanges>;
+
+function HistoryRow({
+  row,
   previous,
   before,
   after,
+  current,
+  shown,
+  onChoose,
 }: {
-  previous: Revision;
+  row: Revision;
+  previous: Revision | undefined;
   before: string | undefined;
   after: string | undefined;
+  current: boolean;
+  shown: boolean;
+  onChoose: (row: Revision) => void;
 }) {
   const { t } = useMessages(messages);
   const changes = useMemo(
@@ -93,12 +96,73 @@ export function VersionChanges({
   );
 
   return (
+    <li className={styles.revision} data-viewed={shown}>
+      <button
+        type="button"
+        className={styles.revisionButton}
+        aria-current={shown ? "true" : undefined}
+        aria-expanded={previous ? shown : undefined}
+        onClick={() => onChoose(row)}
+      >
+        <span>
+          {row.title}
+          {changes && (
+            <span className={styles.revisionSummary}>
+              <ChangeSummary changes={changes} />
+            </span>
+          )}
+        </span>
+        <span className={styles.revisionTag}>
+          {current ? t("currentVersion", row.version) : `v${row.version}`}
+        </span>
+      </button>
+      {shown && previous && (
+        <VersionChanges
+          version={previous.version}
+          changes={changes}
+          unavailable={before === "" || after === ""}
+        />
+      )}
+    </li>
+  );
+}
+
+function ChangeSummary({ changes }: { changes: Changes }) {
+  const { t } = useMessages(messages);
+  if (changes.kind === "source") return t("sourceChanged");
+  if (changes.kind === "unchanged") return t("noSourceChanges");
+  const { files, entry } = changes;
+  const first = files[0];
+  if (!first) return entry ? t("entryChanged", entry) : t("noSourceChanges");
+  if (files.length === 1 && !entry) {
+    if (first.edits.length === 1) {
+      const { label, before, value, unit } = first.edits[0];
+      return t("parameterDelta", label, before, value, unit);
+    }
+    if (!first.edits.length)
+      return t("fileChange", t(first.status), first.name);
+  }
+  const count = files.reduce((total, { edits }) => total + edits.length, 0);
+  return count
+    ? `${t("filesChanged", files.length)} · ${t("parameterChanges", count)}`
+    : t("filesChanged", files.length);
+}
+
+function VersionChanges({
+  version,
+  changes,
+  unavailable,
+}: {
+  version: number;
+  changes: Changes | undefined;
+  unavailable: boolean;
+}) {
+  const { t } = useMessages(messages);
+  return (
     <div className={styles.revisionChanges}>
-      <p>{t("changesSince", previous.version)}</p>
+      <p>{t("changesSince", version)}</p>
       {!changes && (
-        <p role="status">
-          {t(before === "" || after === "" ? "changesUnavailable" : "loading")}
-        </p>
+        <p role="status">{t(unavailable ? "changesUnavailable" : "loading")}</p>
       )}
       {changes?.kind === "source" && <p>{t("sourceChanged")}</p>}
       {changes?.kind === "unchanged" && <p>{t("noSourceChanges")}</p>}

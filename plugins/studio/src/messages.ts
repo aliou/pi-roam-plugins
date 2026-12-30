@@ -18,6 +18,9 @@ export const messages = studioPlugin.messages({
     added: "Added",
     changed: "Changed",
     removed: "Removed",
+    fileChange: (status: string, file: string) => `${status}: ${file}`,
+    filesChanged: (count: number) =>
+      count === 1 ? "1 file changed" : `${count} files changed`,
     parameterChanges: (count: number) =>
       count === 1 ? "1 parameter" : `${count} parameters`,
     parameterDelta: (
