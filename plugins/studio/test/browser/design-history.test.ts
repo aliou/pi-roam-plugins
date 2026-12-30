@@ -55,6 +55,17 @@ const webglSkip =
   (!process.env.STUDIO_CHROMIUM_BIN &&
     "Set CHROMIUM_BIN to run WebGL browser tests");
 
+async function viewerBounds(browser: OpenedPage["browser"]) {
+  const frame = element(viewer);
+  await browser.wait(`(() => {
+    const side = ${frame}?.closest("aside");
+    const split = side?.parentElement;
+    return split?.matches('[data-ad-ui][data-side="open"]') &&
+      split.getAnimations().length === 0 && side.getAnimations().length === 0;
+  })()`);
+  return browser.evaluate(`${frame}.getBoundingClientRect().toJSON()`);
+}
+
 async function disableViewerWebgl(browser: OpenedPage["browser"]) {
   await browser.call("Page.addScriptToEvaluateOnNewDocument", {
     source: `if (window !== window.top) {
@@ -538,14 +549,12 @@ it("floats Parameters without resizing the viewer", {
   const { browser, openLatest } = await openDesignSession(t);
   await disableViewerWebgl(browser);
   await openLatest();
-  await browser.wait(element(viewer));
-  const bounds = `${element(viewer)}.getBoundingClientRect().toJSON()`;
-  const before = await browser.evaluate(bounds);
+  const before = await viewerBounds(browser);
 
   await browser.click(editParameters);
   await browser.wait(element(parameters));
 
-  const after = await browser.evaluate(bounds);
+  const after = await viewerBounds(browser);
   assert.deepEqual(after, before);
 });
 
@@ -555,15 +564,13 @@ it("anchors the version menu without resizing or replacing the viewer", {
   const { browser, openLatest } = await openDesignSession(t);
   await disableViewerWebgl(browser);
   await openLatest();
-  await browser.wait(element(viewer));
-  const bounds = `${element(viewer)}.getBoundingClientRect().toJSON()`;
-  const before = await browser.evaluate(bounds);
+  const before = await viewerBounds(browser);
   await browser.evaluate(`void (window.studioViewer = ${element(viewer)})`);
 
   await browser.click(version(2));
   await browser.wait(element(history));
 
-  const after = await browser.evaluate(bounds);
+  const after = await viewerBounds(browser);
   const sameViewer = await browser.evaluate(
     `${element(viewer)} === window.studioViewer`,
   );
