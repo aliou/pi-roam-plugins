@@ -14,6 +14,7 @@ type Actions = {
   pick: (id: string) => void;
   hide: (id: string) => void;
   isolate: (id: string) => void;
+  exitIsolation: () => void;
   show: () => void;
   layer: (index: number) => void;
   explode: (amount: number) => void;
@@ -155,6 +156,15 @@ export function createViewerControls(cad: boolean, actions: Actions) {
   const selectedSize = node<HTMLOutputElement>("selected-size");
   const sizeRow = node("selected-size-row");
   const visibilityActions = node("visibility-actions");
+  const showAll = node("show");
+  const exitIsolation = node("exit-isolation");
+  exitIsolation.onclick = actions.exitIsolation;
+  const partsTrigger = node("parts-trigger");
+  let rows = new Map<string, ReturnType<typeof partRow>>();
+  const rowActions = ["pick", "isolate", "eye"] as const;
+  let restoreRow:
+    | { id: string; action: (typeof rowActions)[number] }
+    | undefined;
   dimensions.hidden = !cad;
 
   function partRow(id: string, label: string, color: string) {
@@ -177,34 +187,48 @@ export function createViewerControls(cad: boolean, actions: Actions) {
     isolate.type = "button";
     isolate.className = "icon";
     isolate.innerHTML = icon("isolate");
-    isolate.onclick = () => actions.isolate(id);
+    isolate.onclick = () => {
+      if (isolate.getAttribute("aria-disabled") !== "true") actions.isolate(id);
+    };
     const eye = document.createElement("button");
     eye.type = "button";
     eye.className = "icon";
-    eye.onclick = () => actions.hide(id);
+    eye.onclick = () => {
+      if (eye.getAttribute("aria-disabled") !== "true") actions.hide(id);
+    };
     item.append(pick, isolate, eye);
     list.append(item);
 
     function update(
       selected: boolean,
       isolated: boolean,
-      hidden: boolean,
       visible: boolean,
+      eyeRestriction: string,
+      canIsolate: boolean,
     ) {
       item.dataset.selected = String(selected);
       item.dataset.visible = String(visible);
       press(pick, selected);
       press(isolate, isolated);
-      const isolateLabel = isolated ? "Exit isolation" : `Isolate ${label}`;
-      isolate.title = isolateLabel;
+      const isolateLabel = `Isolate ${label}`;
+      isolate.title = isolated ? "Isolated" : isolateLabel;
       isolate.setAttribute("aria-label", isolateLabel);
-      const eyeLabel = `${hidden ? "Show" : "Hide"} ${label}`;
-      if (eye.title === eyeLabel) return;
-      eye.title = eyeLabel;
+      isolate.setAttribute("aria-disabled", String(!canIsolate));
+      const eyeLabel = `${visible ? "Hide" : "Show"} ${label}`;
+      eye.title = eyeRestriction ? `${eyeLabel} (${eyeRestriction})` : eyeLabel;
+      eye.setAttribute("aria-disabled", String(Boolean(eyeRestriction)));
+      if (eyeRestriction) eye.setAttribute("aria-description", eyeRestriction);
+      else eye.removeAttribute("aria-description");
+      if (eye.getAttribute("aria-label") === eyeLabel) return;
       eye.setAttribute("aria-label", eyeLabel);
-      eye.innerHTML = icon(hidden ? "eyeOff" : "eye");
+      eye.innerHTML = icon(visible ? "eye" : "eyeOff");
     }
-    return { update };
+    return { update, pick, isolate, eye };
+  }
+
+  function focusPart(id?: string, action: "pick" | "isolate" | "eye" = "pick") {
+    const row = (id ? rows.get(id) : undefined) ?? rows.values().next().value;
+    (row?.[action] ?? partsTrigger).focus();
   }
 
   return {
@@ -215,10 +239,10 @@ export function createViewerControls(cad: boolean, actions: Actions) {
       document.removeEventListener("pointerdown", dismiss);
     },
     close,
-    partsInset() {
+    partsBounds() {
       return active?.name === "parts"
-        ? innerWidth - active.panel.offsetLeft
-        : 0;
+        ? active.panel.getBoundingClientRect()
+        : undefined;
     },
     reset() {
       explode.value = "0";
@@ -264,15 +288,45 @@ export function createViewerControls(cad: boolean, actions: Actions) {
       explodeButton.hidden = !cad || parts.length < 2;
       if (explodeButton.hidden && active?.name === "explode") close(false);
       assemblySize.value = size;
+      const focused = document.activeElement;
+      for (const [id, row] of rows) {
+        const action = rowActions.find((key) => row[key] === focused);
+        if (action) {
+          restoreRow = { id, action };
+          break;
+        }
+      }
       list.replaceChildren();
-      return new Map(
+      rows = new Map(
         parts.map(({ id, label, color }) => [id, partRow(id, label, color)]),
       );
+      return rows;
     },
-    updateParts(size: string, filtered: boolean) {
+    updateParts(
+      size: string,
+      filtered: boolean,
+      isolated: string,
+      selected: string,
+    ) {
+      const focused = document.activeElement;
       sizeRow.hidden = !size;
       selectedSize.value = size;
-      visibilityActions.hidden = !filtered;
+      const wasIsolated = !exitIsolation.hidden;
+      exitIsolation.hidden = !isolated;
+      showAll.hidden = Boolean(isolated) || !filtered;
+      visibilityActions.hidden = exitIsolation.hidden && showAll.hidden;
+      layers.disabled = Boolean(isolated);
+      if (restoreRow) {
+        const { id, action } = restoreRow;
+        restoreRow = undefined;
+        if (rows.has(id)) focusPart(id, action);
+        else focusPart(selected);
+      } else if (
+        (focused === showAll && showAll.hidden) ||
+        (focused === exitIsolation && wasIsolated && exitIsolation.hidden)
+      ) {
+        focusPart(selected);
+      }
     },
   };
 }

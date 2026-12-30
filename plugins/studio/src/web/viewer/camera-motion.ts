@@ -1,4 +1,4 @@
-import { MathUtils, Quaternion, Vector3 } from "three";
+import { MathUtils, Spherical, Vector3 } from "three";
 
 type Pose = { position: Vector3; target: Vector3 };
 type Frames = Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame">;
@@ -55,12 +55,12 @@ export function createCameraMotion(
     }
 
     const origin = current.target.clone();
-    const direction = from.normalize();
-    const rotation = new Quaternion().setFromUnitVectors(
-      direction,
-      to.normalize(),
+    const start = new Spherical().setFromVector3(from).makeSafe();
+    const end = new Spherical().setFromVector3(to).makeSafe();
+    const turn = Math.atan2(
+      Math.sin(end.theta - start.theta),
+      Math.cos(end.theta - start.theta),
     );
-    const turn = new Quaternion();
     const nextTarget = new Vector3();
     const nextPosition = new Vector3();
     run(300, (progress) => {
@@ -69,11 +69,12 @@ export function createCameraMotion(
         return;
       }
       nextTarget.lerpVectors(origin, target, progress);
-      turn.identity().slerp(rotation, progress);
       nextPosition
-        .copy(direction)
-        .applyQuaternion(turn)
-        .multiplyScalar(MathUtils.lerp(distance, destination, progress))
+        .setFromSphericalCoords(
+          MathUtils.lerp(distance, destination, progress),
+          MathUtils.lerp(start.phi, end.phi, progress),
+          start.theta + turn * progress,
+        )
         .add(nextTarget);
       apply(nextPosition, nextTarget);
     });

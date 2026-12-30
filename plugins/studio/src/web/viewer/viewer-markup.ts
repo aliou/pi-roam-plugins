@@ -81,7 +81,10 @@ export const viewerMarkup = `<div id="viewer-controls" hidden>
       <div class="setting"><span>Overall size</span><output id="assembly-size"></output></div>
       <div class="setting" id="selected-size-row" hidden><span>Part size</span><output id="selected-size"></output></div>
     </div>
-    <div class="details" id="visibility-actions" hidden><button type="button" id="show">Show all</button></div>
+    <div class="details" id="visibility-actions" hidden>
+      <button type="button" id="exit-isolation" hidden>Exit isolation</button>
+      <button type="button" id="show" hidden>Show all</button>
+    </div>
   </section>
 </div>`;
 
@@ -185,5 +188,6 @@ kbd { color: var(--muted, CanvasText); padding: 0 4px; border: 1px solid var(--b
 .part-row[data-visible=false] .part-name { color: var(--muted, CanvasText); }
 .part-row .icon { color: var(--muted, CanvasText); }
 .part-row .icon:hover, .part-row .icon[aria-pressed=true] { color: var(--text, CanvasText); }
+.part-row .icon[aria-disabled=true]:not([aria-pressed=true]) { opacity: 0.55; cursor: default; }
 .swatch { width: 11px; height: 11px; flex: none; border-radius: 3px; border: 1px solid var(--border, ButtonBorder); }
 `;

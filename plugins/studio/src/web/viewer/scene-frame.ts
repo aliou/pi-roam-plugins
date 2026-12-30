@@ -1,4 +1,5 @@
 import {
+  Box2,
   Box3,
   Box3Helper,
   BufferGeometry,
@@ -20,12 +21,17 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons";
 import { createCadInspection } from "./cad-inspection.ts";
-import { setPartsProjection, updateCameraDepth } from "./camera-depth.ts";
+import {
+  partsProjectionInset,
+  setPartsProjection,
+  updateCameraDepth,
+} from "./camera-depth.ts";
 import { createCameraMotion, createTransition } from "./camera-motion.ts";
 import { createFloorGrid } from "./floor-grid.ts";
 import { loadParts } from "./load-parts.ts";
 import { loadScene } from "./load-scene.ts";
 import { createPartSelection } from "./part-selection.ts";
+import { createPartVisibility } from "./part-visibility.ts";
 import { createViewerControls } from "./viewer-controls.ts";
 import { viewerMarkup, viewerStyles } from "./viewer-markup.ts";
 import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
@@ -215,16 +221,10 @@ function showScene(
   const homePadding = cad ? 1.22 : 1.12;
   let autoFit: { direction: Vector3; padding: number } | undefined;
   let aiming = false;
-  let partsOpen = false;
-  let partsShift = 0;
-  let partsWidth = 0;
-  let width = 0;
+  let partsInset = 0;
 
   function render() {
-    setPartsProjection(
-      camera,
-      width ? partsShift * Math.min(partsWidth / width, 0.56) : 0,
-    );
+    setPartsProjection(camera, partsInset);
     updateCameraDepth(camera, controls.target, center, radius);
     grid.place(
       controls.target,
@@ -235,12 +235,36 @@ function showScene(
     renderer.render(scene, camera);
   }
 
+  function measurePartsInset() {
+    const panel = ui.partsBounds();
+    if (!panel || !stage) return 0;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return 0;
+    const x = (px: number) => ((px - rect.left) / rect.width) * 2 - 1;
+    const y = (px: number) => 1 - ((px - rect.top) / rect.height) * 2;
+    camera.updateMatrixWorld();
+    const neutral = camera.clone();
+    setPartsProjection(neutral, 0);
+    neutral.updateProjectionMatrix();
+    return partsProjectionInset(
+      neutral,
+      visibleBounds(),
+      new Box2(
+        new Vector2(x(panel.left), y(panel.bottom)),
+        new Vector2(1, y(panel.top)),
+      ),
+    );
+  }
+
   function frameParts(open: boolean) {
-    partsOpen = open;
-    if (open) partsWidth = ui.partsInset();
-    const from = partsShift;
+    const from = partsInset;
+    const to = open ? measurePartsInset() : 0;
+    if (from === to) {
+      projection.cancel();
+      return;
+    }
     projection.run(220, (progress) => {
-      partsShift = MathUtils.lerp(from, Number(open), progress);
+      partsInset = MathUtils.lerp(from, to, progress);
       render();
     });
   }
@@ -283,11 +307,16 @@ function showScene(
     return Math.min(vertical, Math.atan(Math.tan(vertical) * aspect));
   }
 
-  function fitVisible(direction: Vector3, padding: number, animate: boolean) {
+  function visibleBounds() {
     const box = new Box3();
     for (const { object } of parts) {
       if (object.visible) box.expandByObject(object);
     }
+    return box;
+  }
+
+  function fitVisible(direction: Vector3, padding: number, animate: boolean) {
+    const box = visibleBounds();
     const sphere = (box.isEmpty() ? bounds : box).getBoundingSphere(
       new Sphere(),
     );
@@ -307,9 +336,9 @@ function showScene(
   const selection = createPartSelection((selectedPart) =>
     parent.postMessage({ selectedPart }, "*"),
   );
-  let isolated = "";
+  const visibility = createPartVisibility();
   let layerIndex = -1;
-  const hidden = new Set<string>();
+  const inLayer = (id: string) => layers[layerIndex]?.ids.includes(id) ?? true;
   const byObject = new Map<Object3D, string>();
   const partById = new Map<string, (typeof parts)[number]>();
   const ui = createViewerControls(cad, {
@@ -323,18 +352,19 @@ function showScene(
     pick: select,
     show: showAll,
     hide(id) {
-      isolated = "";
-      if (!hidden.delete(id)) hidden.add(id);
+      visibility.toggle(id, inLayer(id));
       updateVisibility();
     },
     isolate(id) {
-      isolated = isolated === id ? "" : id;
-      if (isolated) selection.select(id);
+      if (visibility.isolate(id, inLayer(id))) selection.select(id);
+      updateVisibility();
+    },
+    exitIsolation() {
+      visibility.exitIsolation();
       updateVisibility();
     },
     layer(index) {
       layerIndex = index;
-      isolated = "";
       updateVisibility();
     },
     explode(amount) {
@@ -386,19 +416,26 @@ function showScene(
   let rows = indexParts(cadParts);
 
   function updateVisibility() {
-    const layer = layers[layerIndex];
     const selected = selection.id;
     for (const { id, object } of parts) {
-      object.visible = isolated
-        ? isolated === id
-        : !hidden.has(id) && (!layer || layer.ids.includes(id));
+      const inCurrentLayer = inLayer(id);
+      const { visible, isolated, allowed } = visibility.state(
+        id,
+        inCurrentLayer,
+      );
+      object.visible = visible;
       rows
         .get(id)
         ?.update(
           id === selected,
-          id === isolated,
-          hidden.has(id),
-          object.visible,
+          isolated,
+          visible,
+          allowed
+            ? ""
+            : visibility.isolation
+              ? "Exit isolation first"
+              : "Change layer first",
+          visibility.canIsolate(id, inCurrentLayer),
         );
     }
     const active = partById.get(selected);
@@ -410,7 +447,9 @@ function showScene(
     }
     ui.updateParts(
       inspection?.size(selected) ?? "",
-      Boolean(hidden.size || isolated || layer),
+      visibility.hasHidden || layerIndex >= 0,
+      visibility.isolation,
+      selected,
     );
     render();
   }
@@ -421,8 +460,7 @@ function showScene(
   }
 
   function showAll() {
-    hidden.clear();
-    isolated = "";
+    visibility.showAll();
     layerIndex = -1;
     ui.resetLayer();
     updateVisibility();
@@ -432,6 +470,7 @@ function showScene(
     selection.select("");
     ui.reset();
     inspection?.explode(0);
+    visibility.exitIsolation();
     showAll();
     fitVisible(overview, homePadding, true);
   }
@@ -510,11 +549,10 @@ function showScene(
 
   function resize() {
     const height = stage?.clientHeight ?? 0;
-    width = stage?.clientWidth ?? 0;
+    const width = stage?.clientWidth ?? 0;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    if (partsOpen) partsWidth = ui.partsInset();
   }
 
   ui.mount();
@@ -524,11 +562,11 @@ function showScene(
   const observer = new ResizeObserver(() => {
     const before = fitAngle(camera.aspect);
     resize();
-    if (autoFit && fitAngle(camera.aspect) !== before) {
+    if (autoFit && fitAngle(camera.aspect) !== before)
       fitVisible(autoFit.direction, autoFit.padding, false);
-    } else {
-      render();
-    }
+    projection.cancel();
+    partsInset = measurePartsInset();
+    render();
   });
   observer.observe(stage);
 
@@ -542,8 +580,7 @@ function showScene(
     radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
     rows = indexParts(next.parts);
     selection.retain(partById);
-    if (!partById.has(isolated)) isolated = "";
-    for (const id of hidden) if (!partById.has(id)) hidden.delete(id);
+    visibility.retain(partById);
     updateVisibility();
     if (autoFit) fitVisible(autoFit.direction, autoFit.padding, true);
   }

@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { Vector3 } from "three";
+import { PerspectiveCamera, Vector3 } from "three";
+import type { OrbitControls as OrbitControlsType } from "three/addons";
 import { createCameraMotion } from "../src/web/viewer/camera-motion.ts";
 
-function cameraMotion() {
-  const pose = { position: new Vector3(0, 0, 10), target: new Vector3() };
+const { OrbitControls }: { OrbitControls: typeof OrbitControlsType } =
+  await import(import.meta.resolve("three/addons/controls/OrbitControls.js"));
+
+function cameraMotion(
+  pose = { position: new Vector3(0, 0, 10), target: new Vector3() },
+  update = () => {},
+) {
   const pending = new Map<number, FrameRequestCallback>();
   let next = 0;
   let reduced = false;
@@ -13,6 +19,7 @@ function cameraMotion() {
     (position, target) => {
       pose.position.copy(position);
       pose.target.copy(target);
+      update();
     },
     () => reduced,
     {
@@ -88,4 +95,31 @@ it("moves to the final pose immediately with reduced motion", () => {
 
   assert.deepEqual(camera.pose.position.toArray(), [4, 12, 0]);
   assert.deepEqual(camera.pose.target.toArray(), [4, 2, 0]);
+});
+
+it("keeps OrbitControls oriented through the last frame of Top from behind", () => {
+  const camera = new PerspectiveCamera();
+  camera.position.set(0, 0, -10);
+  const orbit = new OrbitControls(camera);
+  const motion = cameraMotion(
+    { position: camera.position, target: orbit.target },
+    () => orbit.update(),
+  );
+  const top = new Vector3(0, 10, 0.00001);
+  motion.move(top, new Vector3(), true);
+  const orientation = camera.quaternion.clone();
+  for (let time = 0; time <= 300; time += 5) {
+    motion.frame(time);
+    assert.ok(
+      camera.quaternion.angleTo(orientation) < 0.12,
+      `Jump at ${time} ms`,
+    );
+    assert.ok(Math.abs(camera.position.length() - 10) < 1e-8);
+    orientation.copy(camera.quaternion);
+  }
+  assert.ok(camera.position.distanceTo(top) < 1e-8);
+  assert.ok(camera.getWorldDirection(new Vector3()).y < -0.99999);
+  assert.ok(
+    new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).x > 0.99999,
+  );
 });

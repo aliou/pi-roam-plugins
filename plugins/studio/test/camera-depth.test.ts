@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PerspectiveCamera, Vector3 } from "three";
+import { Box2, Box3, PerspectiveCamera, Vector2, Vector3 } from "three";
 import {
+  partsProjectionInset,
   setPartsProjection,
   updateCameraDepth,
 } from "../src/web/viewer/camera-depth.ts";
@@ -42,4 +43,17 @@ it("keeps the orbit target centered in the uncovered canvas when Parts is open",
     "0.70000",
   );
   assert.deepEqual(camera.position.toArray(), [0, 0, 10]);
+});
+
+it("adapts only when Parts would cover the model on a narrow pane", () => {
+  const camera = new PerspectiveCamera(38, 1);
+  camera.position.z = 10;
+  camera.updateMatrixWorld();
+  const bounds = new Box3(new Vector3(-2, -2, -1), new Vector3(2, 2, 1));
+  const panel = (left: number, bottom: number) =>
+    new Box2(new Vector2(left, bottom), new Vector2(1, 0.85));
+
+  assert.equal(partsProjectionInset(camera, bounds, panel(0.43, -0.3)), 0);
+  assert.equal(partsProjectionInset(camera, bounds, panel(0.2, 0.8)), 0);
+  assert.equal(partsProjectionInset(camera, bounds, panel(0.2, -0.3)), 0.4);
 });
