@@ -16,7 +16,9 @@ function within(share: number): number {
 
 export function useSideShare(
   root: RefObject<HTMLElement | null>,
+  side: RefObject<HTMLElement | null>,
   pane: string | undefined,
+  open: boolean,
 ) {
   const [saved, setSaved] = usePageSlot(SideShare);
   const [requests, setRequests] = useState(0);
@@ -25,14 +27,17 @@ export function useSideShare(
     return () => setRequests((count) => count - 1);
   }, []);
   const wide = pane !== undefined && requests > 0;
-  const [before, setSizing] = useState(() => sideSizing(undefined, pane, wide));
-  const sizing = sideSizing(before, pane, wide);
+  const [before, setSizing] = useState(() =>
+    sideSizing(undefined, pane, wide, open),
+  );
+  const sizing = sideSizing(before, pane, wide, open);
   if (sizing !== before) setSizing(sizing);
   const share = sideShare(sizing, saved);
-  const shareAt = (x: number) => {
-    if (root.current === null) return share;
-    const box = root.current.getBoundingClientRect();
-    return within(((box.right - x) / box.width) * 100);
+  const shareAt = (x: number | undefined) => {
+    if (x === undefined) return share;
+    const box = root.current?.getBoundingClientRect();
+    if (!box?.width) return share;
+    return ((box.right - x) / box.width) * 100;
   };
   const resize = (next: number) => {
     if (!wide) setSaved(next);
@@ -40,14 +45,16 @@ export function useSideShare(
   };
   return {
     share,
-    manual: sizing.manual,
+    manual: sizing.manual || sizing.preview !== undefined,
     expanded: sizing.expanded,
     requestWide,
     toggleExpanded: () => setSizing(toggleSideExpansion),
-    drag: (x: number) =>
-      setSizing({ ...sizing, manual: true, preview: shareAt(x) }),
+    drag: (x: number) => setSizing({ ...sizing, preview: within(shareAt(x)) }),
     cancel: () => setSizing((current) => ({ ...current, preview: undefined })),
-    drop: (x: number) => resize(shareAt(x)),
-    step: (direction: number) => resize(within(share + direction * STEP)),
+    drop: (x: number) => resize(within(shareAt(x))),
+    step: (direction: number) => {
+      const current = shareAt(side.current?.getBoundingClientRect().left);
+      resize(within(current + direction * STEP));
+    },
   };
 }

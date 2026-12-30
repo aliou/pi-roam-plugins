@@ -1,6 +1,7 @@
 export type SideSizing = {
   readonly pane: string | undefined;
   readonly wide: boolean;
+  readonly open: boolean;
   readonly expanded: boolean;
   readonly manual: boolean;
   readonly override: number | undefined;
@@ -11,12 +12,21 @@ export function sideSizing(
   before: SideSizing | undefined,
   pane: string | undefined,
   wide: boolean,
+  open: boolean,
 ): SideSizing {
-  if (before?.pane === pane && before?.wide === wide) return before;
+  if (
+    before !== undefined &&
+    before.pane === pane &&
+    before.wide === wide &&
+    before.open === open
+  )
+    return before;
   return {
     pane,
     wide,
-    expanded: before !== undefined && before.pane === pane && before.expanded,
+    open,
+    expanded:
+      open && before !== undefined && before.pane === pane && before.expanded,
     manual: false,
     override: undefined,
     preview: undefined,

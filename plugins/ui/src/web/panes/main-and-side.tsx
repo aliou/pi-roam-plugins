@@ -47,7 +47,7 @@ export function MainAndSide(props: PaneLayoutProps) {
     expanded,
     toggleExpanded,
     requestWide,
-  } = useSideShare(root, active);
+  } = useSideShare(root, side, active, open);
   useEndRoom(root);
   useLayoutEffect(() => {
     if (expanded) return;

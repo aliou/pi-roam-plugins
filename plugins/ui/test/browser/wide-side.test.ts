@@ -27,15 +27,18 @@ const card = "[data-transcript-scroller] button:has(> span > bdi)";
 const activity = "button[data-transcript-activity]";
 const step = "[data-transcript-steps] [data-step=design]";
 const stepCard = `${step} button:has(> span > bdi)`;
-const divider = `${root} > aside [role=separator]`;
+const aside = `${root} > aside`;
+const divider = `${aside} [role=separator]`;
 const toggle = "[data-ad-toggle-side]";
 const chat = "[data-transcript-scroller]";
 const element = (selector: string) =>
   `document.querySelector(${JSON.stringify(selector)})`;
 const split = `${element(root)}.getBoundingClientRect()`;
-const side = `${element(`${root} > aside`)}.getBoundingClientRect()`;
+const side = `${element(aside)}.getBoundingClientRect()`;
 const width = `(100 * ${side}.width / ${split}.width)`;
 const visible = `(100 * Math.max(0, ${split}.right - ${side}.left) / ${split}.width)`;
+const animations = `[...${element(root)}.getAnimations(), ...${element(aside)}.getAnimations()]`;
+const requested = `${element(divider)}.ariaValueNow`;
 const fixture = "test/fixtures/studio-card-history";
 let staged: string | undefined;
 
@@ -115,6 +118,44 @@ async function showSteps(browser: Browser) {
   await browser.click(activity);
   await browser.wait(element(step));
   await browser.wait(`Math.abs(${visible} - 42) < 0.01`);
+}
+
+async function freezeOpening(browser: Browser) {
+  await browser.call("Animation.setPlaybackRate", { playbackRate: 0 });
+  await browser.click(card);
+  await browser.wait(`${element(studio)} && ${requested} === "72"`);
+  const share = await browser.evaluate<number>(`(() => {
+    for (const animation of ${animations}) animation.currentTime = 40;
+    return ${visible};
+  })()`);
+  assert.ok(share > 20 && share < 65, `Opening is in progress: ${share}%`);
+  return share;
+}
+
+async function narrowWithKey(browser: Browser) {
+  for (const type of ["keyDown", "keyUp"]) {
+    await browser.call("Input.dispatchKeyEvent", {
+      type,
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
+  }
+}
+
+async function touchPreview(browser: Browser, share: number) {
+  const box = await browser.box(root);
+  const handle = await browser.box(divider);
+  const y = handle.y + handle.height / 2;
+  await browser.call("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: handle.x + handle.width / 2, y }],
+  });
+  await browser.call("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: box.x + box.width * (1 - share / 100), y }],
+  });
+  await browser.wait(`Math.abs(${visible} - ${share}) < 0.01`);
 }
 
 async function sampleWidths(
@@ -223,15 +264,8 @@ it("keeps manual Steps card sizing and divider focus until switching views", {
       );
     },
   );
-  for (const type of ["keyDown", "keyUp"]) {
-    await browser.call("Input.dispatchKeyEvent", {
-      type,
-      key: "ArrowRight",
-      code: "ArrowRight",
-      windowsVirtualKeyCode: 39,
-    });
-  }
-  const resized = await browser.evaluate(`${element(divider)}.ariaValueNow`);
+  await narrowWithKey(browser);
+  const resized = await browser.evaluate(requested);
   const focused = await browser.evaluate(
     `document.activeElement === ${element(divider)}`,
   );
@@ -246,6 +280,86 @@ it("keeps manual Steps card sizing and divider focus until switching views", {
   );
   await moveSide(browser, activity, 58, 42, width);
   await moveSide(browser, card, 42, 72, width);
+});
+
+it("keeps the divider under the pointer when grabbed during opening", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const browser = await openSession(t);
+  await freezeOpening(browser);
+  const box = await browser.box(root);
+
+  await browser.drag(
+    divider,
+    box.x + box.width * 0.4,
+    box.y + box.height * 0.5,
+    async () => {
+      const share = await browser.evaluate<number>(visible);
+      assert.ok(Math.abs(share - 60) < 0.01, `Visible width: ${share}%`);
+    },
+  );
+});
+
+it("narrows from the rendered split when using the keyboard during opening", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const browser = await openSession(t);
+  const before = await freezeOpening(browser);
+  await browser.evaluate(`${element(divider)}.focus({ preventScroll: true })`);
+
+  await narrowWithKey(browser);
+
+  const after = await browser.evaluate<number>(visible);
+  const expected = Math.round(before - 2);
+  assert.ok(Math.abs(after - expected) < 0.01, `${before}% → ${after}%`);
+});
+
+for (const committed of [false, true]) {
+  it(`restores ${committed ? "the committed width" : "automatic sizing"} on drag cancel`, {
+    skip: BROWSER_SKIP,
+  }, async (t) => {
+    const browser = await openSession(t);
+    await browser.click(card);
+    await browser.wait(`Math.abs(${visible} - 72) < 0.01`);
+    if (committed) {
+      await browser.evaluate(
+        `${element(divider)}.focus({ preventScroll: true })`,
+      );
+      await narrowWithKey(browser);
+      await browser.wait(`Math.abs(${visible} - 70) < 0.01`);
+    }
+    await browser.call("Animation.setPlaybackRate", { playbackRate: 0 });
+    await touchPreview(browser, 60);
+
+    await browser.call("Input.dispatchTouchEvent", {
+      type: "touchCancel",
+      touchPoints: [],
+    });
+
+    const target = committed ? 70 : 72;
+    const restored = await browser.evaluate(requested);
+    const shown = await browser.evaluate<number>(visible);
+    assert.equal(restored, String(target));
+    assert.equal(Math.round(shown), committed ? target : 60);
+    await browser.call("Animation.setPlaybackRate", { playbackRate: 1 });
+    await browser.wait(`Math.abs(${visible} - ${target}) < 0.01`);
+  });
+}
+
+it("finishes an opening slide when reduced motion is enabled mid-slide", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const browser = await openSession(t);
+  await freezeOpening(browser);
+
+  await browser.call("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+
+  const share = await browser.evaluate<number>(visible);
+  const running = await browser.evaluate<number>(`${animations}.length`);
+  assert.equal(Math.round(share), 72);
+  assert.equal(running, 0);
 });
 
 it("changes directly to the wide view with reduced motion", {

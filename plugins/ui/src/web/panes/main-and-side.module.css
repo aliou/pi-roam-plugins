@@ -17,8 +17,8 @@
   transition: --ad-side-share var(--ad-slide) var(--ad-ease-drawer);
 }
 
-.root[data-side-manual] {
-  transition-duration: 0ms;
+.root:where([data-side-manual]) {
+  transition: none;
 }
 
 .mainClip {
@@ -75,8 +75,12 @@
   border-inline-start: 1px solid var(--semantic-color-border-secondary);
   transition:
     flex-grow var(--ad-slide) var(--ad-ease-drawer),
-    margin-inline-end var(--ad-slide) var(--ad-ease-drawer),
-    visibility var(--ad-slide);
+    visibility var(--ad-slide),
+    margin-inline-end var(--ad-slide) var(--ad-ease-drawer);
+}
+
+.root:where([data-side-manual][data-side="open"]) > .side {
+  transition-property: flex-grow, visibility;
 }
 
 .root[data-side="closed"] > .side {
@@ -105,4 +109,13 @@
 .title h1 {
   display: contents;
   font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .mainClip,
+  .title,
+  .root > .side {
+    transition: none;
+  }
 }
