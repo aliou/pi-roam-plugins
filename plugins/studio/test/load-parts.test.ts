@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { Box3, Color, Vector3 } from "three";
+import {
+  Box3,
+  BufferGeometry,
+  Color,
+  ExtrudeGeometry,
+  Path,
+  Raycaster,
+  Shape,
+  Vector3,
+} from "three";
 import { createCadInspection } from "../src/web/viewer/cad-inspection.ts";
 import { loadParts } from "../src/web/viewer/load-parts.ts";
 
@@ -99,6 +108,70 @@ it("excludes clipped triangles from selection on the CAD vertical axis", () => {
   inspection.clip(true, "z", 50, true);
   assert.equal(inspection.includes(below), false);
   assert.equal(inspection.includes(above), true);
+});
+
+it("caps a closed cut without filling its hole and flips the exposed face", () => {
+  const shape = new Shape()
+    .moveTo(-4, -4)
+    .lineTo(4, -4)
+    .lineTo(4, 4)
+    .lineTo(-4, 4)
+    .closePath();
+  shape.holes.push(
+    new Path()
+      .moveTo(-2, -2)
+      .lineTo(-2, 2)
+      .lineTo(2, 2)
+      .lineTo(2, -2)
+      .closePath(),
+  );
+  const solid = new ExtrudeGeometry(shape, { depth: 6, bevelEnabled: false });
+  const { root, parts } = loadParts([
+    part(new Float32Array(solid.getAttribute("position").array)),
+  ]);
+  const bounds = new Box3().setFromObject(root);
+  const inspection = createCadInspection();
+  inspection.setParts(parts, bounds, bounds.getCenter(new Vector3()), 6);
+  const hit = (x: number, y: number, direction: number) => {
+    root.updateMatrixWorld(true);
+    const ray = new Raycaster(
+      new Vector3(x, y, -0.5),
+      new Vector3(0, direction, 0),
+    );
+    return ray.intersectObjects(inspection.cutFaces())[0]?.point.y;
+  };
+
+  inspection.clip(true, "z", 50, false);
+  assert.equal(hit(3, 10, -1), 3);
+  assert.equal(hit(0, 10, -1), undefined);
+  assert.equal(hit(3, -10, 1), undefined);
+  inspection.clip(true, "z", 50, true);
+  assert.equal(hit(3, -10, 1), 3);
+  inspection.clip(false, "z", 50, true);
+  assert.equal(hit(3, -10, 1), undefined);
+});
+
+it("shows the intersection of an open mesh without inventing a cap", () => {
+  const { root, parts } = loadParts([
+    part(new Float32Array([0, 0, 0, 4, 0, 10, 0, 4, 10])),
+  ]);
+  const bounds = new Box3().setFromObject(root);
+  const inspection = createCadInspection();
+  inspection.setParts(parts, bounds, bounds.getCenter(new Vector3()), 6);
+  inspection.clip(true, "z", 50, false);
+
+  assert.deepEqual(inspection.cutFaces(), []);
+  const contour = parts[0]?.object.children.find(
+    (child) => child.renderOrder === 2,
+  );
+  assert.ok(contour?.visible);
+  assert.ok(
+    "geometry" in contour && contour.geometry instanceof BufferGeometry,
+  );
+  const points = contour.geometry.getAttribute("position");
+  assert.equal(points.count, 2);
+  assert.equal(points.getY(0), 5);
+  assert.equal(points.getY(1), 5);
 });
 
 it("highlights the selected part without changing the model color after deselection", () => {

@@ -528,11 +528,19 @@ function showScene(
       camera,
     );
     const hits = ray.intersectObjects(
-      parts.map(({ object }) => object).filter((object) => object.visible),
+      parts
+        .map(({ object }) => object)
+        .filter((object) => object.visible)
+        .concat(inspection?.cutFaces() ?? []),
       !cad,
     );
     for (const hit of hits) {
-      if (inspection && !inspection.includes(hit.point)) continue;
+      if (
+        inspection &&
+        byObject.has(hit.object) &&
+        !inspection.includes(hit.point)
+      )
+        continue;
       for (
         let node: typeof hit.object | null = hit.object;
         node?.visible;

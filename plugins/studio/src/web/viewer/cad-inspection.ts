@@ -8,14 +8,15 @@ import {
   Vector3,
 } from "three";
 import type { loadParts } from "./load-parts.ts";
+import { createSectionSurface } from "./section-surface.ts";
 import type { SectionAxis } from "./viewer-controls.ts";
 
 type Parts = ReturnType<typeof loadParts>["parts"];
 
 const axes = {
-  x: new Vector3(1, 0, 0),
-  y: new Vector3(0, 0, -1),
-  z: new Vector3(0, 1, 0),
+  x: { normal: new Vector3(1, 0, 0), component: 0 },
+  y: { normal: new Vector3(0, 0, -1), component: 2 },
+  z: { normal: new Vector3(0, 1, 0), component: 1 },
 };
 const formatter = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 3,
@@ -29,7 +30,13 @@ function dimensions(box: Box3) {
 export function createCadInspection() {
   const layout = new Map<
     string,
-    { part: Parts[number]; box: Box3; direction: Vector3; color: Color }
+    {
+      part: Parts[number];
+      box: Box3;
+      direction: Vector3;
+      color: Color;
+      section: ReturnType<typeof createSectionSurface>;
+    }
   >();
   const plane = new Plane();
   const activePlanes = [plane];
@@ -46,7 +53,11 @@ export function createCadInspection() {
   let showEdges = true;
 
   function positionCut() {
-    const normal = axes[axis];
+    if (!enabled) {
+      for (const { section } of layout.values()) section.clear();
+      return;
+    }
+    const { normal, component } = axes[axis];
     const start = normal.dot(moved.min);
     const end = normal.dot(moved.max);
     const position = MathUtils.lerp(
@@ -56,6 +67,17 @@ export function createCadInspection() {
     );
     plane.normal.copy(normal).multiplyScalar(flipped ? 1 : -1);
     plane.constant = flipped ? -position : position;
+    const facing = -plane.normal.getComponent(component);
+    const coordinate = position * normal.getComponent(component);
+    for (const { part, box, section } of layout.values()) {
+      const local = coordinate - part.object.position.getComponent(component);
+      if (
+        local > box.min.getComponent(component) &&
+        local < box.max.getComponent(component)
+      )
+        section.cut(component, local, facing);
+      else section.clear();
+    }
   }
 
   function positionParts() {
@@ -72,6 +94,7 @@ export function createCadInspection() {
     const clipping = enabled ? activePlanes : noPlanes;
     for (const {
       part: { object, outline },
+      section,
     } of layout.values()) {
       object.material.clippingPlanes = outline.material.clippingPlanes =
         clipping;
@@ -82,6 +105,7 @@ export function createCadInspection() {
       object.material.needsUpdate = true;
       outline.visible = showEdges;
       outline.material.opacity = ghosted ? 0.32 : 0.65;
+      section.display(ghosted);
     }
   }
 
@@ -102,6 +126,7 @@ export function createCadInspection() {
           box,
           direction: direction.normalize(),
           color,
+          section: createSectionSurface(part.object, radius),
         });
       }
       positionParts();
@@ -113,11 +138,12 @@ export function createCadInspection() {
       return entry ? dimensions(entry.box) : "";
     },
     highlight(id: string, accent: Color) {
-      for (const [partId, { part, color }] of layout) {
+      for (const [partId, { part, color, section }] of layout) {
         const { object, outline } = part;
         object.material.color.copy(color);
         if (partId === id) object.material.color.lerp(accent, 0.87);
         outline.material.color.copy(object.material.color).multiplyScalar(0.22);
+        section.highlight(object.material.color);
       }
     },
     explode(value: number) {
@@ -146,6 +172,13 @@ export function createCadInspection() {
     },
     includes(point: Vector3) {
       return !enabled || plane.distanceToPoint(point) >= 0;
+    },
+    cutFaces() {
+      return Array.from(layout.values())
+        .filter(
+          ({ part, section }) => part.object.visible && section.cap.visible,
+        )
+        .map(({ section }) => section.cap);
     },
   };
 }
