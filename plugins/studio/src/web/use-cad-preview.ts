@@ -12,12 +12,24 @@ type Preview = {
   output: CadOutput;
   modified: boolean;
 };
+const noInputs: Inputs = {};
 
-export function useCadPreview(project: Project) {
+export function useCadPreview(project: Project, readOnly: boolean) {
   const compile = useCompile();
   const fields = useMemo(() => parameters(project), [project]);
-  const [inputs, setInputs] = useState<Inputs>({});
-  const [state, setState] = useState<PreviewResult<Inputs, Preview>>({});
+  const [edits, setInputs] = useState<Inputs>(noInputs);
+  const [published, setPublished] = useState<Inputs>(noInputs);
+  const [draftState, setDraftState] = useState<PreviewResult<Inputs, Preview>>(
+    {},
+  );
+  const [publishedState, setPublishedState] = useState<
+    PreviewResult<Inputs, Preview>
+  >({});
+  const usePublished = readOnly || !Object.keys(edits).length;
+  const inputs = usePublished ? published : edits;
+  const state = usePublished ? publishedState : draftState;
+  const setState = usePublished ? setPublishedState : setDraftState;
+  const current = state.valid?.inputs === inputs;
   const draft = useMemo(() => {
     try {
       return cadDraft(project, fields, inputs);
@@ -26,7 +38,7 @@ export function useCadPreview(project: Project) {
     }
   }, [fields, inputs, project]);
   useLayoutEffect(() => {
-    if (draft.kind !== "ready") return;
+    if (draft.kind !== "ready" || current) return;
     const controller = new AbortController();
     const { signal } = controller;
     const timer = setTimeout(
@@ -43,17 +55,16 @@ export function useCadPreview(project: Project) {
           setState,
         );
       },
-      Object.keys(inputs).length ? 300 : 0,
+      usePublished ? 0 : 300,
     );
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [compile, draft, inputs]);
+  }, [compile, current, draft, inputs, setState, usePublished]);
 
-  const valid = state.valid;
+  const valid = state.valid ?? publishedState.valid;
   const failed = state.failed?.inputs === inputs ? state.failed : undefined;
-  const current = valid?.inputs === inputs;
   return {
     fields,
     inputs,
@@ -64,7 +75,13 @@ export function useCadPreview(project: Project) {
     pending: draft.kind === "ready" && !current && !failed,
     change: (key: string, value: string) =>
       setInputs((previous) => ({ ...previous, [key]: value })),
-    retry: () => setInputs((previous) => ({ ...previous })),
-    reset: () => setInputs({}),
+    retry: () =>
+      (usePublished ? setPublished : setInputs)((previous) => ({
+        ...previous,
+      })),
+    reset: () => {
+      setInputs(noInputs);
+      setDraftState({});
+    },
   };
 }

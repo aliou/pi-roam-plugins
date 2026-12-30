@@ -11,7 +11,15 @@ import {
   type SideTabNameProps,
   useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type SessionPlaceProps,
   SideGroup,
@@ -26,8 +34,9 @@ import { readProject } from "../project.ts";
 import type { ParameterEdit } from "./cad-draft.ts";
 import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
+import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
-import { PlateDownload } from "./plate-download.tsx";
+import { VersionChanges, VersionHistory } from "./version-history.tsx";
 import { SceneViewer } from "./viewer/scene-viewer.tsx";
 
 export const Pane = plugin(studioPlugin.name).sidePart<string>("pane");
@@ -55,6 +64,28 @@ function useLibrary(session: SessionId) {
   const hold = useHeld(Library, { session }, ["manifest"]);
   return hold.kind === "ready" ? hold.held : undefined;
 }
+
+function useRevisionSource(
+  read: NonNullable<ReturnType<typeof useLibrary>>["can"]["read"] | undefined,
+  task: string | undefined,
+) {
+  const action = useAction(read);
+  const ask = useEffectEvent(action.overlap);
+  const [loaded, setLoaded] = useState<{ task: string; source: string }>();
+  useEffect(() => {
+    if (!task || !read) return;
+    let active = true;
+    void ask((ctx) => read.source({ task }, ctx)).then((result) => {
+      if (active)
+        setLoaded({ task, source: result.kind === "done" ? result.value : "" });
+    });
+    return () => {
+      active = false;
+    };
+  }, [task, read]);
+  return loaded?.task === task ? loaded?.source : undefined;
+}
+
 export function BuildName({
   session,
   value,
@@ -108,32 +139,22 @@ function DesignPane({
   const { t } = useMessages(messages);
   const library = useLibrary(session);
   const [selected, select] = useState("");
+  const [panel, showPanel] = useState<"history" | "change" | null>(null);
+  const version = useRef<HTMLButtonElement>(null);
+  const historyId = useId();
+  const historyOpen = panel === "history";
   const rows =
     library?.data.manifest.revisions.filter(
       (row) => row.artifact === artifact,
     ) ?? [];
   const latest = rows.at(-1);
   const row = displayedRevision(rows, selected);
-  const task = row?.task;
-  const plain = library?.can.read;
-  const action = useAction(plain);
+  const readOnly = historyOpen || (row !== undefined && row !== latest);
+  const previous = historyOpen && row ? rows[rows.indexOf(row) - 1] : undefined;
+  const source = useRevisionSource(library?.can.read, row?.task);
+  const before = useRevisionSource(library?.can.read, previous?.task);
   const send = library?.can.send;
   const applyAction = useAction(send);
-  const ask = useEffectEvent(action.overlap);
-  const [loaded, setLoaded] = useState<{ task: string; source?: string }>();
-  useEffect(() => {
-    if (!task || !plain) return;
-    let active = true;
-    void ask((ctx) => plain.source({ task }, ctx)).then((result) => {
-      if (!active) return;
-      if (result.kind === "done") setLoaded({ task, source: result.value });
-      else setLoaded((last) => (last?.task === task ? last : { task }));
-    });
-    return () => {
-      active = false;
-    };
-  }, [task, plain]);
-  const source = loaded?.source;
   const design = useMemo(() => {
     if (!source) return;
     try {
@@ -143,18 +164,8 @@ function DesignPane({
       return { error: String(error) };
     }
   }, [source]);
-  if (!row || !loaded || loaded.task !== task)
-    return (
-      <p role="status">
-        {t(library && !row && !selected ? "missing" : "loading")}
-      </p>
-    );
-  if (!loaded.source || !design) return <p>{t("missing")}</p>;
-  const { project, plate, error } = design;
-  const name = `${row.title}-v${row.version}`;
-  const pastRevision = row.task !== latest?.task;
   const apply =
-    !pastRevision && send
+    row && !readOnly && send
       ? async (edits: ParameterEdit[]) => {
           const result = await applyAction.run((ctx) =>
             send.apply(
@@ -165,51 +176,145 @@ function DesignPane({
           return result.kind === "done" ? result.value : undefined;
         }
       : undefined;
+
+  function closeHistory() {
+    showPanel(null);
+    version.current?.focus();
+  }
+
+  function header(downloads: ReactNode) {
+    return (
+      <header className={styles.header}>
+        <span className={styles.editor}>
+          <BuildIcon />
+          {t("editor")}
+        </span>
+        <div className={styles.headerActions}>
+          {row && (
+            <button
+              ref={version}
+              type="button"
+              className={styles.version}
+              aria-label={t("versionHistory", row.version)}
+              aria-haspopup="dialog"
+              aria-controls={historyOpen ? historyId : undefined}
+              aria-expanded={historyOpen}
+              onClick={() => showPanel(historyOpen ? null : "history")}
+            >
+              v{row.version}
+            </button>
+          )}
+          {downloads}
+        </div>
+      </header>
+    );
+  }
+
+  const name = row ? `${row.title}-v${row.version}` : "";
+  const { project, plate, error } = design ?? {};
+  const scene = plate?.source ?? source;
   return (
     <section className={styles.pane}>
-      <header>
-        <strong>{row.title}</strong>
-        {plate ? <PlateDownload stl={plate.stl} name={`${name}.stl`} /> : null}
-        <select
-          aria-label={t("history")}
-          value={selected}
-          onChange={(event) => select(event.currentTarget.value)}
-        >
-          <option value="">
-            {t("latest")} · v{latest?.version}
-          </option>
-          {rows.toReversed().map((item) => (
-            <option key={item.task} value={item.task}>
-              v{item.version}
-            </option>
-          ))}
-        </select>
-        {!project && !error && (
-          <a
-            download={`${name}.js`}
-            href={`data:text/plain;charset=utf-8,${encodeURIComponent(loaded.source)}`}
-          >
-            {t("download")}
-          </a>
-        )}
-      </header>
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : project ? (
+      {project && row ? (
         <CadEditor
           key={row.task}
           project={project}
           name={name}
+          header={header}
           apply={apply}
-          pastRevision={pastRevision}
+          readOnly={readOnly}
+          changeOpen={panel === "change"}
+          showChange={(open) => showPanel(open ? "change" : null)}
           onEdit={() => select(row.task)}
-          onSaved={({ task }) => select(task)}
+          onSaved={({ task }) => {
+            select(task);
+            showPanel(null);
+          }}
         />
+      ) : scene && source && !error ? (
+        <>
+          {header(
+            <ExportMenu
+              key={row?.task}
+              files={[
+                ...(plate
+                  ? [
+                      {
+                        label: t("plateStl"),
+                        filename: `${name}.stl`,
+                        type: "model/stl",
+                        data: () => new Uint8Array(plate.stl),
+                      },
+                      {
+                        label: t("plateSpec"),
+                        filename: `${name}.plate`,
+                        type: "text/plain;charset=utf-8",
+                        data: () => source,
+                      },
+                    ]
+                  : []),
+                {
+                  label: t("sceneSource"),
+                  filename: `${name}.js`,
+                  type: "text/plain;charset=utf-8",
+                  data: () => scene,
+                },
+              ]}
+            />,
+          )}
+          <div className={styles.canvas}>
+            <SceneViewer source={scene} />
+          </div>
+        </>
       ) : (
-        <div className={styles.canvas}>
-          <SceneViewer source={plate?.source ?? loaded.source} />
+        <>
+          {header(null)}
+          <div className={styles.stageStatus}>
+            {error ? (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            ) : (
+              <p role="status">
+                {t(
+                  source === "" || (library && !row && !selected)
+                    ? "missing"
+                    : "loading",
+                )}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+      {historyOpen && (
+        <VersionHistory
+          id={historyId}
+          rows={rows}
+          shown={row?.task}
+          onChoose={(chosen) => select(chosen === latest ? "" : chosen.task)}
+          onClose={closeHistory}
+        >
+          {previous && (
+            <VersionChanges
+              previous={previous}
+              before={before}
+              after={source}
+            />
+          )}
+        </VersionHistory>
+      )}
+      {readOnly && (
+        <div className={styles.dock}>
+          <span>{t("viewOnly")}</span>
+          <button
+            type="button"
+            onClick={() => {
+              select("");
+              closeHistory();
+            }}
+          >
+            {t("backToEditing")}
+          </button>
         </div>
       )}
     </section>

@@ -1,140 +1,323 @@
 .pane {
-  display: flex;
-  flex-direction: column;
+  background: var(--semantic-color-background-canvas);
+  color: var(--semantic-color-text-primary);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
   height: 100%;
+  isolation: isolate;
   min-width: 0;
-}
-.pane header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  font-size: 13px;
-}
-.pane strong {
-  flex: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pane select,
-.pane a {
-  color: inherit;
-  font: inherit;
-}
-.pane select {
-  background: transparent;
-  border: none;
-}
-.canvas {
-  flex: 1;
-  min-height: 0;
   position: relative;
 }
-.inspector {
-  background: var(--semantic-color-background-surface);
-  border-top: 1px solid var(--semantic-color-border-secondary);
-  color: var(--semantic-color-text-primary);
-  flex: 0 1 auto;
-  font-size: 13px;
-  max-height: 45%;
-  overflow: auto;
-  padding: 10px 14px;
+.canvas {
+  inset: 0;
+  position: absolute;
 }
-.toolbar,
-.exports,
-.actions {
-  display: flex;
+.canvas > :is(button, p) {
+  left: 50%;
+  margin: 0;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.header {
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.toolbar {
+  display: flex;
+  inset: 8px 8px auto;
   justify-content: space-between;
-  row-gap: 8px;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
 }
-.status {
-  color: var(--semantic-color-text-secondary);
-  overflow-wrap: anywhere;
+.headerActions {
+  align-items: center;
+  display: flex;
+  gap: 4px;
 }
-.status small,
-.field small {
-  display: block;
-  color: var(--semantic-color-text-secondary);
-}
-.exportHint {
-  color: var(--semantic-color-text-secondary);
-}
-.inspector button,
-.number input {
-  background: var(--semantic-color-background-canvas);
-  border: 1px solid var(--semantic-color-border-primary);
-  border-radius: 6px;
+.pane button {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
   color: inherit;
+  cursor: pointer;
+  display: inline-flex;
   font: inherit;
-  min-height: 32px;
-  padding: 4px 8px;
+  gap: 5px;
+  justify-content: center;
+  min-height: 28px;
+  padding: 3px 8px;
 }
-.inspector button:disabled {
+.pane button:disabled {
+  cursor: default;
   opacity: 0.55;
 }
-.inspector button:not(:disabled) {
-  cursor: pointer;
+.pane button:where(:hover:not(:disabled), [aria-expanded="true"]) {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
-.inspector button:not(:disabled):hover {
-  background: var(--semantic-color-background-fill-ghost-hover);
-}
-.inspector .apply {
-  background: var(--semantic-color-background-fill-primary);
-  border-color: transparent;
-  color: var(--semantic-color-text-on-primary-fill);
-}
-.inspector .apply:not(:disabled):hover {
-  background: var(--semantic-color-background-fill-primary-hover);
-}
-.inspector :is(button, input):focus-visible {
+.pane :is(button, input, summary):focus-visible {
   outline: 2px solid var(--semantic-color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
-.parameters,
-.exports {
-  border: 0;
+.editor {
+  align-items: center;
+  background: var(--semantic-color-background-surface);
+  border: 1px solid var(--semantic-color-border-secondary);
+  border-radius: 8px;
+  box-shadow: var(--semantic-shadow-popup);
+  display: inline-flex;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+}
+.header button {
+  pointer-events: auto;
+}
+.header .version {
+  background: var(--semantic-color-background-fill-secondary);
+  color: var(--semantic-color-text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.header .exportTrigger {
+  background: var(--semantic-color-background-canvas);
+}
+.header :is(.version, .exportTrigger):where(:hover, [aria-expanded="true"]) {
+  background: var(--semantic-color-background-fill-secondary-hover);
+}
+.exportMenu {
+  font-size: 13px;
+  max-inline-size: min(230px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+}
+.exportHint,
+.exportError {
+  color: var(--semantic-color-text-secondary);
+  font-size: 11px;
   margin: 0;
-  min-inline-size: 0;
+  padding: 6px 8px;
+}
+.exportError {
+  color: var(--semantic-color-text-negative);
+}
+.dock,
+.panel {
+  background: var(--semantic-color-background-surface);
+  border: 1px solid var(--semantic-color-border-secondary);
+  border-radius: 12px;
+  box-shadow: var(--semantic-shadow-popup);
+  position: absolute;
+  z-index: 1;
+}
+.dock {
+  align-items: center;
+  bottom: 24px;
+  display: flex;
+  gap: 6px;
+  left: 50%;
+  max-inline-size: calc(100% - 16px);
+  padding: 3px;
+  transform: translateX(-50%);
+  width: max-content;
+}
+.dock > span {
+  color: var(--semantic-color-text-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  padding-inline: 5px;
+}
+.dock button {
+  flex-shrink: 0;
+}
+.dock .change,
+.actions .apply {
+  background: var(--semantic-color-background-fill-inverse);
+  color: var(--semantic-color-text-on-inverse-fill);
+}
+.dock .change:hover:not(:disabled),
+.dock .change[aria-expanded="true"],
+.actions .apply:hover:not(:disabled) {
+  background: var(--semantic-color-background-fill-inverse-hover);
+}
+.panel {
+  max-inline-size: calc(100% - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.panelTitle {
+  align-items: center;
+  background: var(--semantic-color-background-surface);
+  border-bottom: 1px solid var(--semantic-color-border-secondary);
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+  padding: 6px 8px 6px 13px;
+  position: sticky;
+  top: 0;
+}
+.panelTitle h2 {
+  font: inherit;
+  font-weight: 500;
+  margin: 0;
+}
+.panelTitle button {
+  flex: none;
+  padding: 3px 5px;
+  width: 28px;
+}
+.history {
+  inline-size: 336px;
+  max-block-size: calc(100% - 160px);
+  right: 8px;
+  top: 97px;
+}
+.revisions,
+.revisionChanges ul {
+  list-style: none;
+  margin: 0;
   padding: 0;
 }
-.parameters {
+.revision[data-viewed="true"] {
+  background: var(--semantic-color-background-fill-secondary);
+}
+.revision .revisionButton {
+  align-items: flex-start;
+  border-radius: 0;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 9px 13px;
+  text-align: left;
+  width: 100%;
+}
+.revisionButton > span:first-child {
+  overflow-wrap: anywhere;
+}
+.revisionTag {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+  border-radius: 10px;
+  color: var(--semantic-color-text-secondary);
+  flex: none;
+  font-size: 11px;
+  padding: 1px 6px;
+}
+.revisionChanges {
+  color: var(--semantic-color-text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  padding: 0 13px 10px;
+}
+.revisionChanges p {
+  margin: 0 0 4px;
+}
+.revisionChanges details,
+.revisionChanges .fileChange {
   border-top: 1px solid var(--semantic-color-border-secondary);
-  margin-top: 10px;
-  padding-top: 10px;
+  margin: 0;
+  padding-block: 4px;
+}
+.revisionChanges summary {
+  cursor: pointer;
+}
+.revisionChanges :is(summary, .fileChange) span {
+  float: inline-end;
+  font-size: 11px;
+  margin-inline-start: 6px;
+}
+.revisionChanges ul {
+  padding: 4px 0 2px 12px;
+}
+.parameters {
+  bottom: 66px;
+  inline-size: 360px;
+  left: 50%;
+  max-block-size: calc(100% - 122px);
+  transform: translateX(-50%);
 }
 .fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 6px 12px;
-  padding-block: 8px 2px;
+  gap: 5px;
+  padding: 8px 12px;
 }
 .field {
   align-items: center;
   display: flex;
   gap: 8px;
   justify-content: space-between;
+}
+.field > span:first-child {
+  min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+.field small {
+  color: var(--semantic-color-text-secondary);
+  display: block;
 }
 .number {
   align-items: center;
+  background: var(--semantic-color-background-fill-secondary);
+  border: 1px solid transparent;
+  border-radius: 7px;
   display: flex;
-  gap: 6px;
+  flex: none;
+  padding-inline-end: 6px;
+}
+.number:has(input[aria-invalid="true"]),
+.number:has(input:invalid) {
+  border-color: var(--semantic-color-text-negative);
 }
 .number input {
-  width: 5.5rem;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  inline-size: 68px;
+  min-height: 28px;
+  padding-inline: 6px 2px;
 }
-.number input:invalid {
-  border-color: var(--semantic-color-text-negative);
+.parameterFooter {
+  border-top: 1px solid var(--semantic-color-border-secondary);
+  color: var(--semantic-color-text-secondary);
+  padding: 8px 12px;
+}
+.parameterFooter p {
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.stageStatus {
+  align-content: center;
+  color: var(--semantic-color-text-secondary);
+  display: grid;
+  inset: 44px 12px 66px;
+  justify-items: center;
+  overflow: auto;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+}
+.stageStatus button {
+  background: var(--semantic-color-background-surface);
+  border-color: var(--semantic-color-border-secondary);
+  pointer-events: auto;
+}
+.stageStatus .error {
+  max-block-size: min(12rem, 40vh);
+  overflow: auto;
+  pointer-events: auto;
 }
 .error {
   color: var(--semantic-color-text-negative);
-  margin: 6px 0;
+  margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

@@ -1,10 +1,9 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useId, useState } from "react";
 import type { CadOutput } from "../cad-output.ts";
 import { messages } from "../messages.ts";
 import { type Project, projectSource } from "../project.ts";
 import { cadStl } from "./cad-stl.ts";
-import styles from "./pane.module.css";
+import { ExportMenu } from "./export-menu.tsx";
 
 export function CadDownloads({
   name,
@@ -18,22 +17,6 @@ export function CadDownloads({
   part: CadOutput["parts"][number] | undefined;
 }) {
   const { t } = useMessages(messages);
-  const placement = useId();
-  const [failed, setFailed] = useState(false);
-
-  function download(filename: string, type: string, data: () => BlobPart) {
-    setFailed(false);
-    try {
-      const url = URL.createObjectURL(new Blob([data()], { type }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      setFailed(true);
-    }
-  }
 
   const files = [
     ...(output
@@ -69,28 +52,5 @@ export function CadDownloads({
       data: () => projectSource(project),
     },
   ];
-  return (
-    <fieldset className={styles.exports} aria-label={t("exports")}>
-      {files.map(({ label, filename, type, data }) => (
-        <button
-          key={filename}
-          type="button"
-          aria-describedby={type === "model/stl" ? placement : undefined}
-          onClick={() => download(filename, type, data)}
-        >
-          {label}
-        </button>
-      ))}
-      {output && (
-        <small id={placement} className={styles.exportHint}>
-          {t("stlPlacement")}
-        </small>
-      )}
-      {failed && (
-        <p className={styles.error} role="alert">
-          {t("downloadFailed")}
-        </p>
-      )}
-    </fieldset>
-  );
+  return <ExportMenu files={files} />;
 }
