@@ -36,6 +36,24 @@
   position: relative;
 }
 
+.home {
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 0.25rem;
+  color: var(--semantic-color-text-secondary);
+}
+
+.home:hover {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+  color: var(--semantic-color-text-primary);
+}
+
+.home:focus-visible {
+  outline: 2px solid var(--semantic-color-focus-ring);
+}
+
 .waiting {
   position: absolute;
   inset-block-start: 0.125rem;
@@ -57,7 +75,8 @@
 }
 
 @media (width < 48rem) {
-  .button {
+  .button,
+  .home {
     inline-size: 2.75rem;
     block-size: 2.75rem;
   }

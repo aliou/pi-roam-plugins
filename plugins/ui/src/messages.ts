@@ -35,6 +35,7 @@ export const messages = uiPlugin.messages({
     groupByHost: "Group recents by host",
     hideSide: "Hide side views",
     hideSidebar: "Hide sidebar",
+    home: "Home",
     host: "Host",
     inbox: "Inbox",
     more: "More",

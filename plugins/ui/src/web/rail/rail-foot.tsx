@@ -1,8 +1,11 @@
 import { IconButton, Sidebar } from "@earendil-works/elanor-react";
 import {
   DockToRightIcon,
+  HomeIcon,
+  homePath,
   InboxIcon,
   SettingsIcon,
+  useLinkHref,
   useMe,
   useMessages,
 } from "@earendil-works/pi-roam/v1/web";
@@ -32,6 +35,7 @@ export function RailFoot({
       ) : null}
       <div className={styles.foot} data-coding-rail-foot="">
         <Account />
+        <Home />
         {inbox === undefined ? null : (
           <IconButton
             aria-label={inbox.label}
@@ -65,6 +69,22 @@ export function RailFoot({
         )}
       </div>
     </>
+  );
+}
+
+function Home() {
+  const { t } = useMessages(messages);
+  const href = useLinkHref();
+  return (
+    <a
+      aria-label={t("home")}
+      className={styles.home}
+      data-coding-home=""
+      href={href(homePath([]))}
+      title={t("home")}
+    >
+      <HomeIcon />
+    </a>
   );
 }
 
