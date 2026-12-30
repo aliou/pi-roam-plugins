@@ -43,6 +43,7 @@ export const messages = uiPlugin.messages({
     groupState: "State",
     hideSide: "Hide side views",
     hideSidebar: "Hide sidebar",
+    home: "Home",
     host: "Host",
     inbox: "Inbox",
     lastActivity: "Last activity",
