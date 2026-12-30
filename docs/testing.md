@@ -2,6 +2,11 @@
 
 What a test in this repository must prove, and how it is written. Applies to every `test/` folder; the runner is `node:test`, run with `pnpm test` from the repository root inside `nix develop`.
 
+## UI browser tests
+
+`pnpm --dir plugins/ui test` does not launch a browser by default. Set `PI_ROAM_BROWSER_TESTS=1` to also run the tab title and favicon component tests.
+Run `pnpm build` before `pnpm --dir plugins/ui test:browser`: the full-page layout tests load Studio's build output. Set `CHROMIUM_BIN` to the absolute path of a local Chrome or Chromium executable if Roam does not find one.
+
 ## Studio browser tests
 
 Run `pnpm build`, then `pnpm --filter @aliou/pi-roam-studio test:browser` inside `nix develop`.

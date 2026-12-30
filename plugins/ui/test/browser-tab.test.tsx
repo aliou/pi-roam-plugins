@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";
 import {
   type ComponentPageOptions,
   componentPage,
@@ -40,9 +39,7 @@ function icon() {
   return decodeURIComponent(link.href);
 }
 
-it("renames the window with its session", {
-  skip: BROWSER_SKIP || false,
-}, async () => {
+it("renames the window with its session", async () => {
   const { page, session } = await sessionPage();
   page.render(<PageTitleHold />);
   await until(() => document.title === `Fix login · ${location.hostname}`);
@@ -53,9 +50,7 @@ it("renames the window with its session", {
   assert.equal(document.title, `Fix logout · ${location.hostname}`);
 });
 
-it("badges the icon while the open session works", {
-  skip: BROWSER_SKIP || false,
-}, async () => {
+it("badges the icon while the open session works", async () => {
   const { page, session } = await sessionPage();
   page.render(<FaviconHold />);
   await page.loaded();
