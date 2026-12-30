@@ -43,7 +43,7 @@ export function CadEditor({
     | ((edits: ParameterEdit[]) => Promise<Revision | undefined>)
     | undefined;
   change:
-    | ((partName: string | undefined, unsaved: boolean) => void)
+    | ((partName: string | undefined, unsaved: boolean) => boolean)
     | undefined;
   inputs: CadInputs;
   parametersOpen: boolean;
@@ -57,6 +57,7 @@ export function CadEditor({
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [changeFailed, setChangeFailed] = useState(false);
   const [focusParts, setFocusParts] = useState<(() => void) | null>(null);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -97,10 +98,12 @@ export function CadEditor({
     ] as const
   ).find(([show]) => show)?.[1];
   const status = statusMessage && t(statusMessage);
+  const dockStatus =
+    change && changeFailed ? t("changeNotDrafted") : apply && status;
 
   function draftChange() {
     const savedPart = preview.savedParts?.find(({ id }) => id === part?.id);
-    change?.(savedPart?.name, changed || invalid);
+    if (change) setChangeFailed(!change(savedPart?.name, changed || invalid));
   }
 
   function closeParameters() {
@@ -279,9 +282,9 @@ export function CadEditor({
           </div>
         </section>
       )}
-      {valid && ((apply && status) || change) && (
+      {valid && (dockStatus || change) && (
         <div className={styles.dock}>
-          {apply && status && <span role="status">{status}</span>}
+          {dockStatus && <span role="status">{dockStatus}</span>}
           {change && (
             <button
               type="button"

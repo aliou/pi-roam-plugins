@@ -256,28 +256,37 @@ it("opens a stored call's published version from Transcript and Steps without lo
   assert.deepEqual(browser.errors, []);
 });
 
-it("asks to revise the saved first version without sending or replacing the chat draft", {
-  skip: BROWSER_SKIP,
-}, async (t) => {
-  const { browser, openLatest } = await openDesignSession(t, false);
-  const message = "[data-message][contenteditable]";
-  const previous = "Keep the fit.";
-  await openLatest();
-  await browser.type(message, previous);
-  await browser.click(change);
+for (const [placement, end] of [
+  ["selected range", 8],
+  ["caret in the middle", 5],
+] as const) {
+  it(`appends Change after the draft with a ${placement}, without sending`, {
+    skip: BROWSER_SKIP,
+  }, async (t) => {
+    const { browser, openLatest } = await openDesignSession(t, false);
+    const message = "[data-message][contenteditable]";
+    const previous = "Keep the fit.";
+    await openLatest();
+    await browser.type(message, previous);
+    await browser.evaluate(`(() => {
+      const text = ${element(message)}.firstChild;
+      document.getSelection().setBaseAndExtent(text, 5, text, ${end});
+    })()`);
+    await browser.click(change);
 
-  const draft = await browser.text(message);
-  assert.equal(
-    draft.replace(/\s+/g, " ").trim(),
-    `${previous} Revise the saved Studio design "Spacer" v1. Requested change:`,
-  );
-  const focused = await browser.evaluate(
-    `document.activeElement === ${element(message)}`,
-  );
-  assert.equal(focused, true);
-  const transcript = await browser.text("[data-transcript-scroller]");
-  assert.doesNotMatch(transcript, /Requested change:/);
-});
+    const draft = await browser.text(message);
+    assert.equal(
+      draft.replace(/\s+/g, " ").trim(),
+      `${previous} Revise the latest saved version of "Spacer" in Studio. I’m viewing v1. Requested change:`,
+    );
+    const focused = await browser.evaluate(
+      `document.activeElement === ${element(message)}`,
+    );
+    assert.equal(focused, true);
+    const transcript = await browser.text("[data-transcript-scroller]");
+    assert.doesNotMatch(transcript, /Requested change:/);
+  });
+}
 
 it("keeps the saved base for Change while showing an unsaved parameter preview", {
   skip: BROWSER_SKIP,
@@ -300,7 +309,7 @@ it("keeps the saved base for Change while showing an unsaved parameter preview",
   const draft = await browser.text(message);
   assert.equal(
     draft.replace(/\s+/g, " ").trim(),
-    'Revise the saved Studio design "Spacer" v2. Use the saved parameters, not the unsaved preview. Requested change:',
+    'Revise the latest saved version of "Spacer" in Studio. I’m viewing v2. Use the saved parameters, not the unsaved preview. Requested change:',
   );
 });
 

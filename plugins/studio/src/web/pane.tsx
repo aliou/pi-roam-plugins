@@ -253,10 +253,7 @@ function DesignPane({
           const prompt = t("changeBase", row.title, row.version);
           const scope = partName ? t("changePart", partName) : "";
           const base = unsaved ? t("changeSavedOnly") : "";
-          composer.insert(
-            `\n\n${prompt}${scope}${base}\n\n${t("describeChange")}`,
-          );
-          composer.focus();
+          return composer(`${prompt}${scope}${base}\n\n${t("describeChange")}`);
         }
       : undefined;
 

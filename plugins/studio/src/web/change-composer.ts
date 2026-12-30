@@ -1,3 +1,4 @@
+import { Composer } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
@@ -7,7 +8,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
-type Writer = Pick<ComposerButtonProps, "insert" | "focus">;
+type Writer = (text: string) => boolean;
 const writers = new Map<string, Set<Writer>>();
 const listeners = new Set<() => void>();
 
@@ -28,10 +29,11 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function ChangeComposer({ where, insert, focus }: ComposerButtonProps) {
+export function ChangeComposer({ where }: ComposerButtonProps) {
   const { session, conversation } = where;
   const area = useSessionSide()?.area;
   const visible = usePaneShown();
+  const actions = Composer.useActions();
   useLayoutEffect(() => {
     if (
       !area ||
@@ -42,7 +44,11 @@ export function ChangeComposer({ where, insert, focus }: ComposerButtonProps) {
       return;
     const key = address(area, session, conversation);
     const group = writers.get(key) ?? new Set<Writer>();
-    const writer = { insert, focus };
+    const writer: Writer = (text) => {
+      if (!actions.insert(text, { at: "end", startLine: true })) return false;
+      actions.focus({ at: "end" });
+      return true;
+    };
     group.add(writer);
     writers.set(key, group);
     changed();
@@ -51,7 +57,7 @@ export function ChangeComposer({ where, insert, focus }: ComposerButtonProps) {
       if (!group.size) writers.delete(key);
       changed();
     };
-  }, [area, session, conversation, visible, insert, focus]);
+  }, [actions, area, session, conversation, visible]);
   return null;
 }
 
