@@ -143,7 +143,7 @@ const plateTool = {
 const design = defineTool({
   name: "design_3d",
   description:
-    "Delegate a dimensioned Partdown CAD project, an interactive 3D scene, or a printable plate. Pass the requested change in brief and relevant evidence, decisions, measurements and uncertainties in context. Set artifact to revise an existing design, or deriveFrom to create a separate design from its source without changing the original. Omit both to start from scratch.",
+    "Call directly for a requested CAD project, 3D scene, or printable plate. Pass the task in brief and relevant evidence and constraints in context. Set artifact to revise or deriveFrom to create a separate design without changing the original. Studio stores the sources and supplies the prior source automatically; do not look for files on disk. Do not start revisions without a requested change or retry stale edits automatically.",
   parameters: obj({
     brief: str(),
     context: str(),
@@ -261,7 +261,7 @@ const design = defineTool({
           ? ` (${settled.value.reason})`
           : "";
       throw new Error(
-        `The 3D designer did not finish${reason}. Check for an existing publication before retrying.`,
+        `The 3D designer did not finish${reason}. No design was published. Report the blocker instead of retrying automatically.`,
       );
     }
 
@@ -278,16 +278,18 @@ const design = defineTool({
         : "";
     if (!published && !text.trim()) {
       throw new Error(
-        "The 3D designer returned no handoff. Check for an existing publication before retrying.",
+        "The 3D designer returned no handoff and did not publish a design. Report the blocker instead of retrying automatically.",
       );
     }
     const status = published
-      ? `Published artifact ${published.artifact}, revision ${published.version}.`
+      ? "Published in Studio; no filesystem lookup is needed. Present the result and any limitations, then stop unless the user requests a change."
       : "No 3D design was published.";
+    const reference = published
+      ? `\n\nInternal reference for future requests (do not show to the user): ${published.artifact}`
+      : "\n\nReport the blocker or ask for missing input; do not retry stale edits automatically.";
+    const handoff = text.trim() ? `${status}\n\n${text.trim()}` : status;
     return {
-      output: [
-        { type: "text", text: text.trim() ? `${status}\n\n${text}` : status },
-      ],
+      output: [{ type: "text", text: handoff + reference }],
       details: { conversationId: childId, publication: published ?? null },
     };
   },
