@@ -71,6 +71,7 @@ export async function mount(
         runtime.setParameters(chrome.parameters);
         runtime.applyGraphics(theme.graphics);
         parent.postMessage({ selectedPart: null }, "*");
+        parent.postMessage("ad.studio.parts-ready", "*");
       }
       if (status) status.hidden = true;
     } catch (error) {
@@ -97,6 +98,7 @@ export async function mount(
       }
       if (event.data?.chrome) applyChrome(event.data.chrome);
       if (cad && event.data?.parts !== undefined) showParts(event.data.parts);
+      if (event.data === "ad.studio.focus-parts") runtime?.focusParts();
     }
     window.addEventListener("message", receive);
     window.addEventListener(
@@ -623,5 +625,10 @@ function showScene(
     },
     { once: true },
   );
-  return { applyGraphics, replaceParts, setParameters: ui.setParameters };
+  return {
+    applyGraphics,
+    replaceParts,
+    setParameters: ui.setParameters,
+    focusParts: ui.focusParts,
+  };
 }

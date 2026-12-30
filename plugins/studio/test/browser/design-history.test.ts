@@ -32,6 +32,7 @@ const step = `${steps} [data-step=design]`;
 const card = "button:has(> span > bdi)";
 const inlineCard = `[data-transcript-scroller] ${card}`;
 const shown = '[data-pane-body^="side:ad.studio.pane/"]:not([hidden])';
+const viewer = `${shown} iframe`;
 const editParameters = `${shown} button[aria-label="Parameters"]`;
 const change = `${shown} button[title="Draft a change in chat"]`;
 const parameters = `${shown} [role="dialog"][aria-label="Parameters"]`;
@@ -164,8 +165,12 @@ it("opens a stored call's published version from Transcript and Steps without lo
   const { browser, origin, pane, path, publication, server, openLatest } =
     await openDesignSession(t);
   await disableViewerWebgl(browser);
+  await browser.evaluate(`window.addEventListener("message", (event) => {
+    if (event.source === ${element(viewer)}?.contentWindow && event.data === "ad.studio.accepted")
+      document.body.dataset.studioFrameAccepted = "true";
+  })`);
   await openLatest();
-  await browser.wait(element(`${shown} iframe`));
+  await browser.wait('document.body.dataset.studioFrameAccepted === "true"');
   await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "6"`);
   const latest = await browser.evaluate("location.pathname");
@@ -187,7 +192,7 @@ it("opens a stored call's published version from Transcript and Steps without lo
 
   async function expectPublished(task: string, number: number) {
     await browser.wait(element(version(number)));
-    await browser.wait(element(`${shown} iframe`));
+    await browser.wait(element(viewer));
     const pinnedPath = path(["~side", ...pane, "revision", task]);
     const observed = await browser.evaluate("location.pathname");
     const canEdit = await browser.evaluate(`!!${element(editParameters)}`);

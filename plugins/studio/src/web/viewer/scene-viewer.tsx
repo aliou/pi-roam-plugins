@@ -17,6 +17,7 @@ type ViewerProps = {
   parts?: CadPart[];
   floatingChrome?: boolean;
   onOpenParameters?: () => void;
+  onPartsAvailable?: (focusParts: (() => void) | null) => void;
   onSelectPart?: (id: string | null) => void;
 };
 
@@ -40,6 +41,7 @@ function Runtime({
   parts,
   floatingChrome = false,
   onOpenParameters,
+  onPartsAvailable,
   onSelectPart,
   retry,
 }: ViewerProps & { retry: () => void }) {
@@ -48,6 +50,9 @@ function Runtime({
   const parameters = parts !== undefined && onOpenParameters !== undefined;
   const openParameters = useEffectEvent(() => {
     if (parameters) onOpenParameters?.();
+  });
+  const partsAvailable = useEffectEvent((focusParts: (() => void) | null) => {
+    onPartsAvailable?.(focusParts);
   });
   const select = useEffectEvent((id: string | null) => onSelectPart?.(id));
   const isCurrentPart = useEffectEvent(
@@ -73,26 +78,29 @@ function Runtime({
       if (!child || event.source !== child || event.origin !== "null") return;
       if (event.data === "ad.studio.accepted") clearTimeout(timer);
       if (event.data === "ad.studio.ready") {
+        partsAvailable(null);
         readyFrame.current = child;
         start(child, theme);
       }
-      if (
-        readyFrame.current === child &&
-        event.data === "ad.studio.open-parameters"
-      ) {
+      if (readyFrame.current !== child) return;
+      if (event.data === "ad.studio.parts-ready") {
+        partsAvailable(() => {
+          frame.current?.focus();
+          child.postMessage("ad.studio.focus-parts", "*");
+        });
+        return;
+      }
+      if (event.data === "ad.studio.open-parameters") {
         openParameters();
         return;
       }
       const id: unknown = event.data?.selectedPart;
-      if (
-        readyFrame.current &&
-        (id === null || (validSceneLabel(id) && isCurrentPart(id)))
-      )
-        select(id);
+      if (id === null || (validSceneLabel(id) && isCurrentPart(id))) select(id);
     }
     window.addEventListener("message", receive);
     return () => {
       readyFrame.current = null;
+      partsAvailable(null);
       clearTimeout(timer);
       window.removeEventListener("message", receive);
       unwatch();

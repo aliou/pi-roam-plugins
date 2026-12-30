@@ -254,6 +254,9 @@ export function createViewerControls(cad: boolean, actions: Actions) {
     setParameters(enabled: boolean) {
       parameterActions.hidden = !enabled;
     },
+    focusParts() {
+      partsTrigger.focus();
+    },
     reset() {
       explode.value = "0";
       explodeValue.value = "0%";

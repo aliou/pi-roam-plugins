@@ -57,6 +57,7 @@ export function CadEditor({
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [focusParts, setFocusParts] = useState<(() => void) | null>(null);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -104,7 +105,8 @@ export function CadEditor({
 
   function closeParameters() {
     showParameters(false);
-    trigger.current?.focus();
+    if (focusParts) focusParts();
+    else trigger.current?.focus();
   }
 
   async function save() {
@@ -127,7 +129,7 @@ export function CadEditor({
     <>
       {header(
         <>
-          {canEdit && (
+          {canEdit && !focusParts && (
             <button
               ref={trigger}
               type="button"
@@ -156,6 +158,10 @@ export function CadEditor({
           parts={valid.output.parts}
           onSelectPart={setPicked}
           onOpenParameters={canEdit ? () => showParameters(true) : undefined}
+          onPartsAvailable={(focus) => {
+            if (focus && document.activeElement === trigger.current) focus();
+            setFocusParts(() => focus);
+          }}
         />
       )}
       {!valid && (
