@@ -151,6 +151,42 @@ it("caps a closed cut without filling its hole and flips the exposed face", () =
   assert.equal(hit(3, -10, 1), undefined);
 });
 
+it("caps both lobes of a closed saddle at the exact section midpoint", () => {
+  const corners = [
+    [-2, -2, 2],
+    [2, -2, -1],
+    [2, 2, 2],
+    [-2, 2, -1],
+  ].map(([x, y, z]) => ({ top: [x, y, z], bottom: [x, y, -2] }));
+  const solid: number[][][] = [];
+  for (const [i, { top, bottom }] of corners.entries()) {
+    const next = corners[(i + 1) % corners.length];
+    assert.ok(next);
+    solid.push(
+      [[0, 0, 0], top, next.top],
+      [next.top, top, bottom],
+      [next.top, bottom, next.bottom],
+      [[0, 0, -2], next.bottom, bottom],
+    );
+  }
+  const { root, parts } = loadParts([part(new Float32Array(solid.flat(2)))]);
+  const bounds = new Box3().setFromObject(root);
+  const inspection = createCadInspection();
+  inspection.setParts(parts, bounds, bounds.getCenter(new Vector3()), 6);
+
+  inspection.clip(true, "z", 50, false);
+
+  root.updateMatrixWorld(true);
+  const hit = (x: number, z: number) => {
+    const ray = new Raycaster(new Vector3(x, 10, -z), new Vector3(0, -1, 0));
+    return ray.intersectObjects(inspection.cutFaces())[0]?.point.y;
+  };
+  assert.deepEqual(
+    [hit(-1.5, -1.5), hit(1.5, 1.5), hit(-1.5, 1.5), hit(1.5, -1.5)],
+    [0, 0, undefined, undefined],
+  );
+});
+
 it("shows the intersection of an open mesh without inventing a cap", () => {
   const { root, parts } = loadParts([
     part(new Float32Array([0, 0, 0, 4, 0, 10, 0, 4, 10])),
