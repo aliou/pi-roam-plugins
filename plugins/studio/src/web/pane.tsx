@@ -16,7 +16,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
   type CSSProperties,
-  type ReactNode,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -205,6 +204,7 @@ function DesignPane({
     row: Revision;
   }>();
   const [parametersOpen, showParameters] = useState(false);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, CadInputs>>(
     () => new Map(),
   );
@@ -330,25 +330,58 @@ function DesignPane({
     go(task ? { artifact, task } : artifact);
   }
 
-  function header(actions: ReactNode) {
-    return (
-      <header className={styles.header}>
-        {actions}
-        {comparison && (
-          <Button
-            density="compact"
-            hierarchy="tertiary"
-            iconStart={<CloseIcon aria-hidden="true" />}
-            aria-label={t("exitComparison")}
-            onClick={() => {
-              compare(null);
-              version.current?.focus();
-            }}
-          >
-            {t("exitComparison")}
-          </Button>
-        )}
-        {latest && (
+  const name = row ? `${row.title}-v${row.version}` : "";
+  const { plate, error } = design ?? {};
+  const scene = !project && !error ? (plate?.source ?? source) : undefined;
+  return (
+    <section className={styles.pane} style={paneInsets}>
+      {latest && (
+        <header className={styles.header}>
+          <div className={styles.headerActions} ref={setActions}>
+            {scene && source && (
+              <ExportMenu
+                key={row?.task}
+                files={[
+                  ...(plate
+                    ? [
+                        {
+                          label: t("plateStl"),
+                          filename: `${name}.stl`,
+                          type: "model/stl",
+                          data: () => new Uint8Array(plate.stl),
+                        },
+                        {
+                          label: t("plateSpec"),
+                          filename: `${name}.plate`,
+                          type: "text/plain;charset=utf-8",
+                          data: () => source,
+                        },
+                      ]
+                    : []),
+                  {
+                    label: t("sceneSource"),
+                    filename: `${name}.js`,
+                    type: "text/plain;charset=utf-8",
+                    data: () => scene,
+                  },
+                ]}
+              />
+            )}
+          </div>
+          {comparison && (
+            <Button
+              density="compact"
+              hierarchy="tertiary"
+              iconStart={<CloseIcon aria-hidden="true" />}
+              aria-label={t("exitComparison")}
+              onClick={() => {
+                compare(null);
+                version.current?.focus();
+              }}
+            >
+              {t("exitComparison")}
+            </Button>
+          )}
           <VersionHistory
             popup={{
               ...history,
@@ -367,16 +400,8 @@ function DesignPane({
             onCompare={() => compare(pair)}
             onChoose={chooseRevision}
           />
-        )}
-      </header>
-    );
-  }
-
-  const name = row ? `${row.title}-v${row.version}` : "";
-  const { plate, error } = design ?? {};
-  const scene = plate?.source ?? source;
-  return (
-    <section className={styles.pane} style={paneInsets}>
+        </header>
+      )}
       {project && row ? (
         <CadEditor
           key={row.task}
@@ -384,7 +409,7 @@ function DesignPane({
           shown={shown}
           comparison={comparison}
           name={name}
-          header={header}
+          actions={actions}
           apply={apply}
           inputs={draftInputs(drafts, row.task, readOnly)}
           parametersOpen={parametersOpen}
@@ -394,58 +419,24 @@ function DesignPane({
             setDrafts((previous) => withDraftInputs(previous, row.task, inputs))
           }
         />
-      ) : scene && source && !error ? (
-        <>
-          {header(
-            <ExportMenu
-              key={row?.task}
-              files={[
-                ...(plate
-                  ? [
-                      {
-                        label: t("plateStl"),
-                        filename: `${name}.stl`,
-                        type: "model/stl",
-                        data: () => new Uint8Array(plate.stl),
-                      },
-                      {
-                        label: t("plateSpec"),
-                        filename: `${name}.plate`,
-                        type: "text/plain;charset=utf-8",
-                        data: () => source,
-                      },
-                    ]
-                  : []),
-                {
-                  label: t("sceneSource"),
-                  filename: `${name}.js`,
-                  type: "text/plain;charset=utf-8",
-                  data: () => scene,
-                },
-              ]}
-            />,
-          )}
-          {shown && <PaneViewer source={scene} menusBlocked={history.open} />}
-        </>
+      ) : scene ? (
+        shown && <PaneViewer source={scene} menusBlocked={history.open} />
       ) : (
-        <>
-          {header(null)}
-          <div className={styles.stageStatus}>
-            {error ? (
-              <p className={styles.error} role="alert">
-                {error}
-              </p>
-            ) : (
-              <p role="status">
-                {t(
-                  source === "" || (library && !row && !awaitingManifest)
-                    ? "missing"
-                    : "loading",
-                )}
-              </p>
-            )}
-          </div>
-        </>
+        <div className={styles.stageStatus}>
+          {error ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : (
+            <p role="status">
+              {t(
+                source === "" || (library && !row && !awaitingManifest)
+                  ? "missing"
+                  : "loading",
+              )}
+            </p>
+          )}
+        </div>
       )}
     </section>
   );

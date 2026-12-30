@@ -367,21 +367,56 @@ it("reopens editable Latest from its card without leaving its comparison route f
   await browser.wait(`${widthInput}?.value === "7"`);
 });
 
-it("focuses the destination history trigger when choosing a saved revision by keyboard", {
+it("keeps focus in the open version history while the design loads", {
   skip: BROWSER_SKIP,
 }, async (t) => {
   const { browser, openLatest } = await openDesignSession(t);
   await disableViewerWebgl(browser);
+  await holdRequests(browser);
   await openLatest();
-  await browser.click(version(2));
-  await browser.wait(element(revisionChoice(1)));
-  await browser.evaluate(`${element(revisionChoice(1))}.focus()`);
-  await press(browser, "Enter", 13);
-  await browser.wait(`${element(version(1))} && ${element(viewer)}`);
+  await browser.wait(element(version(2)));
+  await browser.evaluate(`${element(version(2))}.focus()`);
+  await press(browser, "ArrowDown", 40);
+  await browser.wait(`document.activeElement === ${element(latestChoice)}`);
+  const ready = await browser.evaluate(`Boolean(${element(editParameters)})`);
+  assert.equal(ready, false, "The CAD source is still loading");
+
+  await browser.evaluate("window.releaseRequests()");
+  await browser.wait(element(editParameters));
+
   const focused = await browser.evaluate(
-    `document.activeElement?.getAttribute("aria-label")`,
+    `document.activeElement === ${element(latestChoice)}`,
   );
-  assert.equal(focused, "Version history · v1");
+  assert.equal(focused, true, "The open menu still owns keyboard focus");
+});
+
+it("focuses the destination history trigger when choosing a saved revision by keyboard", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest, publication, origin, pane, path } =
+    await openDesignSession(t);
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.wait(element(editParameters));
+  await browser.evaluate(`${element(version(2))}.focus()`);
+  await press(browser, "ArrowDown", 40);
+  await browser.wait(`document.activeElement === ${element(latestChoice)}`);
+  await press(browser, "ArrowDown", 40);
+  await browser.wait(
+    `document.activeElement === ${element(revisionChoice(1))}`,
+  );
+  await browser.enter();
+  await browser.wait(`${element(version(1))} && ${element(viewer)}`);
+  const route = await browser.evaluate("location.pathname");
+  const focused = await browser.evaluate(
+    `document.activeElement === ${element(version(1))}`,
+  );
+  assert.equal(
+    route,
+    new URL(path(["~side", ...pane, "revision", publication.task]), origin)
+      .pathname,
+  );
+  assert.equal(focused, true);
 });
 
 it("releases hidden viewers but keeps the active frame through expand and restore", {
@@ -534,6 +569,24 @@ it("exports the saved revision in comparison and restores the unsaved draft on e
   await browser.wait(`${widthInput}?.value === "7"`);
 });
 
+async function holdRequests(browser: OpenedPage["browser"]) {
+  await browser.evaluate(`(() => {
+    const fetch = window.fetch;
+    const send = WebSocket.prototype.send;
+    const requests = [];
+    window.fetch = function(input, init) {
+      if ((init?.method ?? input?.method)?.toUpperCase() !== 'POST') return fetch.call(this, input, init);
+      return new Promise(resolve => requests.push(() => resolve(fetch.call(this, input, init))));
+    };
+    WebSocket.prototype.send = function(data) { requests.push(() => send.call(this, data)); };
+    window.releaseRequests = () => {
+      window.fetch = fetch;
+      WebSocket.prototype.send = send;
+      for (const request of requests) request();
+    };
+  })()`);
+}
+
 async function applyDuringComparison({
   browser,
   openLatest,
@@ -549,21 +602,7 @@ async function applyDuringComparison({
   await browser.wait(`${widthInput}?.value === "7"`);
   await browser.wait(`${element(apply)} && !${element(apply)}.disabled`);
 
-  await browser.evaluate(`(() => {
-    const fetch = window.fetch;
-    const send = WebSocket.prototype.send;
-    const requests = [];
-    window.fetch = function(input, init) {
-      if ((init?.method ?? input?.method)?.toUpperCase() !== 'POST') return fetch.call(this, input, init);
-      return new Promise(resolve => requests.push(() => resolve(fetch.call(this, input, init))));
-    };
-    WebSocket.prototype.send = function(data) { requests.push(() => send.call(this, data)); };
-    window.releaseSave = () => {
-      window.fetch = fetch;
-      WebSocket.prototype.send = send;
-      for (const request of requests) request();
-    };
-  })()`);
+  await holdRequests(browser);
   await browser.click(apply);
   await browser.wait(`${element(shown)}.textContent.includes('Saving')`);
   await browser.click(version(2));
@@ -577,7 +616,7 @@ it("shows the saved revision when Apply finishes during a comparison", {
   const session = await openDesignSession(t);
   const { browser } = session;
   await applyDuringComparison(session);
-  await browser.evaluate("window.releaseSave()");
+  await browser.evaluate("window.releaseRequests()");
 
   await browser.wait(
     `document.activeElement === ${element(version(3))} && ${element(version(3))}`,
@@ -594,7 +633,7 @@ it("shows a refused Apply without leaving the active comparison", {
   await applyDuringComparison(session);
   const saved = await session.advance();
   assert.equal(saved.version, 3);
-  await browser.evaluate("window.releaseSave()");
+  await browser.evaluate("window.releaseRequests()");
 
   await browser.wait(`!${element(shown)}.textContent.includes('Saving')`);
   const status = await browser.text(shown);

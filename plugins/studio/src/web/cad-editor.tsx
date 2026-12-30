@@ -1,13 +1,10 @@
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { CloseIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
-  type ReactNode,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+  CloseIcon,
+  createPortal,
+  useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { messages } from "../messages.ts";
 import type { Project } from "../project.ts";
 import type { CadComparison } from "./cad-comparison.ts";
@@ -29,7 +26,7 @@ export function CadEditor({
   shown,
   comparison,
   name,
-  header,
+  actions,
   apply,
   inputs,
   parametersOpen,
@@ -41,7 +38,7 @@ export function CadEditor({
   shown: boolean;
   comparison: CadComparison | null;
   name: string;
-  header: (actions: ReactNode) => ReactNode;
+  actions: HTMLDivElement | null;
   apply: ((edits: ParameterEdit[]) => Promise<boolean>) | undefined;
   inputs: CadInputs;
   parametersOpen: boolean;
@@ -138,31 +135,33 @@ export function CadEditor({
 
   return (
     <>
-      {header(
-        <>
-          {canEdit && !focusParts && (
-            <Button
-              ref={trigger}
-              density="compact"
-              hierarchy="tertiary"
-              aria-label={t("parameters")}
-              aria-haspopup="dialog"
-              aria-controls={open ? id : undefined}
-              aria-expanded={open}
-              onClick={() => showParameters(!open)}
-            >
-              {t("parameters")}
-            </Button>
-          )}
-          <CadDownloads
-            name={valid?.modified ? `${name}-preview` : name}
-            project={valid?.project ?? project}
-            output={valid?.output}
-            part={comparison ? undefined : part}
-            lastValid={Boolean(valid && !current)}
-          />
-        </>,
-      )}
+      {actions &&
+        createPortal(
+          <>
+            {canEdit && !focusParts && (
+              <Button
+                ref={trigger}
+                density="compact"
+                hierarchy="tertiary"
+                aria-label={t("parameters")}
+                aria-haspopup="dialog"
+                aria-controls={open ? id : undefined}
+                aria-expanded={open}
+                onClick={() => showParameters(!open)}
+              >
+                {t("parameters")}
+              </Button>
+            )}
+            <CadDownloads
+              name={valid?.modified ? `${name}-preview` : name}
+              project={valid?.project ?? project}
+              output={valid?.output}
+              part={comparison ? undefined : part}
+              lastValid={Boolean(valid && !current)}
+            />
+          </>,
+          actions,
+        )}
       {shown && valid && (
         <PaneViewer
           source=""

@@ -38,8 +38,8 @@
   position: absolute;
   z-index: 1;
 }
-.header:empty {
-  display: none;
+.headerActions {
+  display: contents;
 }
 .version {
   font-variant-numeric: tabular-nums;
