@@ -40,10 +40,12 @@ export function useSideShare(
   };
   return {
     share,
+    manual: sizing.manual,
     expanded: sizing.expanded,
     requestWide,
     toggleExpanded: () => setSizing(toggleSideExpansion),
-    drag: (x: number) => setSizing({ ...sizing, preview: shareAt(x) }),
+    drag: (x: number) =>
+      setSizing({ ...sizing, manual: true, preview: shareAt(x) }),
     cancel: () => setSizing((current) => ({ ...current, preview: undefined })),
     drop: (x: number) => resize(shareAt(x)),
     step: (direction: number) => resize(within(share + direction * STEP)),

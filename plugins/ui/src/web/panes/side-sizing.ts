@@ -2,6 +2,7 @@ export type SideSizing = {
   readonly pane: string | undefined;
   readonly wide: boolean;
   readonly expanded: boolean;
+  readonly manual: boolean;
   readonly override: number | undefined;
   readonly preview: number | undefined;
 };
@@ -16,6 +17,7 @@ export function sideSizing(
     pane,
     wide,
     expanded: before !== undefined && before.pane === pane && before.expanded,
+    manual: false,
     override: undefined,
     preview: undefined,
   };
@@ -32,6 +34,7 @@ export function sideShare(sizing: SideSizing, saved: number): number {
 export function resizeSide(sizing: SideSizing, share: number): SideSizing {
   return {
     ...sizing,
+    manual: true,
     override: sizing.wide ? share : undefined,
     preview: undefined,
   };

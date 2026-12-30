@@ -39,6 +39,7 @@ export function MainAndSide(props: PaneLayoutProps) {
   const active = open && !narrow ? arrangement?.shown?.pane : undefined;
   const {
     share,
+    manual,
     drag,
     drop,
     cancel,
@@ -92,9 +93,10 @@ export function MainAndSide(props: PaneLayoutProps) {
       className={styles.root}
       data-ad-ui=""
       data-side-expanded={expanded ? "" : undefined}
+      data-side-manual={manual ? "" : undefined}
       data-side={open ? "open" : "closed"}
       ref={root}
-      style={{ "--side-share": `${share}cqi` } as CSSProperties}
+      style={{ "--ad-side-target-share": share } as CSSProperties}
     >
       {active !== undefined ? (
         <TitleBarItem id={uiPlugin.id("expand-side")}>

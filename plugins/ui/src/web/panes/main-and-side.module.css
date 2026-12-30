@@ -1,4 +1,12 @@
+@property --ad-side-share {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 .root {
+  --ad-side-share: var(--ad-side-target-share);
+
   position: relative;
   container-type: inline-size;
   display: flex;
@@ -6,6 +14,11 @@
   min-inline-size: 0;
   min-block-size: 0;
   overflow: clip;
+  transition: --ad-side-share var(--ad-slide) var(--ad-ease-drawer);
+}
+
+.root[data-side-manual] {
+  transition-duration: 0ms;
 }
 
 .mainClip {
@@ -22,7 +35,7 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  inline-size: max(100%, calc(100cqi - var(--side-share)));
+  inline-size: max(100%, calc((100 - var(--ad-side-share)) * 1cqi));
   min-inline-size: 0;
   min-block-size: 0;
   outline: none;
@@ -56,7 +69,7 @@
   flex: none;
   flex-direction: column;
   box-sizing: border-box;
-  inline-size: var(--side-share);
+  inline-size: calc(var(--ad-side-share) * 1cqi);
   min-inline-size: 0;
   min-block-size: 0;
   border-inline-start: 1px solid var(--semantic-color-border-secondary);
@@ -67,7 +80,7 @@
 }
 
 .root[data-side="closed"] > .side {
-  margin-inline-end: calc(-1 * var(--side-share));
+  margin-inline-end: calc(-1cqi * var(--ad-side-target-share));
   visibility: hidden;
 }
 
