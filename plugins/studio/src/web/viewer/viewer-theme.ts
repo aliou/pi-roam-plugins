@@ -6,7 +6,8 @@ export const themeTokens = {
   text: "text-primary",
   muted: "text-secondary",
   border: "border-secondary",
-  axis: "border-primary",
+  grid: "border-primary",
+  axis: "text-warning",
   accent: "focus-ring",
 } as const;
 
@@ -33,7 +34,11 @@ export function watchViewerTheme(
     for (const key of Object.keys(
       themeTokens,
     ) as (keyof typeof themeTokens)[]) {
-      probe.style.color = `var(--semantic-color-${themeTokens[key]})`;
+      const token = `var(--semantic-color-${themeTokens[key]})`;
+      probe.style.color =
+        key === "axis"
+          ? `color-mix(in srgb, ${token}, var(--semantic-color-focus-ring-negative) 65%)`
+          : token;
       css[key] = style.color;
     }
     function rgb(color: string) {
@@ -55,7 +60,7 @@ export function watchViewerTheme(
           : "light",
       graphics: {
         canvas: rgb(css.canvas),
-        grid: rgb(css.border),
+        grid: rgb(css.grid),
         axis: rgb(css.axis),
         accent: rgb(css.accent),
       },

@@ -1,5 +1,11 @@
 import type { PerspectiveCamera, Vector3 } from "three";
 
+export function setPartsProjection(camera: PerspectiveCamera, inset: number) {
+  camera.zoom = 1 - inset;
+  const halfWidth = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+  camera.filmOffset = (inset * halfWidth * camera.getFilmWidth()) / camera.zoom;
+}
+
 export function updateCameraDepth(
   camera: PerspectiveCamera,
   target: Vector3,
