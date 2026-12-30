@@ -27,7 +27,8 @@
 }
 
 .composer [data-composer-field]:has([data-ad-plus]) [data-composer-attach],
-.composer [data-composer-send]:disabled {
+.composer [data-composer-send]:disabled,
+.composer [data-composer-chat-mode] {
   display: none;
 }
 
