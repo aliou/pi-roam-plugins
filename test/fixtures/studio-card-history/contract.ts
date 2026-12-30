@@ -1,12 +1,16 @@
 import {
-  bool,
   method,
   obj,
+  oneOf,
   Session,
   SessionId,
+  type Static,
 } from "@earendil-works/pi-roam/v1";
 import { Revision } from "../../../plugins/studio/src/contract.ts";
 import { fixturePlugin } from "./plugin.ts";
+
+export const CardRevision = oneOf("initial", "historical", "latest");
+export type CardRevision = Static<typeof CardRevision>;
 
 export const CardHistory = fixturePlugin.remote("history", {
   version: 1,
@@ -14,7 +18,10 @@ export const CardHistory = fixturePlugin.remote("history", {
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
   methods: {
-    seed: method(obj({ withRevision: bool() }), Revision),
+    seed: method(
+      obj({ card: CardRevision }),
+      obj({ first: Revision, publication: Revision }),
+    ),
   },
 });
 

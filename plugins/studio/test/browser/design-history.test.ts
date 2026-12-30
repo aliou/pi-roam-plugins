@@ -22,6 +22,7 @@ import {
 import {
   brief,
   CardHistory,
+  type CardRevision,
   evidence,
   handoff,
 } from "../../../../test/fixtures/studio-card-history/contract.ts";
@@ -115,7 +116,10 @@ async function stagePlugins(workspace: string) {
   return [workspace, join(workspace, "test/fixtures/studio-card-history")];
 }
 
-async function openDesignSession(t: TestContext, withRevision = true) {
+async function openDesignSession(
+  t: TestContext,
+  card: CardRevision = "historical",
+) {
   const staged = await mkdtemp(join(tmpdir(), "studio-browser-"));
   let page: OpenedPage | undefined;
   t.after(async () => {
@@ -147,10 +151,10 @@ async function openDesignSession(t: TestContext, withRevision = true) {
     context,
   );
   const session = sessionOf(workspace);
-  const publication = await server.host.root(async (ctx) => {
+  const { first, publication } = await server.host.root(async (ctx) => {
     const history = await ctx.get(CardHistory, { session });
     assert.ok(history.seed);
-    return history.seed({ withRevision }, ctx);
+    return history.seed({ card }, ctx);
   }, context);
   const pane = ["ad.studio.pane", publication.artifact];
   const path = (piece: string[]) =>
@@ -168,6 +172,7 @@ async function openDesignSession(t: TestContext, withRevision = true) {
   const libraryId = await browser.evaluate<string>(`${studio}.id`);
   return {
     browser,
+    first,
     origin,
     pane,
     path,
@@ -294,11 +299,38 @@ it("opens a stored call's published version from Transcript and Steps without lo
   assert.deepEqual(unexpected, []);
 });
 
+it("reopens editable v2 from its card after selecting v1 in history", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, first, origin, pane, path, openLatest } =
+    await openDesignSession(t, "latest");
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.click(version(2));
+  await browser.click(revisionChoice(1));
+  await browser.wait(element(version(1)));
+  const past = await browser.evaluate("location.pathname");
+  assert.equal(
+    past,
+    new URL(path(["~side", ...pane, "revision", first.task]), origin).pathname,
+  );
+
+  await browser.click(inlineCard);
+
+  await browser.wait(element(version(2)));
+  const latest = await browser.evaluate("location.pathname");
+  assert.equal(latest, new URL(path(["~side", ...pane]), origin).pathname);
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "6"`);
+  await incrementWidth(browser);
+  await browser.wait(`${widthInput}?.value === "7"`);
+});
+
 it("keeps Latest editable after leaving a pinned current revision and applying", {
   skip: BROWSER_SKIP,
 }, async (t) => {
   const { browser, origin, pane, path, openPublished } =
-    await openDesignSession(t, false);
+    await openDesignSession(t, "initial");
   await disableViewerWebgl(browser);
   await openPublished();
   await browser.click(version(1));

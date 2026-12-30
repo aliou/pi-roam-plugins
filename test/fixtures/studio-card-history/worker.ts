@@ -19,7 +19,13 @@ import {
 import { Store } from "../../../plugins/studio/src/artifacts.ts";
 import { DESIGN_TOOL } from "../../../plugins/studio/src/contract.ts";
 import { projectSource } from "../../../plugins/studio/src/project.ts";
-import { brief, CardHistory, evidence, handoff } from "./contract.ts";
+import {
+  brief,
+  CardHistory,
+  type CardRevision,
+  evidence,
+  handoff,
+} from "./contract.ts";
 
 const usage = {
   input: 0,
@@ -62,31 +68,33 @@ export default defineFacet((host) => {
 async function seed(
   open: NativeWatchable<OpenHarness | undefined>,
   store: Reference<typeof Store>,
-  { withRevision }: { withRevision: boolean },
+  { card }: { card: CardRevision },
   ctx: Context,
 ) {
   const harness = await until(open, Boolean, ctx);
   if (!harness) throw new Error("Session harness unavailable");
-  const { row } = await store.save(
+  const { row: first } = await store.save(
     {
       draft: { title: "Spacer", source: source(4) },
       task: "original",
     },
     ctx,
   );
-  if (withRevision) {
-    await store.save(
+  let publication = first;
+  if (card !== "initial") {
+    const { row } = await store.save(
       {
         draft: {
-          artifact: row.artifact,
-          base: row.version,
-          title: row.title,
+          artifact: first.artifact,
+          base: first.version,
+          title: first.title,
           source: source(6),
         },
         task: "latest",
       },
       ctx,
     );
+    if (card === "latest") publication = row;
   }
   await harness.durable.commit(async (tx) => {
     const timestamp = Date.now();
@@ -120,8 +128,8 @@ async function seed(
           role: "toolResult",
           toolCallId: "design",
           toolName: DESIGN_TOOL,
-          content: [{ type: "text", text: `${handoff}: ${row.artifact}` }],
-          details: { conversationId: 2, publication: row },
+          content: [{ type: "text", text: `${handoff}: ${first.artifact}` }],
+          details: { conversationId: 2, publication },
           isError: false,
           timestamp,
         },
@@ -138,5 +146,5 @@ async function seed(
       ],
     });
   }, ctx);
-  return row;
+  return { first, publication };
 }

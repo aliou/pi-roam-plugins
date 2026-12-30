@@ -88,13 +88,10 @@ async function openSavedCad(
     context,
   );
   const session = sessionOf(workspace);
-  const publication = await page.server.host.root(async (ctx) => {
+  const { publication } = await page.server.host.root(async (ctx) => {
     const history = await ctx.get(CardHistory, { session });
     assert.ok(history.seed);
-    return history.seed(
-      { withRevision, duplicateTitle: false, repeatedParts: false },
-      ctx,
-    );
+    return history.seed({ card: withRevision ? "historical" : "initial" }, ctx);
   }, context);
   const path = (piece: string[]) =>
     targetPath(
