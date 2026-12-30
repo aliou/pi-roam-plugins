@@ -65,19 +65,8 @@
   background: var(--semantic-color-background-surface);
 }
 
-.ui [data-transcript-user] > * {
-  --message-time: "";
-}
-
 .ui [data-transcript-user] {
-  position: relative;
   margin-block-end: 1.25rem;
-}
-
-.ui [data-transcript-user] time {
-  position: absolute;
-  inset-block-start: calc(100% + 0.5rem);
-  inset-inline-end: -1rem;
 }
 
 .ui [data-transcript-user] [id] > span[aria-hidden]:first-child {
