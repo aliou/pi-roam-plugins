@@ -83,3 +83,16 @@
 .ui [data-transcript-user] [id] > span[aria-hidden]:first-child {
   display: none;
 }
+
+:root.ui * {
+  scrollbar-width: none;
+}
+
+:root.ui *::-webkit-scrollbar {
+  display: none;
+}
+
+.ui [data-terminals-list],
+.ui [data-terminals-splitter] {
+  display: none;
+}
