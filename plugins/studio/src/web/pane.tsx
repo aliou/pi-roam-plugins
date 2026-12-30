@@ -41,7 +41,7 @@ import {
 } from "./cad-draft.ts";
 import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
-import { useChangeComposer } from "./change-composer.ts";
+import { changeName, useChangeComposer } from "./change-composer.ts";
 import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
 import { Pane, type PaneTarget } from "./pane-route.ts";
@@ -132,13 +132,15 @@ export function BuildName({
   useEffect(() => onName(title), [title, onName]);
   return null;
 }
+function latestDesigns(revisions: readonly Revision[] | undefined) {
+  return new Map(revisions?.map((row) => [row.artifact, row]));
+}
+
 export function BuildItems({ session }: SessionPlaceProps) {
   const side = useSessionSide();
   const { t } = useMessages(messages);
   const library = useLibrary(session);
-  const items = new Map(
-    library?.data.manifest.revisions.map((row) => [row.artifact, row]),
-  );
+  const items = latestDesigns(library?.data.manifest.revisions);
   if (!items.size || !side) return null;
   return (
     <SideGroup title={t("title")}>
@@ -257,11 +259,22 @@ function DesignPane({
       : undefined;
   const change =
     row && !readOnly && composer
-      ? (partName: string | undefined, unsaved: boolean) => {
-          const prompt = t("changeBase", row.title, row.version);
-          const scope = partName ? t("changePart", partName) : "";
-          const base = unsaved ? t("changeSavedOnly") : "";
-          return composer(`${prompt}${scope}${base}\n\n${t("describeChange")}`);
+      ? {
+          blocked: Array.from(latestDesigns(revisions).values()).some(
+            (other) =>
+              other.artifact !== artifact &&
+              changeName(other.title) === changeName(row.title),
+          )
+            ? t("changeDuplicateTitle")
+            : undefined,
+          draft(partName: string | undefined, unsaved: boolean) {
+            const prompt = t("changeBase", row.title, row.version);
+            const scope = partName ? t("changePart", partName) : "";
+            const base = unsaved ? t("changeSavedOnly") : "";
+            return composer(
+              `${prompt}${scope}${base}\n\n${t("describeChange")}`,
+            );
+          },
         }
       : undefined;
 

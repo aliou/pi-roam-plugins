@@ -13,7 +13,16 @@ export const CardHistory = fixturePlugin.remote("history", {
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
-  methods: { seed: method(obj({ withRevision: bool() }), Revision) },
+  methods: {
+    seed: method(
+      obj({
+        withRevision: bool(),
+        duplicateTitle: bool(),
+        repeatedParts: bool(),
+      }),
+      Revision,
+    ),
+  },
 });
 
 export const brief = "Private design brief";

@@ -30,19 +30,27 @@ const usage = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-function source(width: number) {
+function source(width: number, repeatedParts: boolean) {
   const entry = "spacer.part";
-  return projectSource({
-    entry,
-    files: {
-      [entry]: `partdown 3
+  const files: Record<string, string> = {
+    [entry]: `partdown 3
 part "Spacer" {
   param width = ${width} mm in 1..10 mm
   sketch outline on xy { shape = rect(width, 2 mm) }
   body = extrude(outline, 2 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame mount = place(origin: [0, 0, 2 mm], z: [0, 0, 1])
 }`,
-    },
-  });
+  };
+  if (!repeatedParts) return projectSource({ entry, files });
+  files["pair.asm"] = `partdown 3
+assembly "Spacer pair" {
+  param travel = 8 mm in 0..12 mm "Travel"
+  use base = part("spacer.part")
+  use slider = part("spacer.part", width: 3 mm)
+  joint slide = prismatic(base.mount, slider.seat, same_way: true, limit: 0..12 mm, at: travel)
+}`;
+  return projectSource({ entry: "pair.asm", files });
 }
 
 export default defineFacet((host) => {
@@ -52,8 +60,7 @@ export default defineFacet((host) => {
       const harness = scope.registry(SessionHarness);
       const store = scope.get(Store, {});
       return {
-        seed: ({ withRevision }, ctx) =>
-          seed(harness, store, withRevision, ctx),
+        seed: (options, ctx) => seed(harness, store, options, ctx),
       };
     },
     { admit: () => constant(allow({})) },
@@ -63,13 +70,24 @@ export default defineFacet((host) => {
 async function seed(
   open: NativeWatchable<OpenHarness | undefined>,
   store: Reference<typeof Store>,
-  withRevision: boolean,
+  {
+    withRevision,
+    duplicateTitle,
+    repeatedParts,
+  }: {
+    withRevision: boolean;
+    duplicateTitle: boolean;
+    repeatedParts: boolean;
+  },
   ctx: Context,
 ) {
   const harness = await until(open, Boolean, ctx);
   if (!harness) throw new Error("Session harness unavailable");
   const { row } = await store.save(
-    { draft: { title: "Spacer", source: source(4) }, task: "original" },
+    {
+      draft: { title: "Spacer", source: source(4, repeatedParts) },
+      task: "original",
+    },
     ctx,
   );
   if (withRevision) {
@@ -79,10 +97,16 @@ async function seed(
           artifact: row.artifact,
           base: row.version,
           title: row.title,
-          source: source(6),
+          source: source(6, repeatedParts),
         },
         task: "latest",
       },
+      ctx,
+    );
+  }
+  if (duplicateTitle) {
+    await store.save(
+      { draft: { title: row.title, source: source(9, false) }, task: "other" },
       ctx,
     );
   }

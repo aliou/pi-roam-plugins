@@ -130,7 +130,7 @@
   background: var(--semantic-color-background-fill-inverse);
   color: var(--semantic-color-text-on-inverse-fill);
 }
-.dock .change:hover,
+.dock .change:hover:not(:disabled),
 .actions .apply:hover:not(:disabled) {
   background: var(--semantic-color-background-fill-inverse-hover);
 }

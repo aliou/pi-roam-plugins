@@ -37,6 +37,7 @@ const editParameters = `${shown} button[aria-label="Parameters"]`;
 const change = `${shown} button[title="Draft a change in chat"]`;
 const parameters = `${shown} [role="dialog"][aria-label="Parameters"]`;
 const width = `${parameters} input[type="number"]`;
+const message = "[data-message][contenteditable]";
 const history = `${shown} [role="dialog"][aria-label="Version history"]`;
 const back = `${shown} section > div > span + button:not([aria-haspopup])`;
 const version = (number: number) =>
@@ -44,7 +45,6 @@ const version = (number: number) =>
 const element = (selector: string) =>
   `document.querySelector(${JSON.stringify(selector)})`;
 const widthInput = element(width);
-
 const webglSkip =
   BROWSER_SKIP ||
   (!process.env.STUDIO_CHROMIUM_BIN &&
@@ -99,7 +99,11 @@ async function stagePlugins(workspace: string) {
   return [workspace, join(workspace, "test/fixtures/studio-card-history")];
 }
 
-async function openDesignSession(t: TestContext, withRevision = true) {
+async function openDesignSession(
+  t: TestContext,
+  withRevision = true,
+  { duplicateTitle = false, repeatedParts = false } = {},
+) {
   const staged = await mkdtemp(join(tmpdir(), "studio-browser-"));
   let page: OpenedPage | undefined;
   t.after(async () => {
@@ -134,7 +138,7 @@ async function openDesignSession(t: TestContext, withRevision = true) {
   const publication = await server.host.root(async (ctx) => {
     const history = await ctx.get(CardHistory, { session });
     assert.ok(history.seed);
-    return history.seed({ withRevision }, ctx);
+    return history.seed({ withRevision, duplicateTitle, repeatedParts }, ctx);
   }, context);
   const pane = ["ad.studio.pane", publication.artifact];
   const path = (piece: string[]) =>
@@ -274,7 +278,6 @@ for (const [placement, end] of [
     skip: BROWSER_SKIP,
   }, async (t) => {
     const { browser, openLatest } = await openDesignSession(t, false);
-    const message = "[data-message][contenteditable]";
     const previous = "Keep the fit.";
     await openLatest();
     await browser.type(message, previous);
@@ -287,7 +290,7 @@ for (const [placement, end] of [
     const draft = await browser.text(message);
     assert.equal(
       draft.replace(/\s+/g, " ").trim(),
-      `${previous} Revise the latest saved version of "Spacer" in Studio. I’m viewing v1. Requested change:`,
+      `${previous} Revise the latest saved version of "Spacer" in Studio. I’m viewing v1. If the design title is ambiguous or v1 is no longer current, ask me before revising. Requested change:`,
     );
     const focused = await browser.evaluate(
       `document.activeElement === ${element(message)}`,
@@ -302,7 +305,6 @@ it("keeps the saved base for Change while showing an unsaved parameter preview",
   skip: BROWSER_SKIP,
 }, async (t) => {
   const { browser, openLatest } = await openDesignSession(t);
-  const message = "[data-message][contenteditable]";
   await disableViewerWebgl(browser);
   await openLatest();
   await browser.click(editParameters);
@@ -319,7 +321,7 @@ it("keeps the saved base for Change while showing an unsaved parameter preview",
   const draft = await browser.text(message);
   assert.equal(
     draft.replace(/\s+/g, " ").trim(),
-    'Revise the latest saved version of "Spacer" in Studio. I’m viewing v2. Use the saved parameters, not the unsaved preview. Requested change:',
+    'Revise the latest saved version of "Spacer" in Studio. I’m viewing v2. If the design title is ambiguous or v2 is no longer current, ask me before revising. Use the saved parameters, not the unsaved preview. Requested change:',
   );
 });
 
@@ -380,6 +382,62 @@ async function openActiveViewer({
     return answer.result.value;
   };
 }
+
+it("keeps Change from guessing between designs with the same title", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t, false, {
+    duplicateTitle: true,
+  });
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.wait(element(change));
+  await browser.type(message, "Keep the fit.");
+  await browser.evaluate(`${element(change)}.click()`);
+  const disabled = await browser.evaluate(`${element(change)}.disabled`);
+  const reason = await browser.text(`${shown} [role=status]`);
+  const draft = await browser.text(message);
+  assert.equal(disabled, true);
+  assert.equal(
+    reason,
+    "Same title on multiple designs. Specify which one in chat.",
+  );
+  assert.equal(draft, "Keep the fit.");
+});
+
+it("keeps Change from guessing between saved parts with the same name", {
+  skip: webglSkip,
+}, async (t) => {
+  const session = await openDesignSession(t, false, {
+    repeatedParts: true,
+  });
+  const { browser } = session;
+  const frame = await openActiveViewer(session);
+  await frame(`document.getElementById("parts-trigger").click();
+    document.querySelector("#part-list button").click()`);
+  await browser.wait(`${element(change)}?.disabled`);
+  const reason = await browser.text(`${shown} [role=status]`);
+  assert.equal(
+    reason,
+    "Same name on multiple parts. Specify which one in chat.",
+  );
+});
+
+it("drafts Change for a unique selected part without exposing its ID", {
+  skip: webglSkip,
+}, async (t) => {
+  const session = await openDesignSession(t);
+  const { browser } = session;
+  const frame = await openActiveViewer(session);
+  await frame(`document.getElementById("parts-trigger").click();
+    document.querySelector("#part-list button").click()`);
+  await browser.click(change);
+  const draft = await browser.text(message);
+  assert.equal(
+    draft.replace(/\s+/g, " ").trim(),
+    'Revise the latest saved version of "Spacer" in Studio. I’m viewing v2. If the design title is ambiguous or v2 is no longer current, ask me before revising. Change only the selected part "Spacer". If that name is missing or not unique in the saved design, ask me instead. Requested change:',
+  );
+});
 
 for (const theme of ["light", "dark"] as const) {
   it(`keeps the active viewer's menus closed until Parameters is dismissed (${theme})`, {

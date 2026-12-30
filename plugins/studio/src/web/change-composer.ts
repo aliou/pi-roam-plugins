@@ -12,6 +12,10 @@ type Writer = (text: string) => boolean;
 const writers = new Map<string, Set<Writer>>();
 const listeners = new Set<() => void>();
 
+export function changeName(name: string) {
+  return name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+}
+
 function address(
   area: string,
   session: SessionId,

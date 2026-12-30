@@ -35,10 +35,16 @@ export const messages = studioPlugin.messages({
     draftChangeInChat: "Draft a change in chat",
     changeNotDrafted:
       "Could not add the request. Your chat draft is unchanged.",
+    changeDuplicateTitle:
+      "Same title on multiple designs. Specify which one in chat.",
+    changeDuplicatePart:
+      "Same name on multiple parts. Specify which one in chat.",
+    changeMissingPart:
+      "Selected part not in the saved design. Select a saved part or clear the selection.",
     changeBase: (title: string, version: number) =>
-      `Revise the latest saved version of ${JSON.stringify(title)} in Studio. I’m viewing v${version}.`,
+      `Revise the latest saved version of ${JSON.stringify(title)} in Studio. I’m viewing v${version}. If the design title is ambiguous or v${version} is no longer current, ask me before revising.`,
     changePart: (name: string) =>
-      ` Focus on the selected part ${JSON.stringify(name)}.`,
+      ` Change only the selected part ${JSON.stringify(name)}. If that name is missing or not unique in the saved design, ask me instead.`,
     changeSavedOnly: " Use the saved parameters, not the unsaved preview.",
     describeChange: "Requested change: ",
     parameters: "Parameters",
