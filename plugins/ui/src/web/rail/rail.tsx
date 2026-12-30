@@ -67,6 +67,11 @@ export function Rail({ model }: { readonly model: RailModel }) {
           ))}
           <div className={styles.inboxSlot} ref={setInboxElement} />
         </div>
+        {showPinned ? (
+          <RailSection name="pinned" title={t("pinned")}>
+            <PinnedList model={model} pinned={pinned} />
+          </RailSection>
+        ) : null}
         <RailSection
           action={<NewProject root={root} />}
           name="projects"
@@ -74,11 +79,6 @@ export function Rail({ model }: { readonly model: RailModel }) {
         >
           <Projects model={model} places={places} />
         </RailSection>
-        {showPinned ? (
-          <RailSection name="pinned" title={t("pinned")}>
-            <PinnedList model={model} pinned={pinned} />
-          </RailSection>
-        ) : null}
         {Pinned === undefined ? null : (
           <div hidden>
             <Pinned model={model} root={root} />
