@@ -7,7 +7,7 @@ import type {
   ToolRegistration,
 } from "@earendil-works/pi-roam/v1/worker";
 import { sessionEnvWrap } from "../src/worker/bash-env.ts";
-import { TempExecutionEnv } from "./exec-env.ts";
+import { TestExecutionEnv } from "./exec-env.ts";
 
 const agent = (model?: Agent["model"]): Agent => ({
   model,
@@ -68,7 +68,7 @@ const run = async (env: ExecutionEnv, command: string): Promise<string> => {
 
 describe("sessionEnvWrap", () => {
   it("gives the command the session, provider, model and reasoning level over its own environment", async () => {
-    using env = new TempExecutionEnv();
+    using env = new TestExecutionEnv({ inheritEnv: false });
     const provider = { name: "Acme" } as Provider;
     const called = await calledWith(
       { provider: "p1", modelId: "model-1" },
@@ -87,7 +87,7 @@ describe("sessionEnvWrap", () => {
   });
 
   it("names no provider or model when the agent has none", async () => {
-    using env = new TempExecutionEnv();
+    using env = new TestExecutionEnv({ inheritEnv: false });
     const called = await calledWith(undefined, env);
 
     const output = await run(called?.env ?? env, "env");
@@ -100,7 +100,7 @@ describe("sessionEnvWrap", () => {
   });
 
   it("keeps the model's provider id when the catalog has no name for it", async () => {
-    using env = new TempExecutionEnv();
+    using env = new TestExecutionEnv({ inheritEnv: false });
     const called = await calledWith(
       { provider: "p1", modelId: "model-1" },
       env,
@@ -114,7 +114,7 @@ describe("sessionEnvWrap", () => {
   });
 
   it("wraps the environment on the prototype chain and keeps the context", async () => {
-    using env = new TempExecutionEnv();
+    using env = new TestExecutionEnv({ inheritEnv: false });
     const called = await calledWith(undefined, env);
 
     assert.notEqual(called?.env, env);
