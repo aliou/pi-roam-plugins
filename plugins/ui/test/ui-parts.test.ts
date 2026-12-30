@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RegistryTable } from "@earendil-works/pi-roam/v1";
-import type { LayoutPart } from "../src/contract.web.ts";
-import { composeParts } from "../src/web/parts/layout-parts.ts";
+import type { UiPart } from "../src/contract.web.ts";
+import { composeParts } from "../src/web/parts/ui-parts.ts";
 
-const card = (part: string, order: number): LayoutPart => ({
+const card = (part: string, order: number): UiPart => ({
   slot: "above-composer",
   part,
   order,
@@ -13,13 +13,13 @@ const card = (part: string, order: number): LayoutPart => ({
 
 type Contribution = {
   readonly plugin: string;
-  readonly value: readonly LayoutPart[];
+  readonly value: readonly UiPart[];
 };
 
 function compose(...contributions: readonly Contribution[]) {
   const reports: string[] = [];
   const table: unknown = contributions;
-  const parts = composeParts(table as RegistryTable<readonly LayoutPart[]>, {
+  const parts = composeParts(table as RegistryTable<readonly UiPart[]>, {
     report: ({ message }) => reports.push(message),
   });
   return { names: parts.map(({ part }) => part), reports };

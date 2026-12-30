@@ -1,9 +1,9 @@
 import type { TitleBarViewProps } from "@earendil-works/pi-roam/v1/web/chrome";
 import { RailOpenItem } from "@earendil-works/pi-roam/v1/web/coding";
-import { layoutPlugin } from "../../../plugin.ts";
+import { uiPlugin } from "../../../plugin.ts";
 import styles from "./title-bar.module.css";
 
-export const SidebarToggleItem = layoutPlugin.id("toggle-sidebar");
+export const SidebarToggleItem = uiPlugin.id("toggle-sidebar");
 
 export function TitleBar({ BuiltIn, ...bar }: TitleBarViewProps) {
   const { items, account, home } = bar;

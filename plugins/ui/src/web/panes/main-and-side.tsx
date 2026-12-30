@@ -3,7 +3,7 @@ import { DockToRightIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import type { PaneLayoutProps } from "@earendil-works/pi-roam/v1/web/layout";
 import { type CSSProperties, useRef, useState } from "react";
-import { layoutPlugin } from "../../../plugin.ts";
+import { uiPlugin } from "../../../plugin.ts";
 import { messages } from "../../messages.ts";
 import { useEndRoom } from "../bar/use-end-room.ts";
 import { Divider } from "../components/divider.tsx";
@@ -33,12 +33,12 @@ export function MainAndSide(props: PaneLayoutProps) {
   return (
     <div
       className={styles.root}
-      data-ad-layout=""
+      data-ad-ui=""
       data-side={open ? "open" : "closed"}
       ref={root}
       style={{ "--side-share": `${share}%` } as CSSProperties}
     >
-      <TitleBarItem id={layoutPlugin.id("toggle-side")}>
+      <TitleBarItem id={uiPlugin.id("toggle-side")}>
         <IconButton
           aria-expanded={open}
           aria-label={open ? t("hideSide") : t("showSide")}

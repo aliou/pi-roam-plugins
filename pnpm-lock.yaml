@@ -41,18 +41,6 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  plugins/layout:
-    devDependencies:
-      '@earendil-works/pi-roam':
-        specifier: 1.12.0
-        version: 1.12.0(@smithy/signature-v4@5.7.6)(@testing-library/dom@10.4.2)(google-auth-library@10.9.1)
-      '@types/node':
-        specifier: ^25.0.10
-        version: 25.9.13
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-
   plugins/senzu:
     devDependencies:
       '@earendil-works/pi-roam':
@@ -98,6 +86,18 @@ importers:
       jose:
         specifier: 6.3.1
         version: 6.3.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  plugins/ui:
+    devDependencies:
+      '@earendil-works/pi-roam':
+        specifier: 1.12.0
+        version: 1.12.0(@smithy/signature-v4@5.7.6)(@testing-library/dom@10.4.2)(google-auth-library@10.9.1)
+      '@types/node':
+        specifier: ^25.0.10
+        version: 25.9.13
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

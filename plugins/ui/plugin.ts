@@ -1,3 +1,3 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
 
-export const layoutPlugin = plugin("ad.layout");
+export const uiPlugin = plugin("ad.ui");

@@ -16,10 +16,10 @@ import {
   useMemo,
   useState,
 } from "react";
-import { layoutWeb } from "../web-plugin.ts";
+import { uiWeb } from "../web-plugin.ts";
 import type { HostChoice, HostOf, Hosts } from "./hosts.ts";
 
-const Choice = layoutWeb.pageSlot<HostChoice>("hosts", {
+const Choice = uiWeb.pageSlot<HostChoice>("hosts", {
   initial: { only: null, grouped: false },
   stored: {
     version: 1,

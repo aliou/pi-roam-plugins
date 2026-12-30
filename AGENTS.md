@@ -23,6 +23,6 @@ Run from the repository root inside `nix develop`. Build before typechecking: pa
 ## Documentation
 
 - Before adding or moving a plugin's files, read `docs/structure.md`.
-- Before adding a part to `ad.layout` or changing `LayoutParts`, read `docs/slots.md`.
-- When `ad.layout` gains something that phones don't get, or a phone gap is closed, update `docs/phone.md`.
+- Before adding a part to `ad.ui` or changing `UiParts`, read `docs/slots.md`.
+- When `ad.ui` gains something that phones don't get, or a phone gap is closed, update `docs/phone.md`.
 - When changing how the plugins are installed or how dependencies resolve, update `docs/setup.md`.

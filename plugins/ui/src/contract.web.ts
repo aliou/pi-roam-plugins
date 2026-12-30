@@ -1,12 +1,12 @@
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentType, ReactNode } from "react";
-import { layoutPlugin } from "../plugin.ts";
-import { layoutWeb } from "./web/web-plugin.ts";
+import { uiPlugin } from "../plugin.ts";
+import { uiWeb } from "./web/web-plugin.ts";
 
 export type SessionPlaceProps = { readonly session: SessionId };
 
-export type LayoutPart = { readonly part: string; readonly order: number } & (
+export type UiPart = { readonly part: string; readonly order: number } & (
   | {
       readonly slot: "above-composer";
       readonly component: ComponentType<SessionPlaceProps>;
@@ -25,12 +25,12 @@ export type LayoutPart = { readonly part: string; readonly order: number } & (
     }
 );
 
-export const LayoutParts = layoutPlugin.registry<
-  readonly LayoutPart[],
-  readonly LayoutPart[]
->("parts", {
-  version: 1,
-});
+export const UiParts = uiPlugin.registry<readonly UiPart[], readonly UiPart[]>(
+  "parts",
+  {
+    version: 1,
+  },
+);
 
 export type SideItemProps = {
   readonly icon: ComponentType;
@@ -39,11 +39,11 @@ export type SideItemProps = {
   readonly onOpen: () => void;
 };
 
-export const SideItem = layoutWeb.component<SideItemProps>("side-item");
+export const SideItem = uiWeb.component<SideItemProps>("side-item");
 
 export type SideGroupProps = {
   readonly title: string;
   readonly children: ReactNode;
 };
 
-export const SideGroup = layoutWeb.component<SideGroupProps>("side-group");
+export const SideGroup = uiWeb.component<SideGroupProps>("side-group");

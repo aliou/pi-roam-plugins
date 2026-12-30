@@ -1,6 +1,6 @@
-import { layoutPlugin } from "../plugin.ts";
+import { uiPlugin } from "../plugin.ts";
 
-export const messages = layoutPlugin.messages({
+export const messages = uiPlugin.messages({
   en: {
     account: (name: string) => `${name}: your profile and preferences`,
     addFiles: "Add files",

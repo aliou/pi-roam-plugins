@@ -17,8 +17,8 @@ import {
   ComposerFooterView,
   composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { layoutPlugin } from "./plugin.ts";
-import { LayoutParts, SideGroup, SideItem } from "./src/contract.web.ts";
+import { uiPlugin } from "./plugin.ts";
+import { SideGroup, SideItem, UiParts } from "./src/contract.web.ts";
 import { messages } from "./src/messages.ts";
 import { TitleBar } from "./src/web/bar/title-bar.tsx";
 import { AboveComposer } from "./src/web/composer/above-composer.tsx";
@@ -27,7 +27,7 @@ import { PlusMenu } from "./src/web/composer/plus-menu.tsx";
 import { ModelLabel } from "./src/web/model/model-label.tsx";
 import { MainAndSide } from "./src/web/panes/main-and-side.tsx";
 import { ScreenTitle } from "./src/web/panes/screen-title.tsx";
-import { composeParts } from "./src/web/parts/layout-parts.ts";
+import { composeParts } from "./src/web/parts/ui-parts.ts";
 import { Rail } from "./src/web/rail/rail.tsx";
 import { RailFoot } from "./src/web/rail/rail-foot.tsx";
 import { SideGroupView } from "./src/web/side-items/side-group.tsx";
@@ -42,7 +42,7 @@ import { UsageRing } from "./src/web/usage/usage-ring.tsx";
 import { ViewsButton } from "./src/web/views/views-button.tsx";
 
 export default defineFacet((host, self) => {
-  host.serve(LayoutParts, { compose: composeParts });
+  host.serve(UiParts, { compose: composeParts });
   pageHold(self, StylesHold);
   self.contribute(Components, [
     componentOf(PaneLayout, MainAndSide, { replaces: true }),
@@ -56,39 +56,39 @@ export default defineFacet((host, self) => {
     componentOf(SideGroup, SideGroupView),
     componentOf(ComposerFooterView, FooterPickers, { replaces: true }),
   ]);
-  self.contribute(LayoutParts, [
+  self.contribute(UiParts, [
     {
       slot: "side-items",
-      part: layoutPlugin.id("changes"),
+      part: uiPlugin.id("changes"),
       order: 10,
       component: ChangesItem,
     },
     {
       slot: "side-items",
-      part: layoutPlugin.id("files"),
+      part: uiPlugin.id("files"),
       order: 50,
       component: FilesItem,
     },
     {
       slot: "side-items",
-      part: layoutPlugin.id("terminals"),
+      part: uiPlugin.id("terminals"),
       order: 60,
       component: TerminalsItem,
     },
   ]);
   composerPart(self, {
     slot: "controls",
-    part: layoutPlugin.id("plus-menu"),
+    part: uiPlugin.id("plus-menu"),
     component: PlusMenu,
   });
   composerPart(self, {
     slot: "footer",
-    part: layoutPlugin.id("model-label"),
+    part: uiPlugin.id("model-label"),
     component: ModelLabel,
   });
   composerPart(self, {
     slot: "footer",
-    part: layoutPlugin.id("usage-ring"),
+    part: uiPlugin.id("usage-ring"),
     component: UsageRing,
   });
   self.contribute(Translations, messages.translations);

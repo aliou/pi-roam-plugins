@@ -10,7 +10,7 @@ import type {
   SessionTab,
   SessionTabs,
 } from "@earendil-works/pi-roam/v1/web/coding";
-import { layoutPlugin } from "../../../plugin.ts";
+import { uiPlugin } from "../../../plugin.ts";
 import { messages } from "../../messages.ts";
 import { MenuRow } from "../components/menu-row.tsx";
 import { ViewHeader } from "../components/view-header.tsx";
@@ -22,7 +22,7 @@ export function ViewsButton({ tabs }: { readonly tabs: SessionTabs }) {
   const shown = views.find((view) => view.shown);
   return (
     <>
-      <TitleBarItem id={layoutPlugin.id("views")}>
+      <TitleBarItem id={uiPlugin.id("views")}>
         <ViewsMenu tabs={tabs} views={views} />
       </TitleBarItem>
       {chat === undefined || shown === undefined ? null : (

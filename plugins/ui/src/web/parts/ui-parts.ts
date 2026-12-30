@@ -1,12 +1,12 @@
 import type { ComposeContext, RegistryTable } from "@earendil-works/pi-roam/v1";
-import type { LayoutPart } from "../../contract.web.ts";
+import type { UiPart } from "../../contract.web.ts";
 
 export function composeParts(
-  table: RegistryTable<readonly LayoutPart[]>,
+  table: RegistryTable<readonly UiPart[]>,
   { report }: Pick<ComposeContext, "report">,
-): readonly LayoutPart[] {
+): readonly UiPart[] {
   const owners = new Map<string, string>();
-  const parts: LayoutPart[] = [];
+  const parts: UiPart[] = [];
   for (const { value, plugin } of table) {
     for (const part of value) {
       const owner = owners.get(part.part);
