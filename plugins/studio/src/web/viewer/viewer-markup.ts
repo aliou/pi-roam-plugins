@@ -118,7 +118,8 @@ canvas:active { cursor: grabbing; }
 button, select { font: inherit; color: inherit; min-width: 0; border: 0; border-radius: 6px; background: transparent; }
 button, select, input { cursor: pointer; }
 button { min-height: 28px; padding: 4px 8px; }
-button:hover, button[aria-expanded=true], button[aria-pressed=true] { background: var(--hover, ButtonFace); }
+button:disabled { cursor: default; opacity: 0.55; }
+button:hover:not(:disabled), button[aria-expanded=true], button[aria-pressed=true] { background: var(--hover, ButtonFace); }
 :focus-visible { outline: 2px solid var(--accent, Highlight); outline-offset: -2px; }
 input { accent-color: var(--accent, Highlight); margin: 0; }
 svg { width: 18px; height: 18px; flex: none; }

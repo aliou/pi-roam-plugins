@@ -254,6 +254,10 @@ export function createViewerControls(cad: boolean, actions: Actions) {
     setParameters(enabled: boolean) {
       parameterActions.hidden = !enabled;
     },
+    setMenusBlocked(blocked: boolean) {
+      if (blocked) close(false);
+      for (const { trigger } of buttons) trigger.disabled = blocked;
+    },
     focusParts() {
       partsTrigger.focus();
     },

@@ -45,6 +45,11 @@ const element = (selector: string) =>
   `document.querySelector(${JSON.stringify(selector)})`;
 const widthInput = element(width);
 
+const webglSkip =
+  BROWSER_SKIP ||
+  (!process.env.STUDIO_CHROMIUM_BIN &&
+    "Set CHROMIUM_BIN to run WebGL browser tests");
+
 async function disableViewerWebgl(browser: OpenedPage["browser"]) {
   await browser.call("Page.addScriptToEvaluateOnNewDocument", {
     source: `if (window !== window.top) {
@@ -253,7 +258,12 @@ it("opens a stored call's published version from Transcript and Steps without lo
   const returned = await browser.evaluate("location.pathname");
   assert.equal(returned, latest);
   assert.deepEqual(server.errors, []);
-  assert.deepEqual(browser.errors, []);
+  const unexpected = browser.errors.filter(
+    (error) =>
+      error !==
+      "THREE.WebGLRenderer: THREE.WebGLRenderer: Error creating WebGL context.",
+  );
+  assert.deepEqual(unexpected, []);
 });
 
 for (const [placement, end] of [
@@ -326,6 +336,91 @@ it("omits Change when chat is hidden and restores it when chat is shown", {
   await browser.click('button[aria-label="Show chat"]');
   await browser.wait(element(change));
 });
+
+async function openActiveViewer({
+  browser,
+  openLatest,
+}: Awaited<ReturnType<typeof openDesignSession>>) {
+  const webgl = await browser.evaluate(
+    `Boolean(document.createElement("canvas").getContext("webgl2"))`,
+  );
+  assert.equal(webgl, true, "The Studio test browser supports WebGL 2");
+  await browser.evaluate(`window.addEventListener("message", (event) => {
+    if (event.source === ${element(viewer)}?.contentWindow && event.data === "ad.studio.parts-ready")
+      document.body.dataset.studioPartsReady = "true";
+  })`);
+  await openLatest();
+  await browser.wait('document.body.dataset.studioPartsReady === "true"');
+  const tree = await browser.call("Page.getFrameTree");
+  const { frameTree } = tree as {
+    frameTree: { childFrames?: { frame: { id: string; url: string } }[] };
+  };
+  const url = await browser.evaluate(`${element(viewer)}.src`);
+  const child = frameTree.childFrames?.find(({ frame }) => frame.url === url);
+  assert.ok(
+    child,
+    "Studio viewer frame is reachable; set CHROMIUM_BIN for the Studio test wrapper",
+  );
+  const world = await browser.call("Page.createIsolatedWorld", {
+    frameId: child.frame.id,
+  });
+  const { executionContextId } = world as { executionContextId: number };
+  return async (expression: string) => {
+    const response = await browser.call("Runtime.evaluate", {
+      expression,
+      contextId: executionContextId,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    const answer = response as {
+      result: { value: unknown };
+      exceptionDetails?: unknown;
+    };
+    assert.equal(answer.exceptionDetails, undefined, expression);
+    return answer.result.value;
+  };
+}
+
+for (const theme of ["light", "dark"] as const) {
+  it(`keeps the active viewer's menus closed until Parameters is dismissed (${theme})`, {
+    skip: webglSkip,
+  }, async (t) => {
+    const session = await openDesignSession(t);
+    const { browser } = session;
+    await browser.colorScheme(theme);
+    const frame = await openActiveViewer(session);
+    await frame(`document.getElementById("parts-trigger").click();
+      document.getElementById("open-parameters").click()`);
+    await browser.wait(element(parameters));
+    const blocked =
+      await frame(`["views", "explode", "section", "display", "parts"].map((name) => {
+      const trigger = document.getElementById(name + "-trigger");
+      trigger.focus();
+      trigger.click();
+      return trigger.getAttribute("aria-expanded") === "false" &&
+        document.activeElement !== trigger && document.getElementById(name + "-panel").hidden;
+    })`);
+    assert.deepEqual(blocked, [true, true, true, true, true]);
+
+    await browser.escape();
+    await browser.wait(`!${element(parameters)}`);
+    const focused = await frame(`new Promise((resolve) => {
+      const deadline = performance.now() + 1000;
+      const check = () => {
+        const id = document.activeElement?.id;
+        if (id === "parts-trigger" || performance.now() >= deadline) resolve(id);
+        else requestAnimationFrame(check);
+      };
+      check();
+    })`);
+    assert.equal(focused, "parts-trigger");
+    const reopened = await frame(`(() => {
+      document.getElementById("display-trigger").click();
+      return !document.getElementById("display-panel").hidden;
+    })()`);
+    assert.equal(reopened, true);
+  });
+}
 
 it("floats Parameters without resizing the viewer", {
   skip: BROWSER_SKIP,

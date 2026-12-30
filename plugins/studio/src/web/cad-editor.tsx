@@ -5,6 +5,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import {
   type ReactNode,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -62,11 +63,18 @@ export function CadEditor({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const canEdit = Boolean(apply && preview.fields.length);
   const open = parametersOpen && canEdit;
   useLayoutEffect(() => {
     if (open) close.current?.focus();
   }, [open]);
+  useEffect(() => {
+    if (open || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (focusParts) focusParts();
+    else trigger.current?.focus();
+  }, [open, focusParts]);
   const active = useRef(false);
   useLayoutEffect(() => {
     active.current = true;
@@ -107,9 +115,8 @@ export function CadEditor({
   }
 
   function closeParameters() {
+    restoreFocus.current = true;
     showParameters(false);
-    if (focusParts) focusParts();
-    else trigger.current?.focus();
   }
 
   async function save() {
@@ -159,6 +166,7 @@ export function CadEditor({
         <PaneViewer
           source=""
           parts={valid.output.parts}
+          menusBlocked={open}
           onSelectPart={setPicked}
           onOpenParameters={canEdit ? () => showParameters(true) : undefined}
           onPartsAvailable={(focus) => {

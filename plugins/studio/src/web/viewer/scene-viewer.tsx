@@ -16,6 +16,7 @@ type ViewerProps = {
   source: string;
   parts?: CadPart[];
   floatingChrome?: boolean;
+  menusBlocked?: boolean;
   onOpenParameters?: () => void;
   onPartsAvailable?: (focusParts: (() => void) | null) => void;
   onSelectPart?: (id: string | null) => void;
@@ -40,6 +41,7 @@ function Runtime({
   source,
   parts,
   floatingChrome = false,
+  menusBlocked = false,
   onOpenParameters,
   onPartsAvailable,
   onSelectPart,
@@ -49,7 +51,7 @@ function Runtime({
   const [failed, fail] = useState(false);
   const parameters = parts !== undefined && onOpenParameters !== undefined;
   const openParameters = useEffectEvent(() => {
-    if (parameters) onOpenParameters?.();
+    if (parameters && !menusBlocked) onOpenParameters?.();
   });
   const partsAvailable = useEffectEvent((focusParts: (() => void) | null) => {
     onPartsAvailable?.(focusParts);
@@ -60,7 +62,7 @@ function Runtime({
   );
   const readyFrame = useRef<Window | null>(null);
   const start = useEffectEvent((child: Window, theme: ViewerTheme) => {
-    const chrome: ViewerChrome = { floatingChrome, parameters };
+    const chrome: ViewerChrome = { floatingChrome, parameters, menusBlocked };
     child.postMessage({ scene: source, parts, theme, chrome }, "*");
   });
   const [url, setUrl] = useState<string>();
@@ -110,9 +112,9 @@ function Runtime({
     if (parts !== undefined) readyFrame.current?.postMessage({ parts }, "*");
   }, [parts]);
   useLayoutEffect(() => {
-    const chrome: ViewerChrome = { floatingChrome, parameters };
+    const chrome: ViewerChrome = { floatingChrome, parameters, menusBlocked };
     readyFrame.current?.postMessage({ chrome }, "*");
-  }, [floatingChrome, parameters]);
+  }, [floatingChrome, parameters, menusBlocked]);
   const hold = useHeld(Frame, {}, []);
   const plain = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(plain);

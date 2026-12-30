@@ -18,7 +18,7 @@
     "prepare": "node build.mjs",
     "check": "tsc -p .",
     "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-    "test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=90000 --test-force-exit \"test/*.test.tsx\" \"test/browser/*.test.ts\""
+    "test:browser": "if [ -n \"$CHROMIUM_BIN\" ]; then export STUDIO_CHROMIUM_BIN=\"$CHROMIUM_BIN\" CHROMIUM_BIN=\"$PWD/test/chromium-webgl.sh\"; fi; PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=90000 --test-force-exit \"test/*.test.tsx\" \"test/browser/*.test.ts\""
   },
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.12.0"

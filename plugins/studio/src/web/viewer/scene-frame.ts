@@ -36,7 +36,11 @@ import { createViewerControls } from "./viewer-controls.ts";
 import { viewerMarkup, viewerStyles } from "./viewer-markup.ts";
 import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
 
-export type ViewerChrome = { floatingChrome: boolean; parameters: boolean };
+export type ViewerChrome = {
+  floatingChrome: boolean;
+  parameters: boolean;
+  menusBlocked: boolean;
+};
 
 export function install(nonce: string) {
   const style = document.createElement("style");
@@ -51,7 +55,11 @@ export async function mount(
   source: string,
   input: unknown,
   theme: ViewerTheme,
-  chrome: ViewerChrome = { floatingChrome: false, parameters: false },
+  chrome: ViewerChrome = {
+    floatingChrome: false,
+    parameters: false,
+    menusBlocked: false,
+  },
 ) {
   const status = document.getElementById("status");
   const cad = input !== undefined;
@@ -69,6 +77,7 @@ export async function mount(
       else {
         runtime = showScene(model, model.parts);
         runtime.setParameters(chrome.parameters);
+        runtime.setMenusBlocked(chrome.menusBlocked);
         runtime.applyGraphics(theme.graphics);
         parent.postMessage({ selectedPart: null }, "*");
         parent.postMessage("ad.studio.parts-ready", "*");
@@ -85,6 +94,7 @@ export async function mount(
       chrome.floatingChrome,
     );
     runtime?.setParameters(cad && chrome.parameters);
+    runtime?.setMenusBlocked(chrome.menusBlocked);
   }
   try {
     applyCssTheme(theme);
@@ -629,6 +639,7 @@ function showScene(
     applyGraphics,
     replaceParts,
     setParameters: ui.setParameters,
+    setMenusBlocked: ui.setMenusBlocked,
     focusParts: ui.focusParts,
   };
 }

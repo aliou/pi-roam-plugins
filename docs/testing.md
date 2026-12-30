@@ -5,7 +5,7 @@ What a test in this repository must prove, and how it is written. Applies to eve
 ## Studio browser tests
 
 Run `pnpm build`, then `pnpm --filter @aliou/pi-roam-studio test:browser` inside `nix develop`.
-Set `CHROMIUM_BIN` to a local Chromium or Chrome executable if Roam's test runner cannot find one.
+Set `CHROMIUM_BIN` to the absolute path of a local Chromium or Chrome executable to run the WebGL cases with software rendering. Without it, Roam auto-detects a browser and only runs the cases that do not need WebGL.
 The browser suite is separate from `pnpm test` and uses an isolated Roam server, not a live Pi.
 
 ## What a test proves
