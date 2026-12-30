@@ -3,8 +3,27 @@ export function createWipeDivider(redraw: () => void) {
   const handle = document.getElementById("wipe-divider");
   const earlier = document.getElementById("wipe-earlier");
   const selected = document.getElementById("wipe-selected");
-  if (!overlay || !handle || !earlier || !selected)
+  const leftSide = earlier?.parentElement;
+  const rightSide = selected?.parentElement;
+  if (!overlay || !handle || !earlier || !selected || !leftSide || !rightSide)
     throw new Error("Missing comparison divider.");
+
+  const badges = [
+    [earlier, leftSide],
+    [selected, rightSide],
+  ] as const;
+  const resize = new ResizeObserver(() => {
+    for (const [label, side] of badges) {
+      const { left, right } = label.getBoundingClientRect();
+      const bounds = side.getBoundingClientRect();
+      label.style.visibility =
+        left < bounds.left + 1 || right > bounds.right - 1 ? "hidden" : "";
+    }
+  });
+  for (const [label, side] of badges) {
+    resize.observe(label);
+    resize.observe(side);
+  }
 
   let fraction = 0.5;
   let drag: { id: number; x: number; fraction: number } | undefined;
@@ -73,6 +92,9 @@ export function createWipeDivider(redraw: () => void) {
         handle.releasePointerCapture(drag.id);
       drag = undefined;
       overlay.hidden = true;
+    },
+    dispose() {
+      resize.disconnect();
     },
   };
 }

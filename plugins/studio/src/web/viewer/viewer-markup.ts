@@ -133,17 +133,24 @@ body { margin: 0; height: 100dvh; overflow: hidden; font: var(--semantic-typogra
 }
 .wipe-versions {
   position: absolute;
-  inset: 0 var(--tools-side) auto;
-  display: flex;
-  justify-content: space-between;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, var(--wipe-split)) minmax(0, 1fr);
   color: var(--semantic-color-text-secondary);
   font: var(--semantic-typography-ui-tertiary, inherit);
   font-variant-numeric: tabular-nums;
 }
+.wipe-versions > div {
+  display: flex;
+  overflow: clip;
+}
+.wipe-versions > div:last-child { justify-content: flex-end; }
 .wipe-versions span {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+  margin-inline: var(--tools-side);
   border: 1px solid var(--semantic-color-border-edge, ButtonBorder);
   border-radius: var(--control-radius);
   padding: 4px 8px;
@@ -233,6 +240,15 @@ kbd { padding: 0 4px; border: 1px solid var(--semantic-color-border-secondary, B
 .range-row input { flex: 1; min-width: 0; }
 .segments { display: flex; }
 .segments button { flex: 1 1 auto; }
+.segments:has(button[aria-pressed]) { padding: var(--semantic-dimension-space-padding-xx-small, 2px); }
+.segments button[aria-pressed] {
+  background: var(--semantic-color-background-fill-secondary, ButtonFace);
+  color: var(--semantic-color-text-on-secondary-fill, ButtonText);
+}
+.segments button[aria-pressed=true] {
+  background: var(--semantic-color-background-canvas, Canvas);
+  color: var(--semantic-color-text-primary, CanvasText);
+}
 #display-modes { margin-bottom: 6px; }
 .part-list { list-style: none; padding: 0; margin: 0; }
 .part-row { display: flex; gap: 2px; align-items: center; border-radius: var(--semantic-dimension-radius-medium, var(--control-radius)); }

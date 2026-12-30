@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { stripTypeScriptTypes } from "node:module";
+import { createRequire, stripTypeScriptTypes } from "node:module";
 import { it, type TestContext } from "node:test";
 import { BROWSER_SKIP, Browser } from "@earendil-works/pi-roam/v1/testing";
 import { BoxGeometry, SphereGeometry } from "three";
@@ -12,6 +12,9 @@ const webglSkip =
   BROWSER_SKIP ||
   (!process.env.STUDIO_CHROMIUM_BIN &&
     "Set CHROMIUM_BIN to run WebGL browser tests");
+const roamRequire = createRequire(
+  import.meta.resolve("@earendil-works/pi-roam/v1/web"),
+);
 
 function theme(scheme: ViewerTheme["scheme"]): ViewerTheme {
   const dark = scheme === "dark";
@@ -52,6 +55,14 @@ function box(id: string, width: number, x: number) {
 
 async function openFrame(t: TestContext) {
   const server = createServer((request, response) => {
+    if (request.url === "/tokens.css") {
+      response.setHeader("content-type", "text/css; charset=utf-8");
+      return response.end(
+        readFileSync(
+          roamRequire.resolve("@earendil-works/design-tokens/pi.css"),
+        ),
+      );
+    }
     if (request.url === "/viewer-theme.js") {
       response.setHeader("content-type", "text/javascript; charset=utf-8");
       return response.end(
@@ -65,7 +76,7 @@ async function openFrame(t: TestContext) {
     }
     response.setHeader("content-type", "text/html; charset=utf-8");
     if (request.url === "/frame") return response.end(frameDocument());
-    response.end(`<!doctype html><body style="margin:0">
+    response.end(`<!doctype html><link rel="stylesheet" href="/tokens.css"><body style="margin:0">
       <iframe sandbox="allow-scripts" style="display:block;border:0;width:511px;height:451px"></iframe>
       <script>
         const frame = document.querySelector('iframe');
@@ -250,6 +261,51 @@ it("updates the sandboxed viewer's chrome and WebGL canvas from the hosting them
   ]);
 });
 
+it("uses Roam's selected and inactive colors for Display and Section in both palettes", {
+  skip: webglSkip,
+}, async (t) => {
+  const { browser, frame, send, waitFor } = await openFrame(t);
+  await browser.wait("window.watchTheme");
+  await browser.colorScheme("light");
+  await browser.evaluate("watchTheme(); undefined");
+  const theme = await browser.evaluate<ViewerTheme>("window.theme");
+  await send({ scene: "", parts: [box("block", 14, 0)], theme });
+  await waitFor("!document.getElementById('viewer-controls').hidden");
+  await frame(`
+    document.getElementById('display-trigger').click();
+    document.getElementById('transparent').click();
+    document.getElementById('section-trigger').click();
+    document.getElementById('cut-enabled').click();
+    document.getElementById('cut-x').click();
+  `);
+
+  for (const scheme of ["light", "dark"]) {
+    if (scheme === "dark") await browser.colorScheme("dark");
+    await waitFor(`document.documentElement.style.colorScheme === '${scheme}'`);
+    const palette = await browser.evaluate<string[][]>(`(() => {
+      const sample = document.createElement('span');
+      document.body.append(sample);
+      const colors = [
+        ['background-fill-secondary', 'text-on-secondary-fill'],
+        ['background-canvas', 'text-primary'],
+      ].map(([fill, text]) => {
+        sample.style.backgroundColor = 'var(--semantic-color-' + fill + ')';
+        sample.style.color = 'var(--semantic-color-' + text + ')';
+        const style = getComputedStyle(sample);
+        return [style.backgroundColor, style.color];
+      });
+      sample.remove();
+      return colors;
+    })()`);
+    const matches =
+      await frame(`['solid', 'transparent', 'cut-z', 'cut-x'].map(id => {
+      const style = getComputedStyle(document.getElementById(id));
+      return [style.backgroundColor, style.color];
+    })`);
+    assert.deepEqual(matches, [...palette, ...palette], scheme);
+  }
+});
+
 it("marks a smooth CAD part without replacing its material color", {
   skip: webglSkip,
 }, async (t) => {
@@ -310,6 +366,48 @@ async function key({ frame }: Fixture, key: string) {
     `${slider}.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles:true }))`,
   );
 }
+
+it("hides a wipe badge when its revision does not have room for the label", {
+  skip: webglSkip,
+}, async (t) => {
+  const fixture = await openFrame(t);
+  const { frame, send, waitFor } = fixture;
+  const parts = [box("block", 14, 0)];
+  await send({
+    scene: "",
+    parts,
+    theme: theme("light"),
+    comparison: {
+      left: { task: "first", version: 123, parts },
+      right: { task: "second", version: 124, parts },
+    },
+  });
+  await waitFor(`!${wipe}.hidden`);
+  const visibleBadges = () =>
+    frame(`new Promise(resolve => requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      resolve([...${wipe}.querySelectorAll('span')]
+        .filter(label => getComputedStyle(label).visibility === 'visible')
+        .map(label => label.textContent));
+    });
+  }))`);
+  const centered = await visibleBadges();
+  assert.deepEqual(centered, ["v123", "v124"]);
+
+  await key(fixture, "Home");
+  const rightOnly = await visibleBadges();
+  assert.deepEqual(rightOnly, ["v124"]);
+  await key(fixture, "ArrowRight");
+  const narrowLeft = await visibleBadges();
+  assert.deepEqual(narrowLeft, ["v124"]);
+
+  await key(fixture, "End");
+  const leftOnly = await visibleBadges();
+  assert.deepEqual(leftOnly, ["v123"]);
+  await key(fixture, "ArrowLeft");
+  const narrowRight = await visibleBadges();
+  assert.deepEqual(narrowRight, ["v123"]);
+});
 
 async function pixelsMatch(fixture: Fixture, split: number) {
   const { frame } = fixture;

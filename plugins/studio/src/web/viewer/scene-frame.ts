@@ -722,6 +722,7 @@ function showScene(
       projection.cancel();
       controls.dispose();
       ui.dispose();
+      divider?.dispose();
       removeComparison();
       disposeModel(root);
       disposeModel(grid.mesh);
