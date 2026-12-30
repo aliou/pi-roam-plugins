@@ -25,6 +25,7 @@ import { AboveComposer } from "./src/web/composer/above-composer.tsx";
 import { FooterPickers } from "./src/web/composer/footer-pickers.tsx";
 import { PlusMenu } from "./src/web/composer/plus-menu.tsx";
 import { ModelLabel } from "./src/web/model/model-label.tsx";
+import { PageTitleHold } from "./src/web/page-title/page-title-hold.ts";
 import { MainAndSide } from "./src/web/panes/main-and-side.tsx";
 import { ScreenTitle } from "./src/web/panes/screen-title.tsx";
 import { composeParts } from "./src/web/parts/ui-parts.ts";
@@ -44,6 +45,7 @@ import { ViewsButton } from "./src/web/views/views-button.tsx";
 export default defineFacet((host, self) => {
   host.serve(UiParts, { compose: composeParts });
   pageHold(self, StylesHold);
+  pageHold(self, PageTitleHold);
   self.contribute(Components, [
     componentOf(PaneLayout, MainAndSide, { replaces: true }),
     componentOf(SessionStripView, ViewsButton, { replaces: true }),
