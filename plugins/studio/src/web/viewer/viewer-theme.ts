@@ -1,22 +1,37 @@
-export const themeTokens = {
-  canvas: "background-canvas",
-  surface: "background-surface",
-  control: "background-fill-secondary",
-  hover: "background-fill-secondary-hover",
-  text: "text-primary",
-  muted: "text-secondary",
-  positive: "text-positive",
-  negative: "text-negative",
-  border: "border-secondary",
-  grid: "border-primary",
-  axis: "text-warning",
-  accent: "focus-ring",
+const graphicsTokens = {
+  canvas: "--semantic-color-background-canvas",
+  grid: "--semantic-color-border-primary",
+  axis: "--semantic-color-icon-secondary",
+  selection: "--semantic-color-border-information",
 } as const;
 
+export const themeTokens = [
+  ...Object.values(graphicsTokens),
+  "--semantic-color-background-surface",
+  "--semantic-color-background-fill-secondary",
+  "--semantic-color-background-fill-ghost-neutral-hover",
+  "--semantic-color-background-fill-ghost-neutral-active",
+  "--semantic-color-background-fill-selected",
+  "--semantic-color-border-edge",
+  "--semantic-color-border-secondary",
+  "--semantic-color-focus-ring",
+  "--semantic-color-icon-primary",
+  "--semantic-color-icon-information",
+  "--semantic-color-text-primary",
+  "--semantic-color-text-secondary",
+  "--semantic-dimension-radius-small",
+  "--semantic-dimension-radius-medium",
+  "--semantic-dimension-size-icon",
+  "--semantic-dimension-size-small",
+  "--semantic-shadow-popup",
+  "--semantic-typography-ui-secondary",
+  "--semantic-typography-ui-tertiary",
+] as const;
+
 export type ViewerTheme = {
-  css: Record<keyof typeof themeTokens, string>;
+  css: Partial<Record<(typeof themeTokens)[number], string>>;
   scheme: "light" | "dark";
-  graphics: { canvas: number; grid: number; axis: number; accent: number };
+  graphics: Record<keyof typeof graphicsTokens, number>;
 };
 
 export function watchViewerTheme(
@@ -25,6 +40,10 @@ export function watchViewerTheme(
 ) {
   const probe = document.createElement("span");
   probe.style.display = "none";
+  probe.style.backgroundColor = `var(${graphicsTokens.canvas}, Canvas)`;
+  probe.style.borderTopColor = `var(${graphicsTokens.grid}, GrayText)`;
+  probe.style.color = `var(${graphicsTokens.axis}, GrayText)`;
+  probe.style.outlineColor = `var(${graphicsTokens.selection}, Highlight)`;
   node.after(probe);
   const swatch = document.createElement("canvas");
   swatch.width = swatch.height = 1;
@@ -32,21 +51,15 @@ export function watchViewerTheme(
   let previous = "";
   function update() {
     const style = getComputedStyle(probe);
-    const css = {} as ViewerTheme["css"];
-    for (const key of Object.keys(
-      themeTokens,
-    ) as (keyof typeof themeTokens)[]) {
-      const token = `var(--semantic-color-${themeTokens[key]})`;
-      probe.style.color =
-        key === "axis"
-          ? `color-mix(in srgb, ${token}, var(--semantic-color-focus-ring-negative) 65%)`
-          : token;
-      css[key] = style.color;
+    const css: ViewerTheme["css"] = {};
+    for (const token of themeTokens) {
+      const value = style.getPropertyValue(token).trim();
+      if (value) css[token] = value;
     }
     function rgb(color: string) {
       if (!context) return 0;
       context.clearRect(0, 0, 1, 1);
-      context.fillStyle = css.canvas;
+      context.fillStyle = style.backgroundColor;
       context.fillRect(0, 0, 1, 1);
       context.fillStyle = color;
       context.fillRect(0, 0, 1, 1);
@@ -61,10 +74,10 @@ export function watchViewerTheme(
           ? "dark"
           : "light",
       graphics: {
-        canvas: rgb(css.canvas),
-        grid: rgb(css.grid),
-        axis: rgb(css.axis),
-        accent: rgb(css.accent),
+        canvas: rgb(style.backgroundColor),
+        grid: rgb(style.borderTopColor),
+        axis: rgb(style.color),
+        selection: rgb(style.outlineColor),
       },
     };
     const next = JSON.stringify(theme);
@@ -74,7 +87,6 @@ export function watchViewerTheme(
   }
   const media = matchMedia("(prefers-color-scheme: dark)");
   const observer = new MutationObserver(update);
-  observer.observe(document.documentElement, { attributes: true });
   for (
     let ancestor = probe.parentElement;
     ancestor;
@@ -87,10 +99,12 @@ export function watchViewerTheme(
     characterData: true,
     attributes: true,
   });
+  document.head.addEventListener("load", update, true);
   media.addEventListener("change", update);
   update();
   return () => {
     observer.disconnect();
+    document.head.removeEventListener("load", update, true);
     media.removeEventListener("change", update);
     probe.remove();
   };

@@ -87,7 +87,7 @@ export function createViewerControls(cad: boolean, actions: Actions) {
     "show",
   ] as const)
     node(id).onclick = actions[id];
-  node("view-cube").hidden = !cad;
+  node("standard-views").hidden = !cad;
 
   const explode = node<HTMLInputElement>("explode");
   const explodeValue = node<HTMLOutputElement>("explode-value");

@@ -153,8 +153,8 @@ export async function mount(
 function applyCssTheme(theme: ViewerTheme) {
   const { style } = document.documentElement;
   style.colorScheme = theme.scheme;
-  for (const key of Object.keys(themeTokens) as (keyof typeof themeTokens)[])
-    style.setProperty(`--${key}`, theme.css[key]);
+  for (const token of themeTokens)
+    style.setProperty(token, theme.css[token] ?? "");
 }
 
 function disposeModel(root: Object3D) {
@@ -210,7 +210,7 @@ function showScene(
   let radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
   const scene = new Scene();
   const background = new Color();
-  const accent = new Color();
+  const selectionColor = new Color();
   scene.background = background;
   scene.add(
     root,
@@ -278,8 +278,14 @@ function showScene(
   const divider = cad ? createWipeDivider(drawWipe) : null;
 
   function drawWipe() {
-    if (comparison && divider)
+    if (!comparison || !divider) return;
+    const showOutline = outline.visible;
+    outline.visible = false;
+    try {
       renderCadWipe(renderer, scene, camera, comparison, divider.fraction);
+    } finally {
+      outline.visible = showOutline;
+    }
   }
 
   function render() {
@@ -343,10 +349,10 @@ function showScene(
 
   function applyGraphics(colors: ViewerTheme["graphics"]) {
     background.setHex(colors.canvas, SRGBColorSpace);
-    accent.setHex(colors.accent, SRGBColorSpace);
+    selectionColor.setHex(colors.selection, SRGBColorSpace);
     if (outline.material instanceof LineBasicMaterial)
-      outline.material.color.copy(accent);
-    inspection?.highlight(selection.id, accent);
+      outline.material.color.copy(selectionColor);
+    inspection?.highlight(selection.id, selectionColor);
     grid.setColors(colors.grid, colors.axis);
     render();
   }
@@ -504,8 +510,8 @@ function showScene(
         );
     }
     const active = partById.get(selected);
-    inspection?.highlight(selected, accent);
-    outline.visible = !cad && (active?.object.visible ?? false);
+    const hasEdges = inspection?.highlight(selected, selectionColor);
+    outline.visible = !hasEdges && (active?.object.visible ?? false);
     if (active && outline.visible) {
       outline.box.setFromObject(active.object);
       outline.visible = !outline.box.isEmpty();

@@ -210,20 +210,29 @@ it("shows the intersection of an open mesh without inventing a cap", () => {
   assert.equal(points.getY(1), 5);
 });
 
-it("highlights the selected part without changing the model color after deselection", () => {
+it("keeps the selected outline visible when model edges are hidden", () => {
   const input = part();
-  const { root, parts } = loadParts([input]);
+  const {
+    root,
+    parts: [modelPart],
+  } = loadParts([input]);
+  assert.ok(modelPart);
   const bounds = new Box3().setFromObject(root);
   const inspection = createCadInspection();
-  inspection.setParts(parts, bounds, bounds.getCenter(new Vector3()), 6);
-  const material = parts[0]?.object.material;
-  const accent = new Color("#5789d2");
+  inspection.setParts([modelPart], bounds, bounds.getCenter(new Vector3()), 6);
+  const { outline, object } = modelPart;
+  const selection = new Color("#5789d2");
+  inspection.display(false, false);
 
-  inspection.highlight(input.id, accent);
+  inspection.highlight(input.id, selection);
 
-  assert.equal(material?.color.getHexString(), "5284cd");
-  inspection.highlight("", accent);
-  assert.equal(material?.color.getHexString(), "1256ab");
+  assert.equal(outline.visible, true);
+  assert.equal(outline.material.color.getHexString(), "5789d2");
+  assert.equal(object.material.color.getHexString(), "1256ab");
+
+  inspection.highlight("", selection);
+
+  assert.equal(outline.visible, false);
 });
 
 it("rejects duplicate IDs so picking identifies exactly one part", () => {

@@ -98,7 +98,7 @@ export function createSectionSurface(
       );
       update(lines, faces);
     },
-    highlight(color: Color) {
+    setColor(color: Color) {
       contour.material.color.copy(color).multiplyScalar(0.27);
       uniforms.surfaceColor.value.copy(color);
     },

@@ -1,6 +1,6 @@
 import {
   Box3,
-  type Color,
+  Color,
   DoubleSide,
   FrontSide,
   MathUtils,
@@ -34,7 +34,6 @@ export function createCadInspection() {
       part: Parts[number];
       box: Box3;
       direction: Vector3;
-      color: Color;
       section: ReturnType<typeof createSectionSurface>;
     }
   >();
@@ -51,6 +50,8 @@ export function createCadInspection() {
   let flipped = false;
   let ghosted = false;
   let showEdges = true;
+  let selected = "";
+  const selectionColor = new Color();
 
   function positionCut() {
     if (!enabled) {
@@ -90,6 +91,19 @@ export function createCadInspection() {
     positionCut();
   }
 
+  function drawOutlines() {
+    const regularOpacity = ghosted ? 0.32 : 0.65;
+    for (const [id, { part }] of layout) {
+      const { object, outline } = part;
+      const active = id === selected;
+      outline.visible = active || showEdges;
+      outline.material.opacity = active ? 1 : regularOpacity;
+      if (active) outline.material.color.copy(selectionColor);
+      else
+        outline.material.color.copy(object.material.color).multiplyScalar(0.22);
+    }
+  }
+
   function appearance() {
     const clipping = enabled ? activePlanes : noPlanes;
     for (const {
@@ -103,10 +117,9 @@ export function createCadInspection() {
       object.material.opacity = ghosted ? 0.28 : 1;
       object.material.depthWrite = !ghosted;
       object.material.needsUpdate = true;
-      outline.visible = showEdges;
-      outline.material.opacity = ghosted ? 0.32 : 0.65;
       section.display(ghosted);
     }
+    drawOutlines();
   }
 
   return {
@@ -120,13 +133,13 @@ export function createCadInspection() {
           const angle = (index * 2 * Math.PI) / parts.length;
           direction.set(Math.cos(angle), 0, Math.sin(angle));
         }
-        const color = part.object.material.color.clone();
+        const section = createSectionSurface(part.object, radius);
+        section.setColor(part.object.material.color);
         layout.set(part.id, {
           part,
           box,
           direction: direction.normalize(),
-          color,
-          section: createSectionSurface(part.object, radius),
+          section,
         });
       }
       positionParts();
@@ -137,14 +150,14 @@ export function createCadInspection() {
       const entry = layout.get(id);
       return entry ? dimensions(entry.box) : "";
     },
-    highlight(id: string, accent: Color) {
-      for (const [partId, { part, color, section }] of layout) {
-        const { object, outline } = part;
-        object.material.color.copy(color);
-        if (partId === id) object.material.color.lerp(accent, 0.87);
-        outline.material.color.copy(object.material.color).multiplyScalar(0.22);
-        section.highlight(object.material.color);
-      }
+    highlight(id: string, color: Color) {
+      selected = id;
+      selectionColor.copy(color);
+      drawOutlines();
+      const edges = layout
+        .get(id)
+        ?.part.outline.geometry.getAttribute("position");
+      return (edges?.count ?? 0) > 0;
     },
     explode(value: number) {
       amount = value;

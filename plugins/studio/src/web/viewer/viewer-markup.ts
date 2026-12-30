@@ -12,7 +12,7 @@ export const icons = {
 };
 
 export function icon(name: keyof typeof icons) {
-  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
 }
 
 function trigger(
@@ -39,16 +39,15 @@ export const viewerMarkup = `<div id="cad-wipe" class="wipe" hidden>
   </div>
   <section class="panel" id="views-panel" aria-labelledby="views-heading" hidden>
     <h2 id="views-heading">Views</h2>
-    <div class="view-layout">
-      <div class="view-actions">
-        <button type="button" class="list-button" id="home">Home <kbd>4</kbd></button>
-        <button type="button" class="list-button" id="fit">Fit <kbd>F</kbd></button>
-        <button type="button" class="list-button" id="reset">Reset</button>
-      </div>
-      <div class="view-cube" id="view-cube" role="group" aria-label="Standard views">
-        <button type="button" id="top" class="face face-top">Top</button>
-        <button type="button" id="front" class="face face-front">Front</button>
-        <button type="button" id="right" class="face face-right">Right</button>
+    <button type="button" class="list-button" id="home">Home <kbd>4</kbd></button>
+    <button type="button" class="list-button" id="fit">Fit <kbd>F</kbd></button>
+    <button type="button" class="list-button" id="reset">Reset</button>
+    <div class="details" id="standard-views">
+      <h3 id="standard-views-heading">Standard views</h3>
+      <div class="segments" role="group" aria-labelledby="standard-views-heading">
+        <button type="button" id="top">Top</button>
+        <button type="button" id="front">Front</button>
+        <button type="button" id="right">Right</button>
       </div>
     </div>
     <div class="details" id="named-views" hidden>
@@ -75,9 +74,9 @@ export const viewerMarkup = `<div id="cad-wipe" class="wipe" hidden>
   </section>
   <section class="panel" id="display-panel" aria-labelledby="display-heading" hidden>
     <h2 id="display-heading">Display</h2>
-    <div class="display-modes" id="display-modes" role="group" aria-label="Model opacity">
-      <button type="button" id="solid" aria-pressed="true">${icon("views")}Solid</button>
-      <button type="button" id="transparent" aria-pressed="false">${icon("views")}Transparent</button>
+    <div class="segments" id="display-modes" role="group" aria-label="Model opacity">
+      <button type="button" id="solid" aria-pressed="true">Solid</button>
+      <button type="button" id="transparent" aria-pressed="false">Transparent</button>
     </div>
     <label class="setting" id="edge-setting">Show edges <input type="checkbox" id="edges" checked></label>
     <label class="setting">Floor grid <input type="checkbox" id="grid" checked></label>
@@ -102,20 +101,22 @@ export const viewerMarkup = `<div id="cad-wipe" class="wipe" hidden>
 export const viewerStyles = `
 :root {
   color-scheme: light dark;
-  font: 13px/1.35 system-ui, sans-serif;
-  color: var(--text, CanvasText);
-  background: var(--canvas, Canvas);
+  color: var(--semantic-color-text-primary, CanvasText);
+  background: var(--semantic-color-background-canvas, Canvas);
   --tools-top: 8px;
   --tools-bottom: 8px;
   --tools-side: ${floatingChromeInsets.side}px;
   --tools-popup-offset: ${floatingChromeInsets.popupOffset}px;
+  --control-size: var(--semantic-dimension-size-small, 28px);
+  --icon-size: var(--semantic-dimension-size-icon, 16px);
+  --control-radius: var(--semantic-dimension-radius-small, 4px);
 }
 :root[data-studio-floating-chrome] {
   --tools-top: ${floatingChromeInsets.toolbarTop}px;
   --tools-bottom: ${floatingChromeInsets.bottom}px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100dvh; overflow: hidden; }
+body { margin: 0; height: 100dvh; overflow: hidden; font: var(--semantic-typography-ui-secondary, 13px/1.35 system-ui, sans-serif); }
 .stage { position: relative; width: 100%; height: 100%; }
 .wipe {
   position: absolute;
@@ -128,41 +129,34 @@ body { margin: 0; height: 100dvh; overflow: hidden; }
   inset: 0 auto 0 var(--wipe-split);
   width: 1px;
   transform: translateX(-50%);
-  background: color-mix(in srgb, var(--text) 45%, transparent);
+  background: var(--semantic-color-border-primary);
 }
 .wipe-versions {
   position: absolute;
-  inset: 10px 0 auto;
-  display: grid;
-  grid-template-columns: var(--wipe-split) minmax(0, 1fr);
-  color: var(--muted);
+  inset: 0 var(--tools-side) auto;
+  display: flex;
+  justify-content: space-between;
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-tertiary, inherit);
   font-variant-numeric: tabular-nums;
 }
-.wipe-versions > div {
-  display: flex;
-  min-width: 0;
-  overflow: hidden;
-}
-.wipe-versions > div:first-child { justify-content: flex-end; }
 .wipe-versions span {
   display: flex;
-  flex: none;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  margin-inline: 8px;
+  border: 1px solid var(--semantic-color-border-edge, ButtonBorder);
+  border-radius: var(--control-radius);
   padding: 4px 8px;
-  background: var(--surface);
+  background: var(--semantic-color-background-surface, Canvas);
 }
 .wipe-versions span::before {
   content: "";
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--positive);
+  background: var(--semantic-color-icon-information);
 }
-#wipe-earlier::before { background: var(--negative); }
+#wipe-earlier::before { background: var(--semantic-color-icon-secondary); }
 .wipe-divider {
   position: absolute;
   top: 74%;
@@ -172,39 +166,40 @@ body { margin: 0; height: 100dvh; overflow: hidden; }
   place-items: center;
   width: 40px;
   height: 40px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--text) 12%, transparent);
+  border: 1px solid var(--semantic-color-border-edge, ButtonBorder);
+  border-radius: var(--control-radius);
+  background: var(--semantic-color-background-surface, Canvas);
+  color: var(--semantic-color-icon-primary);
   cursor: ew-resize;
   touch-action: none;
   pointer-events: auto;
 }
-.wipe-divider:hover { background: var(--hover); }
+.wipe-divider:hover { background: var(--semantic-color-background-fill-secondary, ButtonFace); }
 .wipe-divider svg { pointer-events: none; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
-.status { position: absolute; inset: 0; display: grid; place-items: center; white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; text-align: center; color: var(--muted, CanvasText); pointer-events: none; }
+.status { position: absolute; inset: 0; display: grid; place-items: center; white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; text-align: center; color: var(--semantic-color-text-secondary, CanvasText); pointer-events: none; }
 [hidden] { display: none !important; }
-button, select { font: inherit; color: inherit; min-width: 0; border: 0; border-radius: 6px; background: transparent; }
+button, select { font: inherit; color: inherit; min-width: 0; border: 0; border-radius: var(--control-radius); background: transparent; }
 button, select, input { cursor: pointer; }
-button { min-height: 28px; padding: 4px 8px; }
+button { min-height: var(--control-size); padding: 4px 8px; }
 button:disabled { cursor: default; opacity: 0.55; }
-button:hover:not(:disabled), button[aria-expanded=true], button[aria-pressed=true] { background: var(--hover, ButtonFace); }
-:focus-visible { outline: 2px solid var(--accent, Highlight); outline-offset: -2px; }
-input { accent-color: var(--accent, Highlight); margin: 0; }
-svg { width: 18px; height: 18px; flex: none; }
+button:hover:where(:not(:disabled, [aria-disabled=true])) { background: var(--semantic-color-background-fill-ghost-neutral-hover, ButtonFace); }
+button:is([aria-expanded=true], [aria-pressed=true], :active:where(:not(:disabled, [aria-disabled=true]))) { background: var(--semantic-color-background-fill-ghost-neutral-active, ButtonFace); }
+:focus-visible { outline: 2px solid var(--semantic-color-focus-ring, Highlight); outline-offset: -2px; }
+input { accent-color: var(--semantic-color-background-fill-selected, Highlight); margin: 0; }
+svg { width: var(--icon-size); height: var(--icon-size); flex: none; }
 h2, h3 { margin: 0; font: inherit; }
-h2 { margin: 3px 4px 8px; }
-h3 { color: var(--muted, CanvasText); margin: 0 4px 4px; }
-kbd { color: var(--muted, CanvasText); padding: 0 4px; border: 1px solid var(--border, ButtonBorder); border-radius: 4px; }
+h2 { margin: 2px 8px 6px; }
+h3, kbd { color: var(--semantic-color-text-secondary, CanvasText); font: var(--semantic-typography-ui-tertiary, inherit); }
+h3 { margin: 0 8px 4px; }
+kbd { padding: 0 4px; border: 1px solid var(--semantic-color-border-secondary, ButtonBorder); border-radius: var(--control-radius); }
 .tools, .panel {
   position: absolute;
   right: var(--tools-side);
-  background: var(--surface, Canvas);
-  border: 1px solid var(--border, ButtonBorder);
-  border-radius: 12px;
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--text, CanvasText) 8%, transparent);
+  background: var(--semantic-color-background-surface, Canvas);
+  border: 1px solid var(--semantic-color-border-edge, ButtonBorder);
+  border-radius: var(--control-radius);
 }
 .tools {
   top: var(--tools-top);
@@ -212,11 +207,10 @@ kbd { color: var(--muted, CanvasText); padding: 0 4px; border: 1px solid var(--b
   align-items: center;
   gap: 2px;
   padding: 3px;
-  background: color-mix(in srgb, var(--surface, Canvas) 72%, var(--canvas, Canvas));
 }
 #parts-trigger { padding-inline: 10px; }
-.icon { display: grid; place-items: center; width: 28px; padding: 0; }
-.divider { height: 15px; width: 1px; background: var(--border, ButtonBorder); margin: 0 2px; }
+.icon { display: grid; place-items: center; flex: none; width: var(--control-size); padding: 0; color: var(--semantic-color-icon-primary); }
+.divider { height: var(--icon-size); width: 1px; background: var(--semantic-color-border-secondary); margin: 0 2px; }
 .panel {
   top: calc(var(--tools-top) + var(--tools-popup-offset));
   width: min(288px, calc(100% - 2 * var(--tools-side)));
@@ -224,53 +218,32 @@ kbd { color: var(--muted, CanvasText); padding: 0 4px; border: 1px solid var(--b
   overflow: auto;
   padding: 8px;
   overscroll-behavior: contain;
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--text, CanvasText) 9%, transparent);
+  box-shadow: var(--semantic-shadow-popup, none);
 }
 #parts-panel { width: min(332px, max(168px, 49vw), calc(100vw - 2 * var(--tools-side))); }
-.view-layout, .display-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.view-layout { align-items: start; }
-.view-actions { display: grid; }
 .list-button { display: flex; justify-content: space-between; align-items: center; text-align: left; width: 100%; }
-.view-cube { position: relative; isolation: isolate; width: 118px; height: 118px; justify-self: center; }
-.face { position: absolute; inset: 0; border-radius: 0; }
-.face-top {
-  clip-path: polygon(50% 5%, 94% 24%, 50% 44%, 6% 24%);
-  padding-bottom: 60px;
-  background: color-mix(in srgb, var(--text, CanvasText) 12%, var(--surface, Canvas));
-}
-.face-front {
-  clip-path: polygon(6% 24%, 50% 44%, 50% 94%, 6% 73%);
-  padding: 28px 50% 0 0;
-  background: color-mix(in srgb, var(--text, CanvasText) 19%, var(--surface, Canvas));
-}
-.face-right {
-  clip-path: polygon(50% 44%, 94% 24%, 94% 73%, 50% 94%);
-  padding: 28px 0 0 50%;
-  background: color-mix(in srgb, var(--text, CanvasText) 25%, var(--surface, Canvas));
-}
-.face:hover, .face:focus-visible { background: color-mix(in srgb, var(--accent, Highlight) 28%, var(--surface, Canvas)); }
-.details { border-top: 1px solid var(--border, ButtonBorder); margin-top: 6px; padding-top: 6px; }
-.setting, .range-row { min-height: 30px; display: flex; align-items: center; gap: 8px; color: var(--muted, CanvasText); margin-inline: 4px; }
-.setting { justify-content: space-between; }
-.setting output, .range-row output { color: var(--text, CanvasText); font-variant-numeric: tabular-nums; text-align: right; }
-.setting select { background: var(--control, ButtonFace); padding: 4px; max-width: 72%; }
-.range-row output { background: var(--control, ButtonFace); border-radius: 6px; padding: 4px; min-width: 4ch; }
+.details { border-top: 1px solid var(--semantic-color-border-secondary); margin-top: 6px; padding-top: 6px; }
+.setting, .range-row { min-height: var(--control-size); display: flex; align-items: center; gap: 8px; color: var(--semantic-color-text-secondary, CanvasText); margin-inline: 8px; }
+.setting { justify-content: space-between; flex-wrap: wrap; }
+.setting button, .setting output, .range-row output { color: var(--semantic-color-text-primary, CanvasText); }
+.setting output, .range-row output { font-variant-numeric: tabular-nums; text-align: right; }
+.setting select { padding: 4px; max-width: 100%; }
+.setting select, .segments { background: var(--semantic-color-background-fill-secondary, ButtonFace); border-radius: var(--control-radius); }
+.range-row output { min-width: 4ch; }
 .range-row input { flex: 1; min-width: 0; }
-.segments { display: flex; background: var(--control, ButtonFace); border-radius: 6px; }
-.display-modes { margin-bottom: 6px; }
-.display-modes button { display: grid; place-items: center; gap: 4px; background: var(--control, ButtonFace); }
-.display-modes button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--accent, Highlight); background: var(--hover, ButtonFace); }
-.display-modes svg { width: 30px; height: 30px; }
-#transparent svg { opacity: 0.5; }
+.segments { display: flex; }
+.segments button { flex: 1 1 auto; }
+#display-modes { margin-bottom: 6px; }
 .part-list { list-style: none; padding: 0; margin: 0; }
-.part-row { display: flex; gap: 2px; align-items: center; border-radius: 6px; }
-.part-row:hover, .part-row:focus-within { background: var(--control, ButtonFace); }
-.part-row[data-selected=true] { background: color-mix(in srgb, var(--accent, Highlight) 18%, var(--surface, Canvas)); }
+.part-row { display: flex; gap: 2px; align-items: center; border-radius: var(--semantic-dimension-radius-medium, var(--control-radius)); }
+.part-row:hover, .part-row:focus-within { background: var(--semantic-color-background-fill-ghost-neutral-hover); }
+.part-row[data-selected=true] { background: var(--semantic-color-background-fill-ghost-neutral-active); }
 .part-name { display: flex; flex: 1; align-items: center; gap: 8px; text-align: left; }
+.part-name:is(:hover, :active, [aria-pressed=true]) { background: transparent; }
 .part-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.part-row[data-visible=false] .part-name { color: var(--muted, CanvasText); }
-.part-row .icon { color: var(--muted, CanvasText); }
-.part-row .icon:hover, .part-row .icon[aria-pressed=true] { color: var(--text, CanvasText); }
+.part-row[data-visible=false] .part-name { color: var(--semantic-color-text-secondary); }
+.part-row .icon { color: var(--semantic-color-icon-secondary); }
+.part-row .icon:hover, .part-row .icon[aria-pressed=true] { color: var(--semantic-color-icon-primary); }
 .part-row .icon[aria-disabled=true]:not([aria-pressed=true]) { opacity: 0.55; cursor: default; }
-.swatch { width: 11px; height: 11px; flex: none; border-radius: 3px; border: 1px solid var(--border, ButtonBorder); }
+.swatch { width: 10px; height: 10px; flex: none; border-radius: var(--control-radius); border: 1px solid var(--semantic-color-border-edge, ButtonBorder); }
 `;

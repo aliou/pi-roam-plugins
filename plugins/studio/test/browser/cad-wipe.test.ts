@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { stripTypeScriptTypes } from "node:module";
 import { it, type TestContext } from "node:test";
 import { BROWSER_SKIP, Browser } from "@earendil-works/pi-roam/v1/testing";
-import { BoxGeometry } from "three";
+import { BoxGeometry, SphereGeometry } from "three";
 import { frameDocument } from "../../src/web/viewer/frame-document.ts";
 import type { ViewerTheme } from "../../src/web/viewer/viewer-theme.ts";
 
@@ -16,28 +18,22 @@ function theme(scheme: ViewerTheme["scheme"]): ViewerTheme {
   const canvas = dark ? "#161616" : "#f6f6f6";
   const surface = dark ? "#303030" : "#ffffff";
   const text = dark ? "#ffffff" : "#181818";
-  const accent = "#376cec";
   return {
     scheme,
     css: {
-      canvas,
-      surface,
-      text,
-      accent,
-      control: surface,
-      hover: surface,
-      muted: text,
-      positive: "#267246",
-      negative: "#b44b40",
-      border: "#808080",
-      grid: "#808080",
-      axis: "#c08040",
+      "--semantic-color-background-canvas": canvas,
+      "--semantic-color-background-surface": surface,
+      "--semantic-color-text-primary": text,
+      "--semantic-color-border-primary": "#808080",
+      "--semantic-color-icon-secondary": "#505050",
+      "--semantic-color-icon-information": "#376cec",
+      "--semantic-color-focus-ring": "#376cec",
     },
     graphics: {
       canvas: Number.parseInt(canvas.slice(1), 16),
       grid: 0x808080,
-      axis: 0xc08040,
-      accent: 0x376cec,
+      axis: 0x505050,
+      selection: 0x376cec,
     },
   };
 }
@@ -56,10 +52,21 @@ function box(id: string, width: number, x: number) {
 
 async function openFrame(t: TestContext) {
   const server = createServer((request, response) => {
+    if (request.url === "/viewer-theme.js") {
+      response.setHeader("content-type", "text/javascript; charset=utf-8");
+      return response.end(
+        stripTypeScriptTypes(
+          readFileSync(
+            new URL("../../src/web/viewer/viewer-theme.ts", import.meta.url),
+            "utf8",
+          ),
+        ),
+      );
+    }
     response.setHeader("content-type", "text/html; charset=utf-8");
     if (request.url === "/frame") return response.end(frameDocument());
     response.end(`<!doctype html><body style="margin:0">
-      <iframe style="display:block;border:0;width:511px;height:451px"></iframe>
+      <iframe sandbox="allow-scripts" style="display:block;border:0;width:511px;height:451px"></iframe>
       <script>
         const frame = document.querySelector('iframe');
         window.addEventListener('message', ({ source, data }) => {
@@ -68,6 +75,13 @@ async function openFrame(t: TestContext) {
           if (data?.selectedPart !== undefined) window.picked = data.selectedPart;
         });
         frame.src = '/frame';
+      </script>
+      <script type="module">
+        import { watchViewerTheme } from '/viewer-theme.js';
+        window.watchTheme = () => watchViewerTheme(document.querySelector('iframe'), theme => {
+          window.theme = theme;
+          frame.contentWindow.postMessage({ theme }, '*');
+        });
       </script>`);
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
@@ -173,6 +187,123 @@ async function drag(
 
 const wipe = "document.getElementById('cad-wipe')";
 const slider = "document.getElementById('wipe-divider')";
+
+it("updates the sandboxed viewer's chrome and WebGL canvas from the hosting theme", {
+  skip: webglSkip,
+}, async (t) => {
+  const { browser, frame, send, waitFor } = await openFrame(t);
+  await browser.wait("window.watchTheme");
+  await browser.evaluate(`
+    document.documentElement.style.cssText = 'color-scheme: light; --semantic-color-background-canvas: #f0eee9; --semantic-color-background-surface: #fcfbf8; --semantic-color-focus-ring: #126598; --semantic-color-icon-primary: #325079';
+    document.body.style.setProperty('--semantic-dimension-radius-small', '5px');
+    watchTheme();
+    undefined;
+  `);
+  const parts = [box("block", 14, 0)];
+  const hostingTheme = await browser.evaluate<ViewerTheme>("window.theme");
+  await send({ scene: "", parts, theme: hostingTheme });
+  await waitFor("!document.getElementById('viewer-controls').hidden");
+  for (let i = 0; i < 2; i++) {
+    for (const type of ["keyDown", "keyUp"])
+      await browser.call("Input.dispatchKeyEvent", {
+        type,
+        key: "Tab",
+        code: "Tab",
+        windowsVirtualKeyCode: 9,
+      });
+  }
+  await waitFor("document.activeElement?.id === 'views-trigger'");
+  const appearance = `(() => {
+    const canvas = document.querySelector('canvas');
+    const gl = canvas.getContext('webgl2');
+    const pixel = new Uint8Array(4);
+    gl.readPixels(0, gl.drawingBufferHeight - 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    const control = getComputedStyle(document.activeElement);
+    const toolbar = getComputedStyle(document.querySelector('.tools'));
+    return [document.documentElement.style.colorScheme, [...pixel], toolbar.backgroundColor, toolbar.borderRadius, control.color, control.outlineColor, control.outlineWidth];
+  })()`;
+  const light = await frame(appearance);
+  assert.deepEqual(light, [
+    "light",
+    [240, 238, 233, 255],
+    "rgb(252, 251, 248)",
+    "5px",
+    "rgb(50, 80, 121)",
+    "rgb(18, 101, 152)",
+    "2px",
+  ]);
+
+  await browser.evaluate(`
+    document.documentElement.style.cssText = 'color-scheme: dark; --semantic-color-background-canvas: #18191c; --semantic-color-background-surface: #231e29; --semantic-color-focus-ring: #73ccd8; --semantic-color-icon-primary: #c1e3f7';
+    document.body.style.setProperty('--semantic-dimension-radius-small', '7px');
+  `);
+  await waitFor("document.documentElement.style.colorScheme === 'dark'");
+  const dark = await frame(appearance);
+  assert.deepEqual(dark, [
+    "dark",
+    [24, 25, 28, 255],
+    "rgb(35, 30, 41)",
+    "7px",
+    "rgb(193, 227, 247)",
+    "rgb(115, 204, 216)",
+    "2px",
+  ]);
+});
+
+it("marks a smooth CAD part without replacing its material color", {
+  skip: webglSkip,
+}, async (t) => {
+  const fixture = await openFrame(t);
+  const { browser, frame, send, waitFor } = fixture;
+  const geometry = new SphereGeometry(5, 32, 24).toNonIndexed();
+  const sphere = {
+    id: "sphere",
+    name: "Sphere",
+    color: "#ae7840",
+    positions: Array.from(geometry.getAttribute("position").array),
+  };
+  await send({
+    scene: "",
+    parts: [sphere],
+    theme: theme("light"),
+  });
+  await waitFor("!document.getElementById('viewer-controls').hidden");
+  await frame(`window.capture = () => {
+    const gl = document.querySelector('canvas').getContext('webgl2');
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return pixels;
+  }; window.beforePick = capture();`);
+
+  await drag(fixture, 255, 225, 0, 0);
+  await browser.wait("window.picked === 'sphere'");
+  const pixels = await frame<{
+    face: number[];
+    selectedFace: number[];
+    changed: boolean;
+  }>(`(() => {
+    const canvas = document.querySelector('canvas');
+    const center = 4 * (Math.floor(canvas.height / 2) * canvas.width + Math.floor(canvas.width / 2));
+    const selected = capture();
+    return {
+      face: [...beforePick.slice(center, center + 4)],
+      selectedFace: [...selected.slice(center, center + 4)],
+      changed: selected.some((byte, i) => byte !== beforePick[i]),
+    };
+  })()`);
+  assert.notDeepEqual(
+    pixels.face,
+    [246, 246, 246, 255],
+    "sample the part, not the canvas",
+  );
+  assert.deepEqual(pixels.selectedFace, pixels.face);
+  assert.equal(
+    pixels.changed,
+    true,
+    "selection must be visible outside the face",
+  );
+});
 
 async function key({ frame }: Fixture, key: string) {
   await frame(
