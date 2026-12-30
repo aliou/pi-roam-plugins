@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import type { CadPart } from "../cad-output.ts";
 import {
   type CadComparison,
@@ -12,14 +12,18 @@ export function useCadComparison(
   savedParts: CadPart[] | null,
   compile: ReturnType<typeof useCompile>,
 ) {
+  const request = useMemo(
+    () => (pair && savedParts ? { pair, savedParts, compile } : null),
+    [pair, savedParts, compile],
+  );
   const [result, setResult] = useState<{
-    pair: CadComparison;
-    savedParts: CadPart[];
+    request: NonNullable<typeof request>;
     wipe: CadWipe | null;
   }>();
 
   useLayoutEffect(() => {
-    if (!pair || !savedParts) return;
+    if (!request) return;
+    const { pair, savedParts, compile } = request;
     const controller = new AbortController();
     const { signal } = controller;
     void compileCadComparison(
@@ -33,16 +37,14 @@ export function useCadComparison(
       signal,
     ).then(
       (wipe) => {
-        if (!signal.aborted) setResult({ pair, savedParts, wipe });
+        if (!signal.aborted) setResult({ request, wipe });
       },
       () => {
-        if (!signal.aborted) setResult({ pair, savedParts, wipe: null });
+        if (!signal.aborted) setResult({ request, wipe: null });
       },
     );
     return () => controller.abort();
-  }, [pair, savedParts, compile]);
+  }, [request]);
 
-  if (!pair || result?.pair !== pair || result.savedParts !== savedParts)
-    return undefined;
-  return result.wipe;
+  return result?.request === request ? result.wipe : undefined;
 }

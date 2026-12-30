@@ -375,6 +375,7 @@ function DesignPane({
               withDraftInputs(previous, row.task, noInputs),
             );
             select(task);
+            compare(null);
             showPanel(null);
           }}
         />

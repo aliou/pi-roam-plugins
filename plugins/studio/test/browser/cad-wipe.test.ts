@@ -6,6 +6,11 @@ import { BoxGeometry } from "three";
 import { frameDocument } from "../../src/web/viewer/frame-document.ts";
 import type { ViewerTheme } from "../../src/web/viewer/viewer-theme.ts";
 
+const webglSkip =
+  BROWSER_SKIP ||
+  (!process.env.STUDIO_CHROMIUM_BIN &&
+    "Set CHROMIUM_BIN to run WebGL browser tests");
+
 function theme(scheme: ViewerTheme["scheme"]): ViewerTheme {
   const dark = scheme === "dark";
   const canvas = dark ? "#161616" : "#f6f6f6";
@@ -217,7 +222,7 @@ async function pixelsMatch(fixture: Fixture, split: number) {
 }
 
 it("keeps the WebGL wipe aligned through drag, orbit, resizing and a live theme change", {
-  skip: BROWSER_SKIP,
+  skip: webglSkip,
 }, async (t) => {
   const fixture = await openFrame(t);
   const { frame, send, waitFor, browser } = fixture;
@@ -287,7 +292,7 @@ it("keeps the WebGL wipe aligned through drag, orbit, resizing and a live theme 
 });
 
 it("keeps the selected CAD interactive when the earlier mesh is invalid", {
-  skip: BROWSER_SKIP,
+  skip: webglSkip,
 }, async (t) => {
   const fixture = await openFrame(t);
   const { frame, send, waitFor, browser } = fixture;
@@ -313,7 +318,7 @@ it("keeps the selected CAD interactive when the earlier mesh is invalid", {
 });
 
 it("keeps authored scenes interactive when a comparison payload is present", {
-  skip: BROWSER_SKIP,
+  skip: webglSkip,
 }, async (t) => {
   const fixture = await openFrame(t);
   const { frame, send, waitFor, browser } = fixture;

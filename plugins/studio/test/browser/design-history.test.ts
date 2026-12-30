@@ -39,6 +39,7 @@ const parameters = `${shown} [role="dialog"][aria-label="Parameters"]`;
 const width = `${parameters} input[type="number"]`;
 const message = "[data-message][contenteditable]";
 const history = `${shown} [role="dialog"][aria-label="Version history"]`;
+const compare = `${history} li[data-viewed=true] > div > button`;
 const back = `${shown} section > div > span + button:not([aria-haspopup])`;
 const version = (number: number) =>
   `${shown} button[aria-label="Version history · v${number}"]`;
@@ -190,27 +191,6 @@ it("opens a stored call's published version from Transcript and Steps without lo
   await browser.escape();
   await browser.wait(`document.activeElement === ${element(editParameters)}`);
   await browser.click(version(2));
-  const compare = `${history} li[data-viewed=true] > div > button`;
-  const viewer = `${shown} iframe[title="Interactive 3D scene"]`;
-  await browser.wait(element(viewer));
-  await browser.evaluate(`void (window.comparisonViewer = ${element(viewer)})`);
-  await browser.wait(`${element(compare)}?.textContent === "Compare with v1"`);
-  await browser.click(compare);
-  const entered = await browser.text(compare);
-  assert.equal(entered, "Exit comparison");
-  await browser.wait(
-    `!${element(shown)}?.textContent.includes('Preparing comparison')`,
-  );
-  const active = await browser.text(shown);
-  assert.doesNotMatch(active, /Could not compare these versions/);
-  await browser.click(compare);
-  const exited = await browser.text(compare);
-  assert.equal(exited, "Compare with v1");
-  const sameFrame = await browser.evaluate(
-    `window.comparisonViewer === ${element(viewer)}`,
-  );
-  assert.equal(sameFrame, true);
-
   await browser.click(`${history} li:last-child button`);
   await browser.wait(element(version(1)));
   const canCompareFirst = await browser.evaluate(`!!${element(compare)}`);
@@ -328,6 +308,99 @@ for (const [placement, end] of [
     assert.doesNotMatch(transcript, /Requested change:/);
   });
 }
+
+it("keeps the previous wipe hidden while reopening the same comparison", {
+  skip: webglSkip,
+}, async (t) => {
+  const session = await openDesignSession(t);
+  const { browser } = session;
+  const frame = await openActiveViewer(session);
+  const slider =
+    "document.querySelector('#cad-wipe:not([hidden]) [role=slider]')";
+  const visible = `Boolean(${slider}?.getBoundingClientRect().width)`;
+  const waitForDivider = (show: boolean) =>
+    frame(`new Promise(resolve => {
+      function check() {
+        if (${visible} === ${show}) resolve();
+        else requestAnimationFrame(check);
+      }
+      check();
+    })`);
+  await browser.click(version(2));
+  await browser.wait(`${element(compare)}?.textContent === "Compare with v1"`);
+  await browser.click(compare);
+  await waitForDivider(true);
+  const labels = await frame(
+    "Array.from(document.querySelectorAll('#cad-wipe span'), label => label.textContent)",
+  );
+  assert.deepEqual(labels, ["v1", "v2"]);
+  await browser.click(compare);
+  await waitForDivider(false);
+
+  await browser.evaluate(`(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(...args) {
+      if (!args[0]?.files) return post.apply(this, args);
+      window.releaseCompile = () => {
+        Worker.prototype.postMessage = post;
+        post.apply(this, args);
+      };
+    };
+  })()`);
+  await browser.click(compare);
+  await browser.wait("typeof window.releaseCompile === 'function'");
+  const pending = await browser.text(shown);
+  assert.match(pending, /Preparing comparison/);
+  const stale = await frame(visible);
+  assert.equal(stale, false);
+  await browser.evaluate("window.releaseCompile()");
+  await waitForDivider(true);
+});
+
+it("shows the saved revision when Apply finishes during a comparison", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.click(version(2));
+  await browser.wait(`${element(compare)}?.textContent === "Compare with v1"`);
+  await browser.escape();
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "6"`);
+  await incrementWidth(browser);
+  await browser.wait(`${widthInput}?.value === "7"`);
+  const apply = `${parameters} button[title="Save these settings as a separate version."]`;
+  await browser.wait(`${element(apply)} && !${element(apply)}.disabled`);
+
+  await browser.evaluate(`(() => {
+    const fetch = window.fetch;
+    const send = WebSocket.prototype.send;
+    const requests = [];
+    window.fetch = function(input, init) {
+      if ((init?.method ?? input?.method)?.toUpperCase() !== 'POST') return fetch.call(this, input, init);
+      return new Promise(resolve => requests.push(() => resolve(fetch.call(this, input, init))));
+    };
+    WebSocket.prototype.send = function(data) { requests.push(() => send.call(this, data)); };
+    window.releaseSave = () => {
+      window.fetch = fetch;
+      WebSocket.prototype.send = send;
+      for (const request of requests) request();
+    };
+  })()`);
+  await browser.click(apply);
+  await browser.wait(`${element(shown)}.textContent.includes('Saving')`);
+  await browser.click(version(2));
+  await browser.click(compare);
+  await browser.wait(`${element(compare)}?.textContent === "Exit comparison"`);
+  await browser.evaluate("window.releaseSave()");
+
+  await browser.wait(
+    `document.activeElement === ${element(version(3))} && ${element(version(3))}`,
+  );
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "7"`);
+});
 
 it("keeps the saved base for Change while showing an unsaved parameter preview", {
   skip: BROWSER_SKIP,
