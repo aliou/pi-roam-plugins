@@ -7,7 +7,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Library } from "../../contract.ts";
 import { BuildIcon } from "../pane.tsx";
-import { Pane, type RevisionTarget } from "../pane-route.ts";
+import { openDesign, type RevisionTarget } from "../pane-route.ts";
 import styles from "./design-card.module.css";
 import { designCardState, publishedTarget } from "./design-card-state.ts";
 import { DesignThumbnail } from "./design-thumbnail.tsx";
@@ -73,7 +73,7 @@ function PublishedCard({
     <button
       className={styles.card}
       type="button"
-      onClick={() => side.open(Pane, publishedTarget(target, revisions))}
+      onClick={() => openDesign(side, publishedTarget(target, revisions))}
     >
       {content}
     </button>

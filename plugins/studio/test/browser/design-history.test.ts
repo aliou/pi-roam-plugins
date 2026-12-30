@@ -31,9 +31,12 @@ const activity = "button[data-transcript-activity]";
 const steps = "[data-transcript-steps]";
 const step = `${steps} [data-step=design]`;
 const showSide = '[data-ad-toggle-side][aria-expanded="false"]';
+const hideSide = '[data-ad-toggle-side][aria-expanded="true"]';
 const card = "button:has(> span > bdi)";
 const inlineCard = `[data-transcript-scroller] ${card}`;
-const shown = '[data-pane-body^="side:ad.studio.pane/"]:not([hidden])';
+const studioPanes =
+  ':is([data-pane-body="side:ad.studio.pane"], [data-pane-body^="side:ad.studio.pane/"])';
+const shown = `${studioPanes}:not([hidden])`;
 const viewer = `${shown} iframe`;
 const editParameters = `${shown} button[aria-label="Parameters"]`;
 const parameters = `${shown} [role="dialog"][aria-label="Parameters"]`;
@@ -80,12 +83,20 @@ async function disableViewerWebgl(browser: OpenedPage["browser"]) {
 
 async function incrementWidth(browser: OpenedPage["browser"]) {
   await browser.click(width);
+  await press(browser, "ArrowUp", 38);
+}
+
+async function press(
+  browser: OpenedPage["browser"],
+  key: string,
+  code: number,
+) {
   for (const type of ["keyDown", "keyUp"]) {
     await browser.call("Input.dispatchKeyEvent", {
       type,
-      key: "ArrowUp",
-      code: "ArrowUp",
-      windowsVirtualKeyCode: 38,
+      key,
+      code: key,
+      windowsVirtualKeyCode: code,
     });
   }
 }
@@ -324,6 +335,78 @@ it("reopens editable v2 from its card after selecting v1 in history", {
   await browser.wait(`${widthInput}?.value === "6"`);
   await incrementWidth(browser);
   await browser.wait(`${widthInput}?.value === "7"`);
+});
+
+it("reopens editable Latest from its card without leaving its comparison route first", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t, "latest");
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "6"`);
+  await incrementWidth(browser);
+  await browser.wait(`${widthInput}?.value === "7"`);
+  await browser.click(version(2));
+  await browser.click(compare);
+  await browser.wait(element(exitComparison));
+  const route = await browser.evaluate("location.pathname");
+
+  await browser.click(inlineCard);
+
+  const reopened = await browser.evaluate("location.pathname");
+  const comparing = await browser.evaluate(`!!${element(exitComparison)}`);
+  assert.equal(reopened, route);
+  assert.equal(comparing, false);
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "7"`);
+});
+
+it("focuses the destination history trigger when choosing a saved revision by keyboard", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.click(version(2));
+  await browser.wait(element(revisionChoice(1)));
+  await browser.evaluate(`${element(revisionChoice(1))}.focus()`);
+  await press(browser, "Enter", 13);
+  await browser.wait(`${element(version(1))} && ${element(viewer)}`);
+  const focused = await browser.evaluate(
+    `document.activeElement?.getAttribute("aria-label")`,
+  );
+  assert.equal(focused, "Version history · v1");
+});
+
+it("releases hidden viewers but keeps the active frame through expand and restore", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.wait(element(viewer));
+  await browser.evaluate(`void (window.studioFrame = ${element(viewer)})`);
+  await browser.click('button[aria-label="Expand side view"]');
+  await browser.click('button[aria-label="Show chat"]');
+  const sameFrame = await browser.evaluate(
+    `window.studioFrame === ${element(viewer)}`,
+  );
+  assert.equal(sameFrame, true);
+
+  await browser.click(version(2));
+  await browser.click(revisionChoice(1));
+  await browser.wait(`${element(version(1))} && ${element(viewer)}`);
+  const frames = `document.querySelectorAll(${JSON.stringify(`${studioPanes} iframe`)}).length`;
+  const count = await browser.evaluate(frames);
+  const retired = await browser.evaluate("!window.studioFrame.isConnected");
+  assert.equal(count, 1);
+  assert.equal(retired, true);
+
+  await browser.click(hideSide);
+  await browser.wait(`${frames} === 0`);
+  await browser.click(showSide);
+  await browser.wait(`${element(version(1))} && ${element(viewer)}`);
 });
 
 it("keeps Latest editable after leaving a pinned current revision and applying", {

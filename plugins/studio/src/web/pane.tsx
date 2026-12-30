@@ -50,7 +50,7 @@ import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
 import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
-import { Pane, type PaneTarget } from "./pane-route.ts";
+import { onDesignOpen, openDesign, type PaneTarget } from "./pane-route.ts";
 import { PaneViewer } from "./pane-viewer.tsx";
 import { VersionHistory } from "./version-history.tsx";
 import { floatingChromeInsets } from "./viewer/chrome-insets.ts";
@@ -156,7 +156,7 @@ export function BuildItems({ session }: SessionPlaceProps) {
           icon={BuildIcon}
           title={row.title}
           detail={`v${row.version}`}
-          onOpen={() => side.open(Pane, row.artifact)}
+          onOpen={() => openDesign(side, row.artifact)}
         />
       ))}
     </SideGroup>
@@ -175,7 +175,7 @@ export function BuildPane({
   if (!artifact) return <p role="status">{t("missing")}</p>;
   return (
     <DesignPane
-      key={JSON.stringify([session, conversation, artifact, pinned?.task])}
+      key={JSON.stringify([session, conversation])}
       session={session}
       artifact={artifact}
       pinnedTask={pinned?.task}
@@ -197,6 +197,7 @@ function DesignPane({
 }) {
   const { t } = useMessages(messages);
   const shown = usePaneShown();
+  const area = useSessionSide()?.area;
   const library = useLibrary(session);
   const [comparison, compare] = useState<CadComparison | null>(null);
   const [save, setSave] = useState<{
@@ -208,27 +209,36 @@ function DesignPane({
     () => new Map(),
   );
   const version = useRef<HTMLButtonElement>(null);
-  const focusVersion = useRef<number>(undefined);
+  const focusVersion = useRef<{ target: string; version: number }>(undefined);
+  const activeLatest = useRef<string>(undefined);
+  const target = JSON.stringify([artifact, pinnedTask]);
   const history = usePopup();
   const setHistoryOpen = history.onOpenChange;
   useLayoutEffect(() => {
-    if (shown) return;
+    activeLatest.current = shown && !pinnedTask ? artifact : undefined;
+    if (!shown) focusVersion.current = undefined;
     setHistoryOpen(false);
     showParameters(false);
     compare(null);
-  }, [shown, setHistoryOpen]);
+  }, [artifact, pinnedTask, shown, setHistoryOpen]);
+  useLayoutEffect(() => {
+    if (area !== undefined) return onDesignOpen(area, () => compare(null));
+  }, [area]);
   const revisions = library?.data.manifest.revisions;
   const rows = useMemo(
     () => revisions?.filter((row) => row.artifact === artifact) ?? [],
     [artifact, revisions],
   );
   const latest = rows.at(-1);
+  const latestSave =
+    !pinnedTask && save?.row.artifact === artifact ? save : undefined;
   const awaitingManifest =
-    save?.kind === "saved" && (latest?.version ?? 0) < save.row.version;
+    latestSave?.kind === "saved" &&
+    (latest?.version ?? 0) < latestSave.row.version;
   const task =
     pinnedTask ??
     comparison?.right.row.task ??
-    (save?.kind === "applying" ? save.row.task : "");
+    (latestSave?.kind === "applying" ? latestSave.row.task : "");
   const row = awaitingManifest ? undefined : displayedRevision(rows, task);
   const viewingLatest = pinnedTask === undefined && row === latest;
   const readOnly = !viewingLatest || comparison !== null;
@@ -247,15 +257,15 @@ function DesignPane({
   useLayoutEffect(() => {
     if (
       !shown ||
-      focusVersion.current === undefined ||
+      focusVersion.current?.target !== target ||
       !row ||
-      row.version < focusVersion.current ||
+      row.version < focusVersion.current.version ||
       source === undefined
     )
       return;
     focusVersion.current = undefined;
     version.current?.focus();
-  }, [row, source, shown]);
+  }, [row, source, shown, target]);
   const send = library?.can.send;
   const applyAction = useAction(send);
   const design = useMemo(() => {
@@ -278,6 +288,7 @@ function DesignPane({
   const apply =
     row && !readOnly && send
       ? async (edits: ParameterEdit[]) => {
+          if (applyAction.pending) return false;
           setSave({ kind: "applying", row });
           try {
             const result = await applyAction.run((ctx) =>
@@ -287,11 +298,13 @@ function DesignPane({
               ),
             );
             if (result.kind !== "done") return false;
-            focusVersion.current = result.value.version;
             setDrafts((drafts) => withDraftInputs(drafts, row.task, noInputs));
-            compare(null);
-            showParameters(false);
-            setHistoryOpen(false);
+            if (activeLatest.current === artifact) {
+              focusVersion.current = { target, version: result.value.version };
+              compare(null);
+              showParameters(false);
+              setHistoryOpen(false);
+            }
             setSave({ kind: "saved", row: result.value });
             return true;
           } catch {
@@ -307,6 +320,13 @@ function DesignPane({
   function chooseRevision(task: string) {
     compare(null);
     if (task === (pinnedTask ?? "")) return;
+    const destination = displayedRevision(rows, task);
+    if (destination) {
+      focusVersion.current = {
+        target: JSON.stringify([artifact, task || undefined]),
+        version: destination.version,
+      };
+    }
     go(task ? { artifact, task } : artifact);
   }
 
@@ -361,6 +381,7 @@ function DesignPane({
         <CadEditor
           key={row.task}
           project={project}
+          shown={shown}
           comparison={comparison}
           name={name}
           header={header}
@@ -404,7 +425,7 @@ function DesignPane({
               ]}
             />,
           )}
-          <PaneViewer source={scene} menusBlocked={history.open} />
+          {shown && <PaneViewer source={scene} menusBlocked={history.open} />}
         </>
       ) : (
         <>

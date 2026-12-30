@@ -26,6 +26,7 @@ import { useCadPreview } from "./use-cad-preview.ts";
 
 export function CadEditor({
   project,
+  shown,
   comparison,
   name,
   header,
@@ -37,6 +38,7 @@ export function CadEditor({
   onInputs,
 }: {
   project: Project;
+  shown: boolean;
   comparison: CadComparison | null;
   name: string;
   header: (actions: ReactNode) => ReactNode;
@@ -66,6 +68,12 @@ export function CadEditor({
   const restoreFocus = useRef(false);
   const canEdit = Boolean(apply && preview.fields.length);
   const open = parametersOpen && canEdit;
+  useLayoutEffect(() => {
+    if (!shown) {
+      setFocusParts(null);
+      setPicked(null);
+    }
+  }, [shown]);
   useLayoutEffect(() => {
     if (open) close.current?.focus();
   }, [open]);
@@ -155,7 +163,7 @@ export function CadEditor({
           />
         </>,
       )}
-      {valid && (
+      {shown && valid && (
         <PaneViewer
           source=""
           parts={valid.output.parts}
