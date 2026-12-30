@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { CadPart } from "../../cad-output.ts";
 import { Frame } from "../../frame.ts";
+import type { CadWipe } from "../cad-comparison.ts";
 import type { ViewerChrome } from "./scene-frame.ts";
 import { validSceneLabel } from "./scene-label.ts";
 import { type ViewerTheme, watchViewerTheme } from "./viewer-theme.ts";
@@ -15,6 +16,7 @@ import { type ViewerTheme, watchViewerTheme } from "./viewer-theme.ts";
 type ViewerProps = {
   source: string;
   parts?: CadPart[];
+  comparison?: CadWipe | null;
   floatingChrome?: boolean;
   menusBlocked?: boolean;
   onOpenParameters?: () => void;
@@ -40,6 +42,7 @@ export function SceneViewer(props: ViewerProps) {
 function Runtime({
   source,
   parts,
+  comparison = null,
   floatingChrome = false,
   menusBlocked = false,
   onOpenParameters,
@@ -58,12 +61,15 @@ function Runtime({
   });
   const select = useEffectEvent((id: string | null) => onSelectPart?.(id));
   const isCurrentPart = useEffectEvent(
-    (id: string) => !parts || parts.some((part) => part.id === id),
+    (id: string) =>
+      !comparison && (!parts || parts.some((part) => part.id === id)),
   );
   const readyFrame = useRef<Window | null>(null);
+  const sentParts = useRef<CadPart[] | undefined>(undefined);
   const start = useEffectEvent((child: Window, theme: ViewerTheme) => {
     const chrome: ViewerChrome = { floatingChrome, parameters, menusBlocked };
-    child.postMessage({ scene: source, parts, theme, chrome }, "*");
+    sentParts.current = parts;
+    child.postMessage({ scene: source, parts, comparison, theme, chrome }, "*");
   });
   const [url, setUrl] = useState<string>();
   useLayoutEffect(() => {
@@ -103,14 +109,21 @@ function Runtime({
     return () => {
       readyFrame.current = null;
       partsAvailable(null);
+      sentParts.current = undefined;
       clearTimeout(timer);
       window.removeEventListener("message", receive);
       unwatch();
     };
   }, [url]);
   useLayoutEffect(() => {
-    if (parts !== undefined) readyFrame.current?.postMessage({ parts }, "*");
-  }, [parts]);
+    const child = readyFrame.current;
+    if (!child || parts === undefined) return;
+    child.postMessage(
+      { parts: parts === sentParts.current ? undefined : parts, comparison },
+      "*",
+    );
+    sentParts.current = parts;
+  }, [parts, comparison]);
   useLayoutEffect(() => {
     const chrome: ViewerChrome = { floatingChrome, parameters, menusBlocked };
     readyFrame.current?.postMessage({ chrome }, "*");

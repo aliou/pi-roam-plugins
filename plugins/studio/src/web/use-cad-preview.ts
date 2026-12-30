@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import type { CadOutput } from "../cad-output.ts";
 import { type Project, parameters } from "../project.ts";
 import { type CadInputs, cadDraft, noInputs } from "./cad-draft.ts";
-import { useCompile } from "./compile.ts";
+import type { useCompile } from "./compile.ts";
 import { compilePreview, type PreviewResult } from "./preview-result.ts";
 
 type Preview = {
@@ -12,8 +12,11 @@ type Preview = {
   modified: boolean;
 };
 
-export function useCadPreview(project: Project, inputs: CadInputs) {
-  const compile = useCompile();
+export function useCadPreview(
+  compile: ReturnType<typeof useCompile>,
+  project: Project,
+  inputs: CadInputs,
+) {
   const fields = useMemo(() => parameters(project), [project]);
   const draft = useMemo(() => {
     try {

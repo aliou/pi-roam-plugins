@@ -190,8 +190,31 @@ it("opens a stored call's published version from Transcript and Steps without lo
   await browser.escape();
   await browser.wait(`document.activeElement === ${element(editParameters)}`);
   await browser.click(version(2));
+  const compare = `${history} li[data-viewed=true] > div > button`;
+  const viewer = `${shown} iframe[title="Interactive 3D scene"]`;
+  await browser.wait(element(viewer));
+  await browser.evaluate(`void (window.comparisonViewer = ${element(viewer)})`);
+  await browser.wait(`${element(compare)}?.textContent === "Compare with v1"`);
+  await browser.click(compare);
+  const entered = await browser.text(compare);
+  assert.equal(entered, "Exit comparison");
+  await browser.wait(
+    `!${element(shown)}?.textContent.includes('Preparing comparison')`,
+  );
+  const active = await browser.text(shown);
+  assert.doesNotMatch(active, /Could not compare these versions/);
+  await browser.click(compare);
+  const exited = await browser.text(compare);
+  assert.equal(exited, "Compare with v1");
+  const sameFrame = await browser.evaluate(
+    `window.comparisonViewer === ${element(viewer)}`,
+  );
+  assert.equal(sameFrame, true);
+
   await browser.click(`${history} li:last-child button`);
   await browser.wait(element(version(1)));
+  const canCompareFirst = await browser.evaluate(`!!${element(compare)}`);
+  assert.equal(canCompareFirst, false);
   const browsing = await browser.evaluate("location.pathname");
   assert.equal(browsing, latest);
   await browser.click(back);
@@ -258,9 +281,14 @@ it("opens a stored call's published version from Transcript and Steps without lo
   await expectPublished("latest", 2);
 
   await browser.click(back);
-  await browser.wait(`${widthInput}?.value === "7"`);
+  await browser.wait(element(editParameters));
   const returned = await browser.evaluate("location.pathname");
   assert.equal(returned, latest);
+  const parametersOpen = await browser.evaluate(
+    `${element(editParameters)}.getAttribute('aria-expanded') === 'true'`,
+  );
+  if (!parametersOpen) await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "7"`);
   assert.deepEqual(server.errors, []);
   const unexpected = browser.errors.filter(
     (error) =>

@@ -1,5 +1,5 @@
 import { CloseIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import type { Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { revisionChanges } from "./cad-revision.ts";
@@ -10,6 +10,7 @@ export function VersionHistory({
   rows,
   shown,
   sources,
+  comparison,
   onChoose,
   onClose,
 }: {
@@ -17,6 +18,7 @@ export function VersionHistory({
   rows: readonly Revision[];
   shown: string | undefined;
   sources: ReadonlyMap<string, string>;
+  comparison: ReactNode;
   onChoose: (row: Revision) => void;
   onClose: () => void;
 }) {
@@ -61,6 +63,7 @@ export function VersionHistory({
               after={sources.get(row.task)}
               current={row.task === current}
               shown={row.task === shown}
+              comparison={row.task === shown ? comparison : null}
               onChoose={onChoose}
             />
           );
@@ -79,6 +82,7 @@ function HistoryRow({
   after,
   current,
   shown,
+  comparison,
   onChoose,
 }: {
   row: Revision;
@@ -87,6 +91,7 @@ function HistoryRow({
   after: string | undefined;
   current: boolean;
   shown: boolean;
+  comparison: ReactNode;
   onChoose: (row: Revision) => void;
 }) {
   const { t } = useMessages(messages);
@@ -121,6 +126,7 @@ function HistoryRow({
           version={previous.version}
           changes={changes}
           unavailable={before === "" || after === ""}
+          comparison={comparison}
         />
       )}
     </li>
@@ -152,15 +158,18 @@ function VersionChanges({
   version,
   changes,
   unavailable,
+  comparison,
 }: {
   version: number;
   changes: Changes | undefined;
   unavailable: boolean;
+  comparison: ReactNode;
 }) {
   const { t } = useMessages(messages);
   return (
     <div className={styles.revisionChanges}>
       <p>{t("changesSince", version)}</p>
+      {comparison}
       {!changes && (
         <p role="status">{t(unavailable ? "changesUnavailable" : "loading")}</p>
       )}

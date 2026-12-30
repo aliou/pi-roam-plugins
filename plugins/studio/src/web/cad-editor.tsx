@@ -14,6 +14,7 @@ import {
 import type { Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { Project } from "../project.ts";
+import type { CadComparison } from "./cad-comparison.ts";
 import { CadDownloads } from "./cad-downloads.tsx";
 import {
   type CadInputs,
@@ -22,12 +23,15 @@ import {
   parameterKey,
 } from "./cad-draft.ts";
 import { changeName } from "./change-composer.ts";
+import { useCompile } from "./compile.ts";
 import styles from "./pane.module.css";
 import { PaneViewer } from "./pane-viewer.tsx";
+import { useCadComparison } from "./use-cad-comparison.ts";
 import { useCadPreview } from "./use-cad-preview.ts";
 
 export function CadEditor({
   project,
+  comparison,
   name,
   header,
   apply,
@@ -39,6 +43,7 @@ export function CadEditor({
   onSaved,
 }: {
   project: Project;
+  comparison: CadComparison | null;
   name: string;
   header: (actions: ReactNode) => ReactNode;
   apply:
@@ -57,8 +62,14 @@ export function CadEditor({
   onSaved: (revision: Revision) => void;
 }) {
   const { t } = useMessages(messages);
-  const preview = useCadPreview(project, inputs);
+  const compile = useCompile();
+  const preview = useCadPreview(compile, project, inputs);
   const { draft, valid, failed, current, pending } = preview;
+  const savedParts =
+    current && valid?.project === project && !valid.modified
+      ? valid.output.parts
+      : null;
+  const wipe = useCadComparison(comparison, savedParts, compile);
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -187,6 +198,7 @@ export function CadEditor({
         <PaneViewer
           source=""
           parts={valid.output.parts}
+          comparison={wipe ?? null}
           menusBlocked={open}
           onSelectPart={setPicked}
           onOpenParameters={canEdit ? () => showParameters(true) : undefined}
@@ -195,6 +207,17 @@ export function CadEditor({
             setFocusParts(() => focus);
           }}
         />
+      )}
+      {comparison && !wipe && valid && (
+        <div className={`${styles.stageStatus} ${styles.compareStatus}`}>
+          <p role="status">
+            {t(
+              wipe === null || failed
+                ? "comparisonFailed"
+                : "loadingComparison",
+            )}
+          </p>
+        </div>
       )}
       {!valid && (
         <div className={styles.stageStatus}>

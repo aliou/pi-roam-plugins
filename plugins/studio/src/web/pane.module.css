@@ -249,6 +249,11 @@
 .revisionChanges p {
   margin: 0 0 4px;
 }
+.revisionChanges > button {
+  background: var(--semantic-color-background-surface);
+  border-color: var(--semantic-color-border-secondary);
+  margin-block-end: 6px;
+}
 .revisionChanges details,
 .revisionChanges .fileChange {
   border-top: 1px solid var(--semantic-color-border-secondary);
@@ -339,6 +344,17 @@
   background: var(--semantic-color-background-surface);
   border-color: var(--semantic-color-border-secondary);
   pointer-events: auto;
+}
+.compareStatus {
+  align-content: start;
+  padding-block-start: 50px;
+}
+.compareStatus p {
+  background: var(--semantic-color-background-surface);
+  border: 1px solid var(--semantic-color-border-secondary);
+  border-radius: 8px;
+  margin: 0;
+  padding: 5px 9px;
 }
 :where(.stageStatus) .error {
   max-block-size: min(12rem, 40vh);

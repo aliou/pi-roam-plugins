@@ -32,6 +32,7 @@ import { Library, type Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
 import { readProject } from "../project.ts";
+import { previousSavedRevision, readCadComparison } from "./cad-comparison.ts";
 import {
   type CadInputs,
   draftInputs,
@@ -196,6 +197,10 @@ function DesignPane({
   const library = useLibrary(session);
   const composer = useChangeComposer(session, conversation);
   const [selected, select] = useState("");
+  const [comparison, compare] = useState<{
+    left: string;
+    right: string;
+  } | null>(null);
   const [panel, showPanel] = useState<"history" | "parameters" | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, CadInputs>>(
     () => new Map(),
@@ -210,12 +215,20 @@ function DesignPane({
     [artifact, revisions],
   );
   const latest = rows.at(-1);
-  const row = displayedRevision(rows, pinnedTask ?? selected);
+  const row = displayedRevision(
+    rows,
+    pinnedTask ?? comparison?.right ?? selected,
+  );
   const readOnly =
     pinnedTask !== undefined ||
     historyOpen ||
     (row !== undefined && row !== latest);
-  const previous = historyOpen && row ? rows[rows.indexOf(row) - 1] : undefined;
+  const previous =
+    !historyOpen || !row
+      ? undefined
+      : comparison
+        ? rows.find(({ task }) => task === comparison.left)
+        : previousSavedRevision(rows, row);
   const sources = useRevisionSources(
     library?.can.read,
     row?.task,
@@ -223,6 +236,7 @@ function DesignPane({
     historyOpen ? rows : undefined,
   );
   const source = row && sources.get(row.task);
+  const before = previous && sources.get(previous.task);
   useLayoutEffect(() => {
     if (
       panel ||
@@ -245,6 +259,14 @@ function DesignPane({
       return { error: String(error) };
     }
   }, [source]);
+  const project = design?.project;
+  const pair = useMemo(
+    () =>
+      before && previous && row && project
+        ? readCadComparison({ row: previous, source: before }, { row, project })
+        : null,
+    [before, previous, row, project],
+  );
   const apply =
     row && !readOnly && send
       ? async (edits: ParameterEdit[]) => {
@@ -278,12 +300,20 @@ function DesignPane({
         }
       : undefined;
 
+  function exitComparison() {
+    if (!pinnedTask && comparison && comparison.right !== latest?.task)
+      select(comparison.right);
+    compare(null);
+  }
+
   function closeHistory() {
+    exitComparison();
     showPanel(null);
     version.current?.focus();
   }
 
   function backToEditing() {
+    compare(null);
     if (pinnedTask) {
       showPanel(null);
       go(artifact);
@@ -306,7 +336,7 @@ function DesignPane({
             aria-haspopup="dialog"
             aria-controls={historyOpen ? historyId : undefined}
             aria-expanded={historyOpen}
-            onClick={() => showPanel(historyOpen ? null : "history")}
+            onClick={historyOpen ? closeHistory : () => showPanel("history")}
           >
             v{row.version}
           </button>
@@ -317,7 +347,7 @@ function DesignPane({
   }
 
   const name = row ? `${row.title}-v${row.version}` : "";
-  const { project, plate, error } = design ?? {};
+  const { plate, error } = design ?? {};
   const scene = plate?.source ?? source;
   return (
     <section className={styles.pane} style={paneInsets}>
@@ -325,6 +355,7 @@ function DesignPane({
         <CadEditor
           key={row.task}
           project={project}
+          comparison={comparison ? pair : null}
           name={name}
           header={header}
           apply={apply}
@@ -407,7 +438,29 @@ function DesignPane({
           rows={rows}
           shown={row?.task}
           sources={sources}
+          comparison={
+            pair && (
+              <button
+                type="button"
+                onClick={
+                  comparison
+                    ? exitComparison
+                    : () =>
+                        compare({
+                          left: pair.left.row.task,
+                          right: pair.right.row.task,
+                        })
+                }
+              >
+                {comparison
+                  ? t("exitComparison")
+                  : t("compareVersion", pair.left.row.version)}
+              </button>
+            )
+          }
           onChoose={(chosen) => {
+            if (comparison && chosen.task === comparison.right) return;
+            compare(null);
             if (!pinnedTask) select(chosen === latest ? "" : chosen.task);
             else if (chosen.task !== pinnedTask) {
               showPanel(null);

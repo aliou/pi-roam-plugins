@@ -5,6 +5,8 @@ export const themeTokens = {
   hover: "background-fill-secondary-hover",
   text: "text-primary",
   muted: "text-secondary",
+  positive: "text-positive",
+  negative: "text-negative",
   border: "border-secondary",
   grid: "border-primary",
   axis: "text-warning",

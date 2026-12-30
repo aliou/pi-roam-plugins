@@ -242,6 +242,10 @@ export function createViewerControls(cad: boolean, actions: Actions) {
     mount() {
       host.hidden = false;
     },
+    setComparing(comparing: boolean) {
+      if (comparing) close(false);
+      host.hidden = comparing;
+    },
     dispose() {
       document.removeEventListener("pointerdown", dismiss);
     },

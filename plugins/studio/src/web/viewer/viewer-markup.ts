@@ -22,7 +22,13 @@ function trigger(
   return `<button type="button" class="icon" id="${id}-trigger" aria-label="${label}" title="${label}" aria-controls="${id}-panel" aria-expanded="false">${icon(id)}</button>`;
 }
 
-export const viewerMarkup = `<div id="viewer-controls" hidden>
+export const viewerMarkup = `<div id="cad-wipe" class="wipe" hidden>
+  <div class="wipe-versions"><div><span id="wipe-earlier"></span></div><div><span id="wipe-selected"></span></div></div>
+  <div id="wipe-divider" class="wipe-divider" role="slider" tabindex="0" aria-label="Version comparison divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 8-4 4 4 4m6-8 4 4-4 4"/></svg>
+  </div>
+</div>
+<div id="viewer-controls" hidden>
   <div class="tools" role="group" aria-label="Viewer controls">
     ${trigger("views", "Views")}
     ${trigger("explode", "Explode")}
@@ -111,6 +117,71 @@ export const viewerStyles = `
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; overflow: hidden; }
 .stage { position: relative; width: 100%; height: 100%; }
+.wipe {
+  position: absolute;
+  inset: var(--tools-top) 0 0;
+  pointer-events: none;
+}
+.wipe::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--wipe-split);
+  width: 1px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+.wipe-versions {
+  position: absolute;
+  inset: 10px 0 auto;
+  display: grid;
+  grid-template-columns: var(--wipe-split) minmax(0, 1fr);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wipe-versions > div {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+.wipe-versions > div:first-child { justify-content: flex-end; }
+.wipe-versions span {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-inline: 8px;
+  padding: 4px 8px;
+  background: var(--surface);
+}
+.wipe-versions span::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--positive);
+}
+#wipe-earlier::before { background: var(--negative); }
+.wipe-divider {
+  position: absolute;
+  top: 74%;
+  left: clamp(20px, var(--wipe-split), calc(100% - 20px));
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--text) 12%, transparent);
+  cursor: ew-resize;
+  touch-action: none;
+  pointer-events: auto;
+}
+.wipe-divider:hover { background: var(--hover); }
+.wipe-divider svg { pointer-events: none; }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 canvas:active { cursor: grabbing; }
 .status { position: absolute; inset: 0; display: grid; place-items: center; white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; text-align: center; color: var(--muted, CanvasText); pointer-events: none; }

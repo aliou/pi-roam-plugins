@@ -20,7 +20,9 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons";
+import type { CadWipe } from "../cad-comparison.ts";
 import { createCadInspection } from "./cad-inspection.ts";
+import { renderCadWipe } from "./cad-wipe.ts";
 import {
   partsProjectionInset,
   setPartsProjection,
@@ -35,6 +37,7 @@ import { createPartVisibility } from "./part-visibility.ts";
 import { createViewerControls } from "./viewer-controls.ts";
 import { viewerMarkup, viewerStyles } from "./viewer-markup.ts";
 import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
+import { createWipeDivider } from "./wipe-divider.ts";
 
 export type ViewerChrome = {
   floatingChrome: boolean;
@@ -60,6 +63,7 @@ export async function mount(
     parameters: false,
     menusBlocked: false,
   },
+  comparison: CadWipe | null = null,
 ) {
   const status = document.getElementById("status");
   const cad = input !== undefined;
@@ -96,6 +100,16 @@ export async function mount(
     runtime?.setParameters(cad && chrome.parameters);
     runtime?.setMenusBlocked(chrome.menusBlocked);
   }
+  function showComparison(next: CadWipe | null) {
+    if (!runtime) return;
+    try {
+      runtime.replaceComparison(next);
+      if (status) status.hidden = true;
+    } catch {
+      runtime.replaceComparison(null);
+      report(new Error("Could not compare these versions."));
+    }
+  }
   try {
     applyCssTheme(theme);
     applyChrome(chrome);
@@ -107,8 +121,11 @@ export async function mount(
         runtime?.applyGraphics(theme.graphics);
       }
       if (event.data?.chrome) applyChrome(event.data.chrome);
-      if (cad && event.data?.parts !== undefined) showParts(event.data.parts);
       if (event.data === "ad.studio.focus-parts") runtime?.focusParts();
+      if (!cad) return;
+      if (event.data?.comparison === null) showComparison(null);
+      if (event.data?.parts !== undefined) showParts(event.data.parts);
+      if (event.data?.comparison) showComparison(event.data.comparison);
     }
     window.addEventListener("message", receive);
     window.addEventListener(
@@ -118,6 +135,7 @@ export async function mount(
     );
     if (cad) {
       showParts(input);
+      if (comparison) showComparison(comparison);
       return;
     }
     const model = await loadScene(bundle, source);
@@ -248,17 +266,32 @@ function showScene(
   let autoFit: { direction: Vector3; padding: number } | undefined;
   let aiming = false;
   let partsInset = 0;
+  let comparison: {
+    left: Object3D;
+    right: Object3D;
+    bounds: Box3;
+    center: Vector3;
+    radius: number;
+  } | null = null;
+  const divider = cad ? createWipeDivider(drawWipe) : null;
+
+  function drawWipe() {
+    if (comparison && divider)
+      renderCadWipe(renderer, scene, camera, comparison, divider.fraction);
+  }
 
   function render() {
     setPartsProjection(camera, partsInset);
-    updateCameraDepth(camera, controls.target, center, radius);
+    const framing = comparison ?? { bounds, center, radius };
+    updateCameraDepth(camera, controls.target, framing.center, framing.radius);
     grid.place(
       controls.target,
       camera.position.distanceTo(controls.target),
-      radius,
-      bounds.min.y,
+      framing.radius,
+      framing.bounds.min.y,
     );
-    renderer.render(scene, camera);
+    if (comparison) drawWipe();
+    else renderer.render(scene, camera);
   }
 
   function measurePartsInset() {
@@ -342,14 +375,17 @@ function showScene(
   }
 
   function fitVisible(direction: Vector3, padding: number, animate: boolean) {
-    const box = visibleBounds();
+    const box = comparison?.bounds ?? visibleBounds();
     const sphere = (box.isEmpty() ? bounds : box).getBoundingSphere(
       new Sphere(),
     );
     const distance =
       (Math.max(sphere.radius, 1e-6) * padding) /
       Math.sin(fitAngle(camera.aspect));
-    controls.maxDistance = Math.max(radius * 100, distance * 2);
+    controls.maxDistance = Math.max(
+      (comparison?.radius ?? radius) * 100,
+      distance * 2,
+    );
     controls.minDistance = distance / 100;
     autoFit = { direction, padding };
     motion.move(
@@ -512,7 +548,7 @@ function showScene(
         fitVisible(camera.position.clone().sub(controls.target), 1.12, true);
         break;
       case "escape":
-        if (!ui.close(true)) select("");
+        if (!comparison && !ui.close(true)) select("");
         break;
       case "+":
         controls.dollyIn(0.85);
@@ -541,6 +577,7 @@ function showScene(
     const start = down;
     down = undefined;
     if (
+      comparison ||
       !start ||
       start.id !== event.pointerId ||
       Math.hypot(start.x - event.clientX, start.y - event.clientY) > 5
@@ -610,6 +647,7 @@ function showScene(
     scene.remove(root);
     disposeModel(root);
     ({ root, parts } = next);
+    root.visible = comparison === null;
     scene.add(root);
     bounds.getCenter(center);
     radius = Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1);
@@ -620,6 +658,54 @@ function showScene(
     if (autoFit) fitVisible(autoFit.direction, autoFit.padding, true);
   }
 
+  function removeComparison() {
+    if (!comparison) return;
+    const { left, right } = comparison;
+    scene.remove(left, right);
+    disposeModel(left);
+    disposeModel(right);
+    comparison = null;
+  }
+
+  function replaceComparison(wipe: CadWipe | null) {
+    if (!divider) return;
+    const direction = camera.position.clone().sub(controls.target);
+    if (!wipe) {
+      if (!comparison) return;
+      removeComparison();
+      root.visible = true;
+      divider.hide();
+      ui.setComparing(false);
+      fitVisible(direction, homePadding, false);
+      return;
+    }
+    const left = loadParts(wipe.left.parts).root;
+    let right: Object3D | undefined;
+    try {
+      right = loadParts(wipe.right.parts).root;
+      const bounds = modelBounds(left).union(modelBounds(right));
+      removeComparison();
+      comparison = {
+        left,
+        right,
+        bounds,
+        center: bounds.getCenter(new Vector3()),
+        radius: Math.max(bounds.getBoundingSphere(new Sphere()).radius, 0.1),
+      };
+    } catch (error) {
+      disposeModel(left);
+      if (right) disposeModel(right);
+      throw error;
+    }
+    scene.add(left, right);
+    root.visible = false;
+    ui.setComparing(true);
+    projection.cancel();
+    partsInset = 0;
+    divider.show(wipe.left.version, wipe.right.version);
+    fitVisible(direction, homePadding, false);
+  }
+
   window.addEventListener(
     "pagehide",
     () => {
@@ -628,6 +714,7 @@ function showScene(
       projection.cancel();
       controls.dispose();
       ui.dispose();
+      removeComparison();
       disposeModel(root);
       disposeModel(grid.mesh);
       disposeModel(outline);
@@ -638,6 +725,7 @@ function showScene(
   return {
     applyGraphics,
     replaceParts,
+    replaceComparison,
     setParameters: ui.setParameters,
     setMenusBlocked: ui.setMenusBlocked,
     focusParts: ui.focusParts,
