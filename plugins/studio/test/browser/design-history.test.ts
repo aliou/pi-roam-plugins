@@ -442,6 +442,7 @@ for (const layout of ["each", "one"] as const) {
       await browser.wait(
         `${onDesign(first.artifact)} && ${element(version(1))}?.textContent === "v1"`,
       );
+      await settleSplit(browser, element(version(1)));
       await browser.click(version(1));
       await browser.click(latestChoice);
       await browser.wait(element(editParameters));
@@ -598,6 +599,7 @@ it("keeps Latest editable after leaving a pinned current revision and applying",
     await openDesignSession(t, "initial");
   await disableViewerWebgl(browser);
   await openPublished();
+  await settleSplit(browser, element(version(1)));
   await browser.click(version(1));
   const canEditPinned = await browser.evaluate(`!!${element(editParameters)}`);
   assert.equal(canEditPinned, false);
