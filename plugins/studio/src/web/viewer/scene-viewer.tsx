@@ -8,16 +8,20 @@ import {
 } from "react";
 import type { CadPart } from "../../cad-output.ts";
 import { Frame } from "../../frame.ts";
+import type { ViewerChrome } from "./scene-frame.ts";
 import { validSceneLabel } from "./scene-label.ts";
 import { type ViewerTheme, watchViewerTheme } from "./viewer-theme.ts";
 
 type ViewerProps = {
   source: string;
   parts?: CadPart[];
+  floatingChrome?: boolean;
+  onOpenParameters?: () => void;
   onSelectPart?: (id: string | null) => void;
 };
 
-export function SceneViewer({ source, parts, onSelectPart }: ViewerProps) {
+export function SceneViewer(props: ViewerProps) {
+  const { source, parts } = props;
   const cad = parts !== undefined;
   const [input, setInput] = useState({ source, cad, attempt: 0 });
   if (input.source !== source || input.cad !== cad)
@@ -25,9 +29,7 @@ export function SceneViewer({ source, parts, onSelectPart }: ViewerProps) {
   return (
     <Runtime
       key={input.attempt}
-      source={source}
-      parts={parts}
-      onSelectPart={onSelectPart}
+      {...props}
       retry={() => setInput({ source, cad, attempt: input.attempt + 1 })}
     />
   );
@@ -36,18 +38,25 @@ export function SceneViewer({ source, parts, onSelectPart }: ViewerProps) {
 function Runtime({
   source,
   parts,
+  floatingChrome = false,
+  onOpenParameters,
   onSelectPart,
   retry,
 }: ViewerProps & { retry: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [failed, fail] = useState(false);
+  const parameters = parts !== undefined && onOpenParameters !== undefined;
+  const openParameters = useEffectEvent(() => {
+    if (parameters) onOpenParameters?.();
+  });
   const select = useEffectEvent((id: string | null) => onSelectPart?.(id));
   const isCurrentPart = useEffectEvent(
     (id: string) => !parts || parts.some((part) => part.id === id),
   );
   const readyFrame = useRef<Window | null>(null);
   const start = useEffectEvent((child: Window, theme: ViewerTheme) => {
-    child.postMessage({ scene: source, parts, theme }, "*");
+    const chrome: ViewerChrome = { floatingChrome, parameters };
+    child.postMessage({ scene: source, parts, theme, chrome }, "*");
   });
   const [url, setUrl] = useState<string>();
   useLayoutEffect(() => {
@@ -67,6 +76,13 @@ function Runtime({
         readyFrame.current = child;
         start(child, theme);
       }
+      if (
+        readyFrame.current === child &&
+        event.data === "ad.studio.open-parameters"
+      ) {
+        openParameters();
+        return;
+      }
       const id: unknown = event.data?.selectedPart;
       if (
         readyFrame.current &&
@@ -85,6 +101,10 @@ function Runtime({
   useLayoutEffect(() => {
     if (parts !== undefined) readyFrame.current?.postMessage({ parts }, "*");
   }, [parts]);
+  useLayoutEffect(() => {
+    const chrome: ViewerChrome = { floatingChrome, parameters };
+    readyFrame.current?.postMessage({ chrome }, "*");
+  }, [floatingChrome, parameters]);
   const hold = useHeld(Frame, {}, []);
   const plain = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(plain);
@@ -115,6 +135,7 @@ function Runtime({
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
       src={url}
+      data-studio-floating-chrome={floatingChrome ? "" : undefined}
       style={{
         border: 0,
         display: "block",

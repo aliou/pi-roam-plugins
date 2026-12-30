@@ -11,7 +11,7 @@ export function frameDocument() {
       if(event.source!==parent || typeof event.data?.scene!=="string") return;
       window.removeEventListener("message",accept);
       parent.postMessage("ad.studio.accepted","*");
-      SceneFrame.mount(${args},event.data.scene,event.data.parts,event.data.theme);
+      SceneFrame.mount(${args},event.data.scene,event.data.parts,event.data.theme,event.data.chrome);
     });
     parent.postMessage("ad.studio.ready","*");`,
   ).replaceAll("<", "\\u003c");

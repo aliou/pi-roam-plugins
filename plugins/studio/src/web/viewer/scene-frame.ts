@@ -36,6 +36,8 @@ import { createViewerControls } from "./viewer-controls.ts";
 import { viewerMarkup, viewerStyles } from "./viewer-markup.ts";
 import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
 
+export type ViewerChrome = { floatingChrome: boolean; parameters: boolean };
+
 export function install(nonce: string) {
   const style = document.createElement("style");
   style.nonce = nonce;
@@ -49,6 +51,7 @@ export async function mount(
   source: string,
   input: unknown,
   theme: ViewerTheme,
+  chrome: ViewerChrome = { floatingChrome: false, parameters: false },
 ) {
   const status = document.getElementById("status");
   const cad = input !== undefined;
@@ -65,6 +68,7 @@ export async function mount(
       if (runtime) runtime.replaceParts(model);
       else {
         runtime = showScene(model, model.parts);
+        runtime.setParameters(chrome.parameters);
         runtime.applyGraphics(theme.graphics);
         parent.postMessage({ selectedPart: null }, "*");
       }
@@ -73,8 +77,17 @@ export async function mount(
       report(error);
     }
   }
+  function applyChrome(next: ViewerChrome) {
+    chrome = next;
+    document.documentElement.toggleAttribute(
+      "data-studio-floating-chrome",
+      chrome.floatingChrome,
+    );
+    runtime?.setParameters(cad && chrome.parameters);
+  }
   try {
     applyCssTheme(theme);
+    applyChrome(chrome);
     function receive(event: MessageEvent) {
       if (event.source !== parent) return;
       if (event.data?.theme) {
@@ -82,6 +95,7 @@ export async function mount(
         applyCssTheme(theme);
         runtime?.applyGraphics(theme.graphics);
       }
+      if (event.data?.chrome) applyChrome(event.data.chrome);
       if (cad && event.data?.parts !== undefined) showParts(event.data.parts);
     }
     window.addEventListener("message", receive);
@@ -349,6 +363,7 @@ function showScene(
     top: () => fitVisible(new Vector3(0, 1, 0.000001), homePadding, true),
     front: () => fitVisible(new Vector3(0, 0, 1), homePadding, true),
     right: () => fitVisible(new Vector3(1, 0, 0), homePadding, true),
+    openParameters: () => parent.postMessage("ad.studio.open-parameters", "*"),
     pick: select,
     show: showAll,
     hide(id) {
@@ -608,5 +623,5 @@ function showScene(
     },
     { once: true },
   );
-  return { applyGraphics, replaceParts };
+  return { applyGraphics, replaceParts, setParameters: ui.setParameters };
 }

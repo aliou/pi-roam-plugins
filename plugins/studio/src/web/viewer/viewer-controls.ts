@@ -11,6 +11,7 @@ type Actions = {
   top: () => void;
   front: () => void;
   right: () => void;
+  openParameters: () => void;
   pick: (id: string) => void;
   hide: (id: string) => void;
   isolate: (id: string) => void;
@@ -156,6 +157,12 @@ export function createViewerControls(cad: boolean, actions: Actions) {
   const selectedSize = node<HTMLOutputElement>("selected-size");
   const sizeRow = node("selected-size-row");
   const visibilityActions = node("visibility-actions");
+  const parameterActions = node("parameter-actions");
+  node("open-parameters").onclick = () => {
+    if (active?.name !== "parts" || parameterActions.hidden) return;
+    close(false);
+    actions.openParameters();
+  };
   const showAll = node("show");
   const exitIsolation = node("exit-isolation");
   exitIsolation.onclick = actions.exitIsolation;
@@ -243,6 +250,9 @@ export function createViewerControls(cad: boolean, actions: Actions) {
       return active?.name === "parts"
         ? active.panel.getBoundingClientRect()
         : undefined;
+    },
+    setParameters(enabled: boolean) {
+      parameterActions.hidden = !enabled;
     },
     reset() {
       explode.value = "0";

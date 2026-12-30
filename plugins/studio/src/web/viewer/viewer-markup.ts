@@ -85,6 +85,9 @@ export const viewerMarkup = `<div id="viewer-controls" hidden>
       <button type="button" id="exit-isolation" hidden>Exit isolation</button>
       <button type="button" id="show" hidden>Show all</button>
     </div>
+    <div class="details" id="parameter-actions" hidden>
+      <button type="button" id="open-parameters" aria-haspopup="dialog">Parameters</button>
+    </div>
   </section>
 </div>`;
 
@@ -94,8 +97,14 @@ export const viewerStyles = `
   font: 13px/1.35 system-ui, sans-serif;
   color: var(--text, CanvasText);
   background: var(--canvas, Canvas);
-  --tools-top: 52px;
+  --tools-top: 8px;
+  --tools-bottom: 8px;
   --tools-side: 8px;
+  --tools-popup-offset: 44px;
+}
+:root[data-studio-floating-chrome] {
+  --tools-top: 52px;
+  --tools-bottom: 64px;
 }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; overflow: hidden; }
@@ -135,9 +144,9 @@ kbd { color: var(--muted, CanvasText); padding: 0 4px; border: 1px solid var(--b
 .icon { display: grid; place-items: center; width: 28px; padding: 0; }
 .divider { height: 15px; width: 1px; background: var(--border, ButtonBorder); margin: 0 2px; }
 .panel {
-  top: calc(var(--tools-top) + 44px);
+  top: calc(var(--tools-top) + var(--tools-popup-offset));
   width: min(288px, calc(100% - 2 * var(--tools-side)));
-  max-height: max(0px, calc(100dvh - var(--tools-top) - 108px));
+  max-height: max(0px, calc(100dvh - var(--tools-top) - var(--tools-popup-offset) - var(--tools-bottom)));
   overflow: auto;
   padding: 8px;
   overscroll-behavior: contain;
