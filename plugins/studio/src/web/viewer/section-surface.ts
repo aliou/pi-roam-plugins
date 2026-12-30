@@ -1,6 +1,6 @@
 import {
   BufferGeometry,
-  Color,
+  type Color,
   Float32BufferAttribute,
   LineBasicMaterial,
   LineSegments,
@@ -20,7 +20,7 @@ export function createSectionSurface(
   );
   contour.renderOrder = 2;
   const uniforms = {
-    surfaceColor: { value: new Color() },
+    surfaceColor: { value: object.material.color.clone() },
     spacing: { value: radius / 37 },
     opacity: { value: 1 },
   };
@@ -98,9 +98,9 @@ export function createSectionSurface(
       );
       update(lines, faces);
     },
-    setColor(color: Color) {
-      contour.material.color.copy(color).multiplyScalar(0.27);
-      uniforms.surfaceColor.value.copy(color);
+    highlight(color: Color | null) {
+      contour.material.color.copy(color ?? object.material.color);
+      if (!color) contour.material.color.multiplyScalar(0.27);
     },
     display(ghosted: boolean) {
       material.transparent = ghosted;

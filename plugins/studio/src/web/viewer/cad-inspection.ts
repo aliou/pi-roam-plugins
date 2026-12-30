@@ -93,7 +93,7 @@ export function createCadInspection() {
 
   function drawOutlines() {
     const regularOpacity = ghosted ? 0.32 : 0.65;
-    for (const [id, { part }] of layout) {
+    for (const [id, { part, section }] of layout) {
       const { object, outline } = part;
       const active = id === selected;
       outline.visible = active || showEdges;
@@ -101,6 +101,7 @@ export function createCadInspection() {
       if (active) outline.material.color.copy(selectionColor);
       else
         outline.material.color.copy(object.material.color).multiplyScalar(0.22);
+      section.highlight(active ? selectionColor : null);
     }
   }
 
@@ -133,13 +134,11 @@ export function createCadInspection() {
           const angle = (index * 2 * Math.PI) / parts.length;
           direction.set(Math.cos(angle), 0, Math.sin(angle));
         }
-        const section = createSectionSurface(part.object, radius);
-        section.setColor(part.object.material.color);
         layout.set(part.id, {
           part,
           box,
           direction: direction.normalize(),
-          section,
+          section: createSectionSurface(part.object, radius),
         });
       }
       positionParts();

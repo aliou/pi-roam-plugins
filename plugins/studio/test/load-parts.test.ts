@@ -4,7 +4,10 @@ import {
   Box3,
   BufferGeometry,
   Color,
+  ConeGeometry,
   ExtrudeGeometry,
+  LineBasicMaterial,
+  LineSegments,
   Path,
   Raycaster,
   Shape,
@@ -233,6 +236,48 @@ it("keeps the selected outline visible when model edges are hidden", () => {
   inspection.highlight("", selection);
 
   assert.equal(outline.visible, false);
+});
+
+it("marks the section contour when the selected part's crease edges are clipped away", () => {
+  const cone = new ConeGeometry(5, 10, 32).rotateX(Math.PI / 2).toNonIndexed();
+  const positions = Float32Array.from(
+    cone.getAttribute("position").array,
+    (value) => Math.round(value * 1e5) / 1e5,
+  );
+  const input = part(positions);
+  const { root, parts } = loadParts([input]);
+  const [model] = parts;
+  assert.ok(model);
+  const bounds = new Box3().setFromObject(root);
+  const inspection = createCadInspection();
+  inspection.setParts(parts, bounds, bounds.getCenter(new Vector3()), 8);
+  const selection = new Color("#5789d2");
+  inspection.highlight(input.id, selection);
+
+  inspection.clip(true, "z", 50, true);
+
+  const edges = model.outline.geometry.getAttribute("position");
+  const endpoint = new Vector3();
+  assert.ok(edges.count > 0);
+  for (let i = 0; i < edges.count; i++) {
+    endpoint.fromBufferAttribute(edges, i);
+    assert.equal(inspection.includes(endpoint), false);
+  }
+  assert.equal(inspection.cutFaces().length, 1);
+  const contour = model.object.children.find(
+    (child) => child instanceof LineSegments && child !== model.outline,
+  );
+  assert.ok(contour instanceof LineSegments);
+  assert.equal(contour.visible, true);
+  assert.ok(contour.material instanceof LineBasicMaterial);
+  assert.equal(contour.material.color.getHexString(), "5789d2");
+  assert.equal(model.object.material.color.getHexString(), "1256ab");
+
+  inspection.highlight("", selection);
+  assert.equal(
+    contour.material.color.getHex(),
+    new Color(input.color).multiplyScalar(0.27).getHex(),
+  );
 });
 
 it("rejects duplicate IDs so picking identifies exactly one part", () => {
