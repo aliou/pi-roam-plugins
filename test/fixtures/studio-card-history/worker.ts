@@ -59,6 +59,21 @@ export default defineFacet((host) => {
       const store = scope.get(Store, {});
       return {
         seed: (options, ctx) => seed(harness, store, options, ctx),
+        advance: async (base, ctx) => {
+          const { row } = await store.save(
+            {
+              task: "competing",
+              draft: {
+                artifact: base.artifact,
+                base: base.version,
+                title: base.title,
+                source: source(8),
+              },
+            },
+            ctx,
+          );
+          return row;
+        },
       };
     },
     { admit: () => constant(allow({})) },

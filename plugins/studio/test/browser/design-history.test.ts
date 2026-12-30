@@ -189,6 +189,12 @@ async function openDesignSession(
     path,
     publication,
     server,
+    advance: () =>
+      server.host.root(async (ctx) => {
+        const history = await ctx.get(CardHistory, { session });
+        assert.ok(history.advance);
+        return history.advance(publication, ctx);
+      }, context),
     openPublished: async () => {
       await page.open(path(["~side", ...pane, "revision", publication.task]));
       await browser.click(showSide);
@@ -529,10 +535,10 @@ it("exports the saved revision in comparison and restores the unsaved draft on e
   await browser.wait(`${widthInput}?.value === "7"`);
 });
 
-it("shows the saved revision when Apply finishes during a comparison", {
-  skip: BROWSER_SKIP,
-}, async (t) => {
-  const { browser, openLatest } = await openDesignSession(t);
+async function applyDuringComparison({
+  browser,
+  openLatest,
+}: Awaited<ReturnType<typeof openDesignSession>>) {
   await disableViewerWebgl(browser);
   await openLatest();
   await browser.click(version(2));
@@ -564,6 +570,14 @@ it("shows the saved revision when Apply finishes during a comparison", {
   await browser.click(version(2));
   await browser.click(compare);
   await browser.wait(element(exitComparison));
+}
+
+it("shows the saved revision when Apply finishes during a comparison", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const session = await openDesignSession(t);
+  const { browser } = session;
+  await applyDuringComparison(session);
   await browser.evaluate("window.releaseSave()");
 
   await browser.wait(
@@ -571,6 +585,28 @@ it("shows the saved revision when Apply finishes during a comparison", {
   );
   await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "7"`);
+});
+
+it("shows a refused Apply without leaving the active comparison", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const session = await openDesignSession(t, "latest");
+  const { browser } = session;
+  await applyDuringComparison(session);
+  const saved = await session.advance();
+  assert.equal(saved.version, 3);
+  await browser.evaluate("window.releaseSave()");
+
+  await browser.wait(`!${element(shown)}.textContent.includes('Saving')`);
+  const status = await browser.text(shown);
+  const comparingV2 = await browser.evaluate(
+    `Boolean(${element(exitComparison)} && ${element(version(2))})`,
+  );
+  assert.match(status, /Save failed/);
+  assert.equal(comparingV2, true);
+  await browser.click(exitComparison);
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "8"`);
 });
 
 async function openActiveViewer({

@@ -313,7 +313,7 @@ export function CadEditor({
           </div>
         </section>
       )}
-      {valid && status && (apply || saving) && (
+      {valid && status && (apply || saving || saveFailed) && (
         <p className={styles.previewStatus} role="status">
           {status}
         </p>
