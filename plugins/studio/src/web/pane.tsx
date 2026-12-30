@@ -1,10 +1,9 @@
 import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
-  plugin,
-  type RouteShape,
   useAction,
   useHeld,
   useMessages,
+  type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
 import {
   type SidePartProps,
@@ -27,7 +26,6 @@ import {
   SideItem,
   useWideSide,
 } from "../../../ui/src/contract.web.ts";
-import { studioPlugin } from "../../plugin.ts";
 import { Library, type Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
@@ -43,15 +41,10 @@ import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
 import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
+import { Pane, type PaneTarget } from "./pane-route.ts";
 import { VersionHistory } from "./version-history.tsx";
 import { SceneViewer } from "./viewer/scene-viewer.tsx";
 
-export const Pane = plugin(studioPlugin.name).sidePart<string>("pane");
-export const route: RouteShape<string> = {
-  parse: ([value, ...inner]) =>
-    value && /^[a-f0-9-]{36}$/.test(value) ? { value, inner } : undefined,
-  format: (value) => [value],
-};
 export function BuildIcon() {
   return (
     <svg
@@ -114,9 +107,18 @@ export function BuildName({
   session,
   value,
   onName,
-}: SideTabNameProps<string>) {
+}: SideTabNameProps<PaneTarget>) {
   const rows = useLibrary(session)?.data.manifest.revisions;
-  const title = rows?.findLast((row) => row.artifact === value)?.title;
+  const row =
+    typeof value === "string"
+      ? rows?.findLast((row) => row.artifact === value)
+      : value &&
+        rows?.find(
+          (row) => row.artifact === value.artifact && row.task === value.task,
+        );
+  const title =
+    row &&
+    (typeof value === "string" ? row.title : `${row.title} · v${row.version}`);
   useEffect(() => onName(title), [title, onName]);
   return null;
 }
@@ -142,13 +144,20 @@ export function BuildItems({ session }: SessionPlaceProps) {
     </SideGroup>
   );
 }
-export function BuildPane({ session, route }: SidePartProps<string>) {
+export function BuildPane({ session, route }: SidePartProps<PaneTarget>) {
   useWideSide();
+  const { t } = useMessages(messages);
+  const pinned = typeof route.value === "string" ? undefined : route.value;
+  const artifact =
+    typeof route.value === "string" ? route.value : pinned?.artifact;
+  if (!artifact) return <p role="status">{t("missing")}</p>;
   return (
     <DesignPane
-      key={`${session}:${route.value}`}
+      key={JSON.stringify([session, artifact, pinned?.task])}
       session={session}
-      artifact={route.value}
+      artifact={artifact}
+      pinnedTask={pinned?.task}
+      go={route.go}
     />
   );
 }
@@ -156,9 +165,13 @@ export function BuildPane({ session, route }: SidePartProps<string>) {
 function DesignPane({
   session,
   artifact,
+  pinnedTask,
+  go,
 }: {
   session: SessionId;
   artifact: string;
+  pinnedTask: string | undefined;
+  go: ViewRoute<PaneTarget>["go"];
 }) {
   const { t } = useMessages(messages);
   const library = useLibrary(session);
@@ -177,8 +190,11 @@ function DesignPane({
     [artifact, revisions],
   );
   const latest = rows.at(-1);
-  const row = displayedRevision(rows, selected);
-  const readOnly = historyOpen || (row !== undefined && row !== latest);
+  const row = displayedRevision(rows, pinnedTask ?? selected);
+  const readOnly =
+    pinnedTask !== undefined ||
+    historyOpen ||
+    (row !== undefined && row !== latest);
   const previous = historyOpen && row ? rows[rows.indexOf(row) - 1] : undefined;
   const sources = useRevisionSources(
     library?.can.read,
@@ -228,6 +244,11 @@ function DesignPane({
   }
 
   function backToEditing() {
+    if (pinnedTask) {
+      showPanel(null);
+      go(artifact);
+      return;
+    }
     focusTask.current = latest?.task;
     select("");
     showPanel(null);
@@ -337,7 +358,8 @@ function DesignPane({
             ) : (
               <p role="status">
                 {t(
-                  source === "" || (library && !row && !selected)
+                  source === "" ||
+                    (library && !row && (pinnedTask || !selected))
                     ? "missing"
                     : "loading",
                 )}
@@ -352,7 +374,13 @@ function DesignPane({
           rows={rows}
           shown={row?.task}
           sources={sources}
-          onChoose={(chosen) => select(chosen === latest ? "" : chosen.task)}
+          onChoose={(chosen) => {
+            if (!pinnedTask) select(chosen === latest ? "" : chosen.task);
+            else if (chosen.task !== pinnedTask) {
+              showPanel(null);
+              go({ artifact, task: chosen.task });
+            }
+          }}
           onClose={closeHistory}
         />
       )}

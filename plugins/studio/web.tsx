@@ -15,9 +15,9 @@ import {
   BuildItems,
   BuildName,
   BuildPane,
-  Pane,
-  route,
 } from "./src/web/pane.tsx";
+import { Pane, route } from "./src/web/pane-route.ts";
+
 export default defineFacet((_host, self) => {
   self.contribute(SessionParts, [
     sidePart({

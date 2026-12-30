@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import ui from "../../ui/web.tsx";
 import { DESIGN_TOOL } from "../src/contract.ts";
-import { Pane } from "../src/web/pane.tsx";
+import { Pane } from "../src/web/pane-route.ts";
 
 const artifact = "d18bbce8-a181-4d54-ae06-9da297ba1028";
 const call: ToolCall = {
@@ -68,7 +68,7 @@ for (const [colorScheme, surface] of [
     });
     await page.user.click(button);
 
-    assert.deepEqual(opened, [[Pane, artifact]]);
+    assert.deepEqual(opened, [[Pane, { artifact, task: "publisher" }]]);
     assert.equal(button.textContent, "SpacerStudio · 3D design");
   });
 }

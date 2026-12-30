@@ -1,5 +1,10 @@
 {
   "extends": "@earendil-works/pi-roam/tsconfig.plugin.json",
   "compilerOptions": { "module": "ESNext", "moduleResolution": "Bundler" },
-  "include": ["**/*.ts", "**/*.tsx", "../../cad/wasm.d.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../../cad/wasm.d.ts",
+    "../../test/fixtures/studio-card-history/*.ts"
+  ]
 }

@@ -4,7 +4,8 @@ import {
   type ToolCard,
   useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { BuildIcon, Pane } from "../pane.tsx";
+import { BuildIcon } from "../pane.tsx";
+import { Pane } from "../pane-route.ts";
 import styles from "./design-card.module.css";
 import { designCardState } from "./design-card-state.ts";
 import { messages } from "./messages.ts";
@@ -44,7 +45,7 @@ function DesignCard({ call }: { readonly call: ItemCall }) {
       <button
         className={styles.card}
         type="button"
-        onClick={() => side.open(Pane, state.artifact)}
+        onClick={() => side.open(Pane, state.target)}
       >
         {content}
       </button>

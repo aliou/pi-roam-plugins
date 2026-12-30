@@ -2,6 +2,12 @@
 
 What a test in this repository must prove, and how it is written. Applies to every `test/` folder; the runner is `node:test`, run with `pnpm test` from the repository root inside `nix develop`.
 
+## Studio browser tests
+
+Run `pnpm build`, then `pnpm --filter @aliou/pi-roam-studio test:browser` inside `nix develop`.
+Set `CHROMIUM_BIN` to a local Chromium or Chrome executable if Roam's test runner cannot find one.
+The browser suite is separate from `pnpm test` and uses an isolated Roam server, not a live Pi.
+
 ## What a test proves
 
 A test is evidence only if it can fail. For every test, answer: **if the behavior it names broke, would this test fail?** Mutate the code in your head — wrong value, skipped side effect, swallowed error. If the test still passes, delete or rewrite it.

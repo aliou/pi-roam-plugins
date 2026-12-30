@@ -1,9 +1,10 @@
 import { checkValue } from "@earendil-works/pi-roam/v1";
 import type { ItemCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import { DesignDetails } from "../../contract.ts";
+import { type RevisionTarget, revisionTarget } from "../pane-route.ts";
 
 type CardState =
-  | { kind: "ready"; artifact: string; title: string }
+  | { kind: "ready"; target: RevisionTarget; title: string }
   | {
       kind:
         | "working"
@@ -35,9 +36,10 @@ export function designCardState({
     case "done": {
       if (!isDesignDetails(details)) return { kind: "unavailable" };
       if (!details.publication) return { kind: "notPublished" };
-      const { artifact, title } = details.publication;
-      return title.trim()
-        ? { kind: "ready", artifact, title }
+      const { title } = details.publication;
+      const target = revisionTarget(details.publication);
+      return target && title.trim()
+        ? { kind: "ready", target, title }
         : { kind: "unavailable" };
     }
   }

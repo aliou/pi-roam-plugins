@@ -14,10 +14,10 @@ const details = {
   },
 } satisfies DesignDetails;
 
-test("a stored result opens the published design and exposes only its title for display", () => {
+test("a stored result opens the exact published revision", () => {
   assert.deepEqual(designCardState({ status: "done", details }), {
     kind: "ready",
-    artifact: details.publication.artifact,
+    target: { artifact: details.publication.artifact, task: "publisher" },
     title: "Spacer",
   });
 });
@@ -44,6 +44,19 @@ test("malformed stored publication metadata does not produce an open target", ()
     designCardState({
       status: "done",
       details: { ...details, publication: { artifact: "designer" } },
+    }),
+    { kind: "unavailable" },
+  );
+});
+
+test("a publication without a task does not fall back to Latest", () => {
+  assert.deepEqual(
+    designCardState({
+      status: "done",
+      details: {
+        ...details,
+        publication: { ...details.publication, task: "" },
+      },
     }),
     { kind: "unavailable" },
   );
