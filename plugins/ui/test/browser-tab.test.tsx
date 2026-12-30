@@ -6,6 +6,7 @@ import {
   type ComponentPageOptions,
   componentPage,
 } from "@earendil-works/pi-roam/v1/testing/component";
+import { FaviconHold } from "../src/web/favicon/favicon-hold.ts";
 import { PageTitleHold } from "../src/web/page-title/page-title-hold.ts";
 
 async function sessionPage() {
@@ -32,6 +33,12 @@ async function until(done: () => boolean) {
     await new Promise((next) => setTimeout(next, 50));
 }
 
+function icon() {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  assert.ok(link);
+  return decodeURIComponent(link.href);
+}
+
 it("renames the window with its session", async () => {
   const { page, session } = await sessionPage();
   page.render(<PageTitleHold />);
@@ -41,4 +48,21 @@ it("renames the window with its session", async () => {
 
   await until(() => document.title === `Fix logout · ${location.hostname}`);
   assert.equal(document.title, `Fix logout · ${location.hostname}`);
+});
+
+it("badges the icon while the open session works", async () => {
+  const { page, session } = await sessionPage();
+  page.render(<FaviconHold />);
+  await page.loaded();
+  await until(() => icon().includes("<svg"));
+  assert.doesNotMatch(icon(), /<circle/);
+
+  await page.things.setFacts({
+    row: session,
+    kind: SessionWorkspace.name,
+    attention: "working",
+  });
+
+  await until(() => icon().includes("<circle"));
+  assert.match(icon(), /<circle/);
 });
