@@ -326,3 +326,20 @@ it("omits Change when chat is hidden and restores it when chat is shown", {
   await browser.click('button[aria-label="Show chat"]');
   await browser.wait(element(change));
 });
+
+it("floats Parameters without resizing the viewer", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.wait(element(viewer));
+  const bounds = `${element(viewer)}.getBoundingClientRect().toJSON()`;
+  const before = await browser.evaluate(bounds);
+
+  await browser.click(editParameters);
+  await browser.wait(element(parameters));
+
+  const after = await browser.evaluate(bounds);
+  assert.deepEqual(after, before);
+});

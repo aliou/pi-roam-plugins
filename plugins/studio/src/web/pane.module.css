@@ -1,5 +1,4 @@
 .pane {
-  --dock-clearance: 64px;
   background: var(--semantic-color-background-canvas);
   color: var(--semantic-color-text-primary);
   container-type: size;
@@ -161,7 +160,7 @@
   padding: 3px 5px;
   width: 28px;
 }
-:is(.history, .parameters) {
+.history {
   align-self: start;
   grid-area: 1 / 2;
   inline-size: 336px;
@@ -170,12 +169,38 @@
   max-inline-size: 100%;
 }
 @container (max-width: 700px) or (max-height: 320px) {
-  :is(.history, .parameters) {
+  .history {
     grid-area: 2 / 1 / 3 / -1;
     justify-self: end;
     margin: 4px 8px var(--dock-clearance);
     max-block-size: 40cqh;
     max-inline-size: calc(100% - 16px);
+  }
+}
+.parameters {
+  box-sizing: border-box;
+  inline-size: 336px;
+  inset-block-start: var(--parameters-top);
+  inset-inline-end: var(--panel-side);
+  max-block-size: max(
+    0px,
+    calc(100% - var(--parameters-top) - var(--dock-clearance))
+  );
+  max-inline-size: calc(100% - 2 * var(--panel-side));
+  position: absolute;
+  z-index: 1;
+}
+@container (max-height: 260px) {
+  .parameters .panelTitle {
+    position: static;
+  }
+}
+@container (max-height: 220px) {
+  .parameters {
+    --dock-clearance: var(--panel-side);
+  }
+  .pane:has(.parameters) .dock {
+    display: none;
   }
 }
 .revisions,

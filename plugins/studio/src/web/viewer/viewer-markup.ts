@@ -1,3 +1,5 @@
+import { floatingChromeInsets } from "./chrome-insets.ts";
+
 export const icons = {
   views: "M12 2.5 3 7.4v9.2l9 4.9 9-4.9V7.4ZM3 7.4l9 5 9-5M12 12.4v9.1",
   explode: "M4 7l8-4 8 4-8 4-8-4Zm0 5 8 4 8-4M4 17l8 4 8-4",
@@ -99,12 +101,12 @@ export const viewerStyles = `
   background: var(--canvas, Canvas);
   --tools-top: 8px;
   --tools-bottom: 8px;
-  --tools-side: 8px;
-  --tools-popup-offset: 44px;
+  --tools-side: ${floatingChromeInsets.side}px;
+  --tools-popup-offset: ${floatingChromeInsets.popupOffset}px;
 }
 :root[data-studio-floating-chrome] {
-  --tools-top: 52px;
-  --tools-bottom: 64px;
+  --tools-top: ${floatingChromeInsets.toolbarTop}px;
+  --tools-bottom: ${floatingChromeInsets.bottom}px;
 }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; overflow: hidden; }

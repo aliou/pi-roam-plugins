@@ -12,6 +12,7 @@ import {
   useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
+  type CSSProperties,
   type ReactNode,
   useEffect,
   useEffectEvent,
@@ -46,6 +47,13 @@ import styles from "./pane.module.css";
 import { Pane, type PaneTarget } from "./pane-route.ts";
 import { PaneViewer } from "./pane-viewer.tsx";
 import { VersionHistory } from "./version-history.tsx";
+import { floatingChromeInsets } from "./viewer/chrome-insets.ts";
+
+const paneInsets = {
+  "--dock-clearance": `${floatingChromeInsets.bottom}px`,
+  "--panel-side": `${floatingChromeInsets.side}px`,
+  "--parameters-top": `${floatingChromeInsets.toolbarTop + floatingChromeInsets.popupOffset}px`,
+} as CSSProperties;
 
 export function BuildIcon() {
   return (
@@ -299,7 +307,7 @@ function DesignPane({
   const { project, plate, error } = design ?? {};
   const scene = plate?.source ?? source;
   return (
-    <section className={styles.pane}>
+    <section className={styles.pane} style={paneInsets}>
       {project && row ? (
         <CadEditor
           key={row.task}
