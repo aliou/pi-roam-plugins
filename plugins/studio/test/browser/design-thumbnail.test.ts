@@ -207,6 +207,48 @@ for (const [name, source] of [
   });
 }
 
+for (const [name, guide] of [
+  [
+    "a hidden subtree",
+    `const hidden = new THREE.Group();
+hidden.visible = false;
+hidden.add(guide);
+api.part("guide", "Guide", hidden);`,
+  ],
+  [
+    "an invisible material",
+    `guide.material.visible = false;
+api.part("guide", "Guide", guide);`,
+  ],
+] as const) {
+  it(`fits a visible scene without framing ${name}`, {
+    skip: webglSkip,
+  }, async (t) => {
+    const browser = await openSnapshotFrame(t);
+    const source = `${scene}
+const guide = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), api.material(0x444477));
+guide.position.set(10000, 10000, 10000);
+${guide}`;
+
+    const paintedPixels = async (value: string) => {
+      await browser.evaluate(
+        `${element("iframe")}.contentWindow.postMessage({ scene: ${JSON.stringify(value)}, thumbnail: true }, "*")`,
+      );
+      await browser.wait("window.preview !== undefined");
+      return browser.evaluate<number>(`window.preview ? window.preview.data.reduce(
+        (pixels, value, index) => pixels + Number(index % 4 === 3 && value > 0), 0
+      ) : 0`);
+    };
+    const baseline = await paintedPixels(scene);
+    assert.ok(baseline > 2000, "the visible block fills the thumbnail");
+    await browser.reload();
+    await browser.wait("window.frameReady");
+    const withGuide = await paintedPixels(source);
+
+    assert.equal(withGuide, baseline);
+  });
+}
+
 it("declines a broken scene without breaking the parent page", {
   skip: webglSkip,
 }, async (t) => {

@@ -5,11 +5,13 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  Line,
   type Material,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
   OrthographicCamera,
+  Points,
   Scene,
   Vector3,
   WebGLRenderer,
@@ -30,8 +32,42 @@ function cadModel(input: unknown) {
   return root;
 }
 
+function visibleBounds(root: Object3D) {
+  root.updateMatrixWorld(true);
+  const bounds = new Box3();
+  const part = new Box3();
+  root.traverseVisible((node) => {
+    if (
+      !(node instanceof Mesh || node instanceof Line || node instanceof Points)
+    )
+      return;
+    const {
+      geometry,
+      material,
+    }: {
+      geometry: BufferGeometry;
+      material: Material | Material[];
+    } = node;
+    const visible = Array.isArray(material)
+      ? geometry.groups.some(
+          ({ count, materialIndex }) =>
+            count > 0 &&
+            materialIndex !== undefined &&
+            material[materialIndex]?.visible,
+        )
+      : material.visible;
+    if (!visible) return;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (geometry.boundingBox?.isEmpty() === false)
+      bounds.union(
+        part.copy(geometry.boundingBox).applyMatrix4(node.matrixWorld),
+      );
+  });
+  return bounds;
+}
+
 function thumbnailCamera(root: Object3D) {
-  const bounds = new Box3().setFromObject(root);
+  const bounds = visibleBounds(root);
   const size = bounds.getSize(new Vector3()).length();
   if (!Number.isFinite(size) || size <= 0) return null;
   const center = bounds.getCenter(new Vector3());
