@@ -1,19 +1,15 @@
 .card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.625rem;
   box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 64px;
-  padding: 12px 16px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background-color: color-mix(
-    in srgb,
-    var(--semantic-color-icon-warning) 9%,
-    var(--semantic-color-background-surface)
-  );
+  padding: 0.375rem 0.5rem;
+  border: var(--semantic-dimension-border-width-small) solid
+    var(--semantic-color-border-secondary);
+  border-radius: var(--semantic-dimension-radius-medium);
+  background: var(--semantic-color-background-surface);
   color: var(--semantic-color-text-primary);
   text-align: start;
 }
@@ -23,12 +19,11 @@ button.card {
 }
 
 button.card:hover {
-  border-color: var(--semantic-color-border-primary);
-  background-color: color-mix(
-    in srgb,
-    var(--semantic-color-icon-warning) 14%,
-    var(--semantic-color-background-surface)
-  );
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+button.card:active {
+  background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
 button.card:focus-visible {
@@ -36,20 +31,35 @@ button.card:focus-visible {
   outline-offset: -2px;
 }
 
-.icon {
+.icon,
+.thumbnail {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: 6px;
-  background-color: color-mix(
-    in srgb,
-    var(--semantic-color-icon-warning) 12%,
-    transparent
-  );
-  color: var(--semantic-color-icon-warning);
-  font-size: 18px;
+  border-radius: var(--semantic-dimension-radius-medium);
+  background: var(--semantic-color-background-fill-secondary);
+  color: var(--semantic-color-text-secondary);
+  font-size: 1rem;
+}
+
+.icon {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.thumbnail {
+  position: relative;
+  inline-size: 4.5rem;
+  block-size: 3.25rem;
+  overflow: hidden;
+  background: var(--semantic-color-background-canvas);
+}
+
+.thumbnail canvas {
+  display: block;
+  position: absolute;
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 .copy {

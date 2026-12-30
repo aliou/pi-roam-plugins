@@ -1,13 +1,16 @@
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
   type ItemCall,
   type ToolCard,
   useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { Library } from "../../contract.ts";
 import { BuildIcon } from "../pane.tsx";
-import { Pane } from "../pane-route.ts";
+import { Pane, type RevisionTarget } from "../pane-route.ts";
 import styles from "./design-card.module.css";
-import { designCardState } from "./design-card-state.ts";
+import { designCardState, publishedTarget } from "./design-card-state.ts";
+import { DesignThumbnail } from "./design-thumbnail.tsx";
 import { messages } from "./messages.ts";
 
 export const designCard: ToolCard = {
@@ -24,40 +27,66 @@ export const designCard: ToolCard = {
 
 function DesignCard({ call }: { readonly call: ItemCall }) {
   const { t } = useMessages(messages);
-  const side = useSessionSide();
   const state = designCardState(call);
-  const content = (
-    <>
-      <span className={styles.icon}>
-        <BuildIcon />
-      </span>
-      <span className={styles.copy}>
-        <bdi className={styles.title}>
-          {state.kind === "ready" ? state.title : t("title")}
-        </bdi>
-        <span className={styles.subtitle}>{t(state.kind)}</span>
-      </span>
-    </>
-  );
-
-  if (state.kind === "ready" && side) {
-    return (
-      <button
-        className={styles.card}
-        type="button"
-        onClick={() => side.open(Pane, state.target)}
-      >
-        {content}
-      </button>
-    );
-  }
+  if (state.kind === "ready")
+    return <PublishedCard session={call.session} {...state} />;
   return (
     <div
       className={styles.card}
       data-state={state.kind}
       role={state.kind === "working" ? "status" : undefined}
     >
-      {content}
+      <span className={styles.icon}>
+        <BuildIcon />
+      </span>
+      <CardCopy title={t("title")} subtitle={t(state.kind)} />
     </div>
+  );
+}
+
+function PublishedCard({
+  session,
+  target,
+  title,
+}: {
+  session: SessionId;
+  target: RevisionTarget;
+  title: string;
+}) {
+  const { t } = useMessages(messages);
+  const side = useSessionSide();
+  const library = useHeld(Library, { session }, ["manifest"]);
+  const revisions =
+    library.kind === "ready" ? library.held.data.manifest.revisions : undefined;
+  const content = (
+    <>
+      <DesignThumbnail
+        key={JSON.stringify([session, target.artifact, target.task])}
+        session={session}
+        target={target}
+        library={library}
+      />
+      <CardCopy title={title} subtitle={t("ready")} />
+    </>
+  );
+  return side ? (
+    <button
+      className={styles.card}
+      type="button"
+      onClick={() => side.open(Pane, publishedTarget(target, revisions))}
+    >
+      {content}
+    </button>
+  ) : (
+    <div className={styles.card}>{content}</div>
+  );
+}
+
+function CardCopy({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <span className={styles.copy}>
+      <bdi className={styles.title}>{title}</bdi>
+      <span className={styles.subtitle}>{subtitle}</span>
+    </span>
   );
 }

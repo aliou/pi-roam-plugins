@@ -8,6 +8,7 @@ export const messages = studioPlugin.messages(
       steps: (place: "first" | "later") =>
         place === "first" ? "Design steps" : "design steps",
       ready: "Studio · 3D design",
+      previewUnavailable: "Preview unavailable",
       working: "Designing in Studio…",
       notPublished: "No design was published.",
       unavailable: "This design is unavailable.",

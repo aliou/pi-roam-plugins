@@ -97,25 +97,36 @@ it("keeps private failure diagnostics and design inputs out of the expanded step
   );
 });
 
-it("updates the card colors when the surrounding semantic tokens change", async () => {
-  const page = await studioPage("dark");
-  const cards = await page.host.registry(ToolCards, context);
-  const Result = cards.value.get(DESIGN_TOOL)?.value.card.result;
-  assert.ok(Result);
-  page.render(
-    <div data-testid="theme">
-      <Result call={call} inline />
-    </div>,
-  );
-  const title = await page.screen.findByText("Spacer");
-  const theme = page.screen.getByTestId("theme");
-  const card = theme.firstElementChild;
-  assert.ok(card);
-  const background = getComputedStyle(card).backgroundColor;
+for (const scheme of ["light", "dark"] as const) {
+  it(`uses native surface and preview colors in ${scheme} mode`, async () => {
+    const page = await studioPage(scheme);
+    const cards = await page.host.registry(ToolCards, context);
+    const Result = cards.value.get(DESIGN_TOOL)?.value.card.result;
+    assert.ok(Result);
+    page.render(
+      <div data-testid="theme">
+        <Result call={call} inline />
+      </div>,
+    );
+    const title = await page.screen.findByText("Spacer");
+    const theme = page.screen.getByTestId("theme");
+    const card = theme.firstElementChild;
+    assert.ok(card);
+    const thumbnail = card.firstElementChild;
+    assert.ok(thumbnail);
 
-  theme.style.setProperty("--semantic-color-text-primary", "rgb(1, 2, 3)");
-  theme.style.setProperty("--semantic-color-icon-warning", "rgb(4, 5, 6)");
+    theme.style.setProperty("--semantic-color-text-primary", "rgb(1, 2, 3)");
+    theme.style.setProperty(
+      "--semantic-color-background-surface",
+      "rgb(4, 5, 6)",
+    );
+    theme.style.setProperty(
+      "--semantic-color-background-canvas",
+      "rgb(7, 8, 9)",
+    );
 
-  assert.equal(getComputedStyle(title).color, "rgb(1, 2, 3)");
-  assert.notEqual(getComputedStyle(card).backgroundColor, background);
-});
+    assert.equal(getComputedStyle(title).color, "rgb(1, 2, 3)");
+    assert.equal(getComputedStyle(card).backgroundColor, "rgb(4, 5, 6)");
+    assert.equal(getComputedStyle(thumbnail).backgroundColor, "rgb(7, 8, 9)");
+  });
+}

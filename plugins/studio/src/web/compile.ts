@@ -7,11 +7,19 @@ import type { Project } from "../project.ts";
 import { startWorker } from "./compile-worker.ts";
 
 export function useCompile() {
+  return useConnectedCompile() ?? disconnected;
+}
+
+async function disconnected(): Promise<never> {
+  throw new Error("CAD compiler is not connected.");
+}
+
+export function useConnectedCompile() {
   const held = useHeld(CadWorkerUrl, {}, []);
   const plain = held.kind === "ready" ? held.held.plain : undefined;
   const { overlap } = useAction(plain);
 
-  return useCallback(
+  const compile = useCallback(
     async (project: Project, { signal }: { signal?: AbortSignal } = {}) => {
       signal?.throwIfAborted();
       if (!plain) throw new Error("CAD compiler is not connected.");
@@ -28,4 +36,5 @@ export function useCompile() {
     },
     [overlap, plain],
   );
+  return plain ? compile : undefined;
 }

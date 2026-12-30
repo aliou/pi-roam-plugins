@@ -1,6 +1,6 @@
 import { checkValue } from "@earendil-works/pi-roam/v1";
 import type { ItemCall } from "@earendil-works/pi-roam/v1/web/transcript";
-import { DesignDetails } from "../../contract.ts";
+import { DesignDetails, type Revision } from "../../contract.ts";
 import { type RevisionTarget, revisionTarget } from "../pane-route.ts";
 
 type CardState =
@@ -17,6 +17,16 @@ type CardState =
 
 function isDesignDetails(details: unknown): details is DesignDetails {
   return checkValue(DesignDetails, details) === undefined;
+}
+
+export function publishedTarget(
+  target: RevisionTarget,
+  revisions: readonly Revision[] | undefined,
+) {
+  const latest = revisions?.findLast(
+    ({ artifact }) => artifact === target.artifact,
+  );
+  return latest?.task === target.task ? target.artifact : target;
 }
 
 export function designCardState({

@@ -39,6 +39,8 @@ import { viewerMarkup, viewerStyles } from "./viewer-markup.ts";
 import { themeTokens, type ViewerTheme } from "./viewer-theme.ts";
 import { createWipeDivider } from "./wipe-divider.ts";
 
+export { renderThumbnail } from "../design-card/render-thumbnail.ts";
+
 export type ViewerChrome = {
   floatingChrome: boolean;
   parameters: boolean;

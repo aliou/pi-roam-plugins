@@ -6,12 +6,20 @@ export function frameDocument() {
   ).join("");
   const args = JSON.stringify(authorBundle);
   const script = JSON.stringify(
-    `${frameBundle}\n;SceneFrame.install(document.currentScript.nonce);
+    `${frameBundle}\n;const nonce = document.currentScript.nonce;
+    const author = ${args};
     window.addEventListener("message", function accept(event) {
       if(event.source!==parent || typeof event.data?.scene!=="string") return;
       window.removeEventListener("message",accept);
+      if (event.data.thumbnail === true) {
+        SceneFrame.renderThumbnail(author,event.data.scene,event.data.parts)
+          .then(image => parent.postMessage({ thumbnail: image }, "*"),
+                () => parent.postMessage({ thumbnail: null }, "*"));
+        return;
+      }
+      SceneFrame.install(nonce);
       parent.postMessage("ad.studio.accepted","*");
-      SceneFrame.mount(${args},event.data.scene,event.data.parts,event.data.theme,event.data.chrome,event.data.comparison);
+      SceneFrame.mount(author,event.data.scene,event.data.parts,event.data.theme,event.data.chrome,event.data.comparison);
     });
     parent.postMessage("ad.studio.ready","*");`,
   ).replaceAll("<", "\\u003c");
