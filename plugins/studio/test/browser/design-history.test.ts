@@ -44,6 +44,29 @@ const element = (selector: string) =>
   `document.querySelector(${JSON.stringify(selector)})`;
 const widthInput = element(width);
 
+async function disableViewerWebgl(browser: OpenedPage["browser"]) {
+  await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `if (window !== window.top) {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+        return kind === "webgl2" ? null : getContext.call(this, kind, ...args);
+      };
+    }`,
+  });
+}
+
+async function incrementWidth(browser: OpenedPage["browser"]) {
+  await browser.click(width);
+  for (const type of ["keyDown", "keyUp"]) {
+    await browser.call("Input.dispatchKeyEvent", {
+      type,
+      key: "ArrowUp",
+      code: "ArrowUp",
+      windowsVirtualKeyCode: 38,
+    });
+  }
+}
+
 async function stagePlugins(workspace: string) {
   const copy = [
     "package.json",
@@ -70,7 +93,7 @@ async function stagePlugins(workspace: string) {
   return [workspace, join(workspace, "test/fixtures/studio-card-history")];
 }
 
-async function openDesignSession(t: TestContext) {
+async function openDesignSession(t: TestContext, withRevision = true) {
   const staged = await mkdtemp(join(tmpdir(), "studio-browser-"));
   let page: OpenedPage | undefined;
   t.after(async () => {
@@ -105,7 +128,7 @@ async function openDesignSession(t: TestContext) {
   const publication = await server.host.root(async (ctx) => {
     const history = await ctx.get(CardHistory, { session });
     assert.ok(history.seed);
-    return history.seed({}, ctx);
+    return history.seed({ withRevision }, ctx);
   }, context);
   const pane = ["ad.studio.pane", publication.artifact];
   const path = (piece: string[]) =>
@@ -140,20 +163,14 @@ it("opens a stored call's published version from Transcript and Steps without lo
 }, async (t) => {
   const { browser, origin, pane, path, publication, server, openLatest } =
     await openDesignSession(t);
+  await disableViewerWebgl(browser);
   await openLatest();
+  await browser.wait(element(`${shown} iframe`));
   await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "6"`);
   const latest = await browser.evaluate("location.pathname");
   assert.equal(latest, new URL(path(["~side", ...pane]), origin).pathname);
-  await browser.click(width);
-  for (const type of ["keyDown", "keyUp"]) {
-    await browser.call("Input.dispatchKeyEvent", {
-      type,
-      key: "ArrowUp",
-      code: "ArrowUp",
-      windowsVirtualKeyCode: 38,
-    });
-  }
+  await incrementWidth(browser);
   await browser.wait(`${widthInput}?.value === "7"`);
 
   await browser.escape();
@@ -170,12 +187,15 @@ it("opens a stored call's published version from Transcript and Steps without lo
 
   async function expectPublished(task: string, number: number) {
     await browser.wait(element(version(number)));
+    await browser.wait(element(`${shown} iframe`));
     const pinnedPath = path(["~side", ...pane, "revision", task]);
     const observed = await browser.evaluate("location.pathname");
     const canEdit = await browser.evaluate(`!!${element(editParameters)}`);
+    const canChange = await browser.evaluate(`!!${element(change)}`);
     const backLabel = await browser.text(back);
     assert.equal(observed, new URL(pinnedPath, origin).pathname);
     assert.equal(canEdit, false);
+    assert.equal(canChange, false);
     assert.equal(backLabel, "Back to editing");
   }
 
@@ -231,10 +251,10 @@ it("opens a stored call's published version from Transcript and Steps without lo
   assert.deepEqual(browser.errors, []);
 });
 
-it("drafts a change in chat without sending or replacing the existing draft", {
+it("asks to revise the saved first version without sending or replacing the chat draft", {
   skip: BROWSER_SKIP,
 }, async (t) => {
-  const { browser, publication, openLatest } = await openDesignSession(t);
+  const { browser, openLatest } = await openDesignSession(t, false);
   const message = "[data-message][contenteditable]";
   const previous = "Keep the fit.";
   await openLatest();
@@ -242,16 +262,41 @@ it("drafts a change in chat without sending or replacing the existing draft", {
   await browser.click(change);
 
   const draft = await browser.text(message);
-  assert.ok(draft.includes(previous));
-  assert.ok(draft.includes(`"Spacer" v2 (artifact ${publication.artifact})`));
-  assert.doesNotMatch(draft, /selected part/);
-  assert.ok(draft.includes("Requested change:"));
+  assert.equal(
+    draft.replace(/\s+/g, " ").trim(),
+    `${previous} Revise the saved Studio design "Spacer" v1. Requested change:`,
+  );
   const focused = await browser.evaluate(
     `document.activeElement === ${element(message)}`,
   );
   assert.equal(focused, true);
   const transcript = await browser.text("[data-transcript-scroller]");
   assert.doesNotMatch(transcript, /Requested change:/);
+});
+
+it("keeps the saved base for Change while showing an unsaved parameter preview", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  const message = "[data-message][contenteditable]";
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "6"`);
+  await incrementWidth(browser);
+  await browser.wait(`${widthInput}?.value === "7"`);
+  await browser.escape();
+  await browser.wait(
+    `${element(`${shown} [role="status"]`)}?.textContent === "Unsaved preview"`,
+  );
+
+  await browser.click(change);
+
+  const draft = await browser.text(message);
+  assert.equal(
+    draft.replace(/\s+/g, " ").trim(),
+    'Revise the saved Studio design "Spacer" v2. Use the saved parameters, not the unsaved preview. Requested change:',
+  );
 });
 
 it("omits Change when chat is hidden and restores it when chat is shown", {

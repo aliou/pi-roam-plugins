@@ -33,10 +33,11 @@ export const messages = studioPlugin.messages({
     plateStl: "Plate STL",
     change: "Change",
     draftChangeInChat: "Draft a change in chat",
-    changeBase: (title: string, version: number, artifact: string) =>
-      `Derive a Studio design from the saved ${JSON.stringify(title)} v${version} (artifact ${artifact}).`,
-    changePart: (name: string, id: string) =>
-      ` Focus on the selected part ${JSON.stringify(name)} (part ${id}).`,
+    changeBase: (title: string, version: number) =>
+      `Revise the saved Studio design ${JSON.stringify(title)} v${version}.`,
+    changePart: (name: string) =>
+      ` Focus on the selected part ${JSON.stringify(name)}.`,
+    changeSavedOnly: " Use the saved parameters, not the unsaved preview.",
     describeChange: "Requested change: ",
     parameters: "Parameters",
     closeParameters: "Close parameters",

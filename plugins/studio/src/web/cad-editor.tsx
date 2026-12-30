@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
 } from "react";
-import type { CadPart } from "../cad-output.ts";
 import type { Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { Project } from "../project.ts";
@@ -43,7 +42,9 @@ export function CadEditor({
   apply:
     | ((edits: ParameterEdit[]) => Promise<Revision | undefined>)
     | undefined;
-  change: ((part: CadPart | undefined) => void) | undefined;
+  change:
+    | ((partName: string | undefined, unsaved: boolean) => void)
+    | undefined;
   inputs: CadInputs;
   parametersOpen: boolean;
   showParameters: (open: boolean) => void;
@@ -95,6 +96,11 @@ export function CadEditor({
     ] as const
   ).find(([show]) => show)?.[1];
   const status = statusMessage && t(statusMessage);
+
+  function draftChange() {
+    const savedPart = preview.savedParts?.find(({ id }) => id === part?.id);
+    change?.(savedPart?.name, changed || invalid);
+  }
 
   function closeParameters() {
     showParameters(false);
@@ -275,7 +281,7 @@ export function CadEditor({
               type="button"
               className={styles.change}
               title={t("draftChangeInChat")}
-              onClick={() => change(part)}
+              onClick={draftChange}
             >
               <EditIcon aria-hidden="true" />
               {t("change")}

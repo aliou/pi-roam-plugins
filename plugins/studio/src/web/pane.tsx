@@ -27,7 +27,6 @@ import {
   SideItem,
   useWideSide,
 } from "../../../ui/src/contract.web.ts";
-import type { CadPart } from "../cad-output.ts";
 import { Library, type Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
@@ -250,10 +249,13 @@ function DesignPane({
       : undefined;
   const change =
     row && !readOnly && composer
-      ? (part: CadPart | undefined) => {
-          const prompt = t("changeBase", row.title, row.version, row.artifact);
-          const scope = part ? t("changePart", part.name, part.id) : "";
-          composer.insert(`\n\n${prompt}${scope}\n\n${t("describeChange")}`);
+      ? (partName: string | undefined, unsaved: boolean) => {
+          const prompt = t("changeBase", row.title, row.version);
+          const scope = partName ? t("changePart", partName) : "";
+          const base = unsaved ? t("changeSavedOnly") : "";
+          composer.insert(
+            `\n\n${prompt}${scope}${base}\n\n${t("describeChange")}`,
+          );
           composer.focus();
         }
       : undefined;

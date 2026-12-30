@@ -35,6 +35,7 @@ export function useCadPreview(project: Project, inputs: CadInputs) {
   return {
     fields,
     draft,
+    savedParts: published.valid?.output.parts,
     valid: preview.valid ?? published.valid,
     failed: preview.failed,
     current: preview.current,

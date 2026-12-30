@@ -51,7 +51,10 @@ export default defineFacet((host) => {
     (_params, _principal, _admitted, scope) => {
       const harness = scope.registry(SessionHarness);
       const store = scope.get(Store, {});
-      return { seed: (_, ctx) => seed(harness, store, ctx) };
+      return {
+        seed: ({ withRevision }, ctx) =>
+          seed(harness, store, withRevision, ctx),
+      };
     },
     { admit: () => constant(allow({})) },
   );
@@ -60,6 +63,7 @@ export default defineFacet((host) => {
 async function seed(
   open: NativeWatchable<OpenHarness | undefined>,
   store: Reference<typeof Store>,
+  withRevision: boolean,
   ctx: Context,
 ) {
   const harness = await until(open, Boolean, ctx);
@@ -68,18 +72,20 @@ async function seed(
     { draft: { title: "Spacer", source: source(4) }, task: "original" },
     ctx,
   );
-  await store.save(
-    {
-      draft: {
-        artifact: row.artifact,
-        base: row.version,
-        title: row.title,
-        source: source(6),
+  if (withRevision) {
+    await store.save(
+      {
+        draft: {
+          artifact: row.artifact,
+          base: row.version,
+          title: row.title,
+          source: source(6),
+        },
+        task: "latest",
       },
-      task: "latest",
-    },
-    ctx,
-  );
+      ctx,
+    );
+  }
   await harness.durable.commit(async (tx) => {
     const timestamp = Date.now();
     const assistant = {
