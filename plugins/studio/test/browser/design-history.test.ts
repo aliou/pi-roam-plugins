@@ -58,14 +58,18 @@ const webglSkip =
   (!process.env.STUDIO_CHROMIUM_BIN &&
     "Set CHROMIUM_BIN to run WebGL browser tests");
 
-async function viewerBounds(browser: OpenedPage["browser"]) {
-  const frame = element(viewer);
+async function settleSplit(browser: OpenedPage["browser"], target: string) {
   await browser.wait(`(() => {
-    const side = ${frame}?.closest("aside");
+    const side = ${target}?.closest("aside");
     const split = side?.parentElement;
     return split?.matches('[data-ad-ui][data-side="open"]') &&
       split.getAnimations().length === 0 && side.getAnimations().length === 0;
   })()`);
+}
+
+async function viewerBounds(browser: OpenedPage["browser"]) {
+  const frame = element(viewer);
+  await settleSplit(browser, frame);
   return browser.evaluate(`${frame}.getBoundingClientRect().toJSON()`);
 }
 
@@ -406,6 +410,12 @@ for (const layout of ["each", "one"] as const) {
     const tabCount = `document.querySelectorAll(${JSON.stringify(studioTabs)}).length`;
     const onDesign = (artifact: string) =>
       `location.pathname === ${JSON.stringify(new URL(path(["~side", pane[0], artifact]), origin).pathname)}`;
+    const switchTo = async (artifact: string) => {
+      const tab = studioTab(artifact);
+      await settleSplit(browser, element(tab));
+      await browser.click(tab);
+      await browser.wait(onDesign(artifact));
+    };
     await disableViewerWebgl(browser);
     await restoreTabs(
       [
@@ -437,11 +447,8 @@ for (const layout of ["each", "one"] as const) {
       await browser.wait(element(editParameters));
     }
 
-    await browser.settled(studioTab(derived.artifact));
-    await browser.click(studioTab(derived.artifact));
-    await browser.wait(
-      `${onDesign(derived.artifact)} && ${element(version(1))}`,
-    );
+    await switchTo(derived.artifact);
+    await browser.wait(element(version(1)));
     const selectedDerived = await browser.evaluate(
       `${element(selectedTab)} === ${derivedTab}`,
     );
@@ -456,10 +463,8 @@ for (const layout of ["each", "one"] as const) {
     await incrementWidth(browser);
     await browser.wait(`${widthInput}?.value === "9"`);
 
-    await browser.click(studioTab(first.artifact));
-    await browser.wait(
-      `${onDesign(first.artifact)} && ${element(editParameters)}`,
-    );
+    await switchTo(first.artifact);
+    await browser.wait(element(editParameters));
     await browser.click(version(2));
     await browser.click(revisionChoice(1));
     await browser.wait(`${element(version(1))}?.textContent === "v1"`);
@@ -477,7 +482,7 @@ for (const layout of ["each", "one"] as const) {
     );
     assert.equal(frames, 1);
 
-    await browser.click(studioTab(derived.artifact));
+    await switchTo(derived.artifact);
     await browser.click(editParameters);
     await browser.wait(`${widthInput}?.value === "9"`);
   });
