@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as context,
@@ -32,7 +32,8 @@ const step = `${steps} [data-step=design]`;
 const card = "button:has(> span > bdi)";
 const inlineCard = `[data-transcript-scroller] ${card}`;
 const shown = '[data-pane-body^="side:ad.studio.pane/"]:not([hidden])';
-const change = `${shown} button[aria-haspopup="dialog"]:not([aria-label])`;
+const editParameters = `${shown} button[aria-label="Parameters"]`;
+const change = `${shown} button[title="Draft a change in chat"]`;
 const parameters = `${shown} [role="dialog"][aria-label="Parameters"]`;
 const width = `${parameters} input[type="number"]`;
 const history = `${shown} [role="dialog"][aria-label="Version history"]`;
@@ -69,9 +70,7 @@ async function stagePlugins(workspace: string) {
   return [workspace, join(workspace, "test/fixtures/studio-card-history")];
 }
 
-it("opens a stored call's published version from Transcript and Steps without losing the latest draft", {
-  skip: BROWSER_SKIP,
-}, async (t) => {
+async function openDesignSession(t: TestContext) {
   const staged = await mkdtemp(join(tmpdir(), "studio-browser-"));
   let page: OpenedPage | undefined;
   t.after(async () => {
@@ -122,10 +121,27 @@ it("opens a stored call's published version from Transcript and Steps without lo
     '[...document.querySelectorAll("aside h3")].find(h => h.textContent === "Studio")';
   await browser.wait(studio);
   const libraryId = await browser.evaluate<string>(`${studio}.id`);
-  await browser.click(
-    `section[aria-labelledby=${JSON.stringify(libraryId)}] button`,
-  );
-  await browser.click(change);
+  return {
+    browser,
+    origin,
+    pane,
+    path,
+    publication,
+    server,
+    openLatest: () =>
+      browser.click(
+        `section[aria-labelledby=${JSON.stringify(libraryId)}] button`,
+      ),
+  };
+}
+
+it("opens a stored call's published version from Transcript and Steps without losing the latest draft", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, origin, pane, path, publication, server, openLatest } =
+    await openDesignSession(t);
+  await openLatest();
+  await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "6"`);
   const latest = await browser.evaluate("location.pathname");
   assert.equal(latest, new URL(path(["~side", ...pane]), origin).pathname);
@@ -141,7 +157,7 @@ it("opens a stored call's published version from Transcript and Steps without lo
   await browser.wait(`${widthInput}?.value === "7"`);
 
   await browser.escape();
-  await browser.wait(`document.activeElement === ${element(change)}`);
+  await browser.wait(`document.activeElement === ${element(editParameters)}`);
   await browser.click(version(2));
   await browser.click(`${history} li:last-child button`);
   await browser.wait(element(version(1)));
@@ -149,17 +165,17 @@ it("opens a stored call's published version from Transcript and Steps without lo
   assert.equal(browsing, latest);
   await browser.click(back);
   await browser.wait(`document.activeElement === ${element(version(2))}`);
-  await browser.click(change);
+  await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "7"`);
 
   async function expectPublished(task: string, number: number) {
     await browser.wait(element(version(number)));
     const pinnedPath = path(["~side", ...pane, "revision", task]);
     const observed = await browser.evaluate("location.pathname");
-    const canChange = await browser.evaluate(`!!${element(change)}`);
+    const canEdit = await browser.evaluate(`!!${element(editParameters)}`);
     const backLabel = await browser.text(back);
     assert.equal(observed, new URL(pinnedPath, origin).pathname);
-    assert.equal(canChange, false);
+    assert.equal(canEdit, false);
     assert.equal(backLabel, "Back to editing");
   }
 
@@ -213,4 +229,41 @@ it("opens a stored call's published version from Transcript and Steps without lo
   assert.equal(returned, latest);
   assert.deepEqual(server.errors, []);
   assert.deepEqual(browser.errors, []);
+});
+
+it("drafts a change in chat without sending or replacing the existing draft", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, publication, openLatest } = await openDesignSession(t);
+  const message = "[data-message][contenteditable]";
+  const previous = "Keep the fit.";
+  await openLatest();
+  await browser.type(message, previous);
+  await browser.click(change);
+
+  const draft = await browser.text(message);
+  assert.ok(draft.includes(previous));
+  assert.ok(draft.includes(`"Spacer" v2 (artifact ${publication.artifact})`));
+  assert.doesNotMatch(draft, /selected part/);
+  assert.ok(draft.includes("Requested change:"));
+  const focused = await browser.evaluate(
+    `document.activeElement === ${element(message)}`,
+  );
+  assert.equal(focused, true);
+  const transcript = await browser.text("[data-transcript-scroller]");
+  assert.doesNotMatch(transcript, /Requested change:/);
+});
+
+it("omits Change when chat is hidden and restores it when chat is shown", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  await openLatest();
+  await browser.wait(element(change));
+
+  await browser.click('button[aria-label="Expand side view"]');
+  await browser.wait(`!${element(change)}`);
+
+  await browser.click('button[aria-label="Show chat"]');
+  await browser.wait(element(change));
 });

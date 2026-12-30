@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { CadPart } from "../cad-output.ts";
 import type { Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { Project } from "../project.ts";
@@ -21,29 +22,31 @@ import {
   parameterKey,
 } from "./cad-draft.ts";
 import styles from "./pane.module.css";
+import { PaneViewer } from "./pane-viewer.tsx";
 import { useCadPreview } from "./use-cad-preview.ts";
-import { SceneViewer } from "./viewer/scene-viewer.tsx";
 
 export function CadEditor({
   project,
   name,
   header,
   apply,
+  change,
   inputs,
-  changeOpen,
-  showChange,
+  parametersOpen,
+  showParameters,
   onInputs,
   onSaved,
 }: {
   project: Project;
   name: string;
-  header: (downloads: ReactNode) => ReactNode;
+  header: (actions: ReactNode) => ReactNode;
   apply:
     | ((edits: ParameterEdit[]) => Promise<Revision | undefined>)
     | undefined;
+  change: ((part: CadPart | undefined) => void) | undefined;
   inputs: CadInputs;
-  changeOpen: boolean;
-  showChange: (open: boolean) => void;
+  parametersOpen: boolean;
+  showParameters: (open: boolean) => void;
   onInputs: (inputs: CadInputs) => void;
   onSaved: (revision: Revision) => void;
 }) {
@@ -56,8 +59,8 @@ export function CadEditor({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const canChange = Boolean(apply && preview.fields.length);
-  const open = changeOpen && canChange;
+  const canEdit = Boolean(apply && preview.fields.length);
+  const open = parametersOpen && canEdit;
   useLayoutEffect(() => {
     if (open) close.current?.focus();
   }, [open]);
@@ -94,7 +97,7 @@ export function CadEditor({
   const status = statusMessage && t(statusMessage);
 
   function closeParameters() {
-    showChange(false);
+    showParameters(false);
     trigger.current?.focus();
   }
 
@@ -117,23 +120,38 @@ export function CadEditor({
   return (
     <>
       {header(
-        <CadDownloads
-          name={valid?.modified ? `${name}-preview` : name}
-          project={valid?.project ?? project}
-          output={valid?.output}
-          part={part}
-          lastValid={Boolean(valid && !current)}
-        />,
-      )}
-      <div className={styles.canvas}>
-        {valid && (
-          <SceneViewer
-            source=""
-            parts={valid.output.parts}
-            onSelectPart={setPicked}
+        <>
+          {canEdit && (
+            <button
+              ref={trigger}
+              type="button"
+              className={styles.parametersTrigger}
+              aria-label={t("parameters")}
+              aria-haspopup="dialog"
+              aria-controls={open ? id : undefined}
+              aria-expanded={open}
+              onClick={() => showParameters(!open)}
+            >
+              {t("parameters")}
+            </button>
+          )}
+          <CadDownloads
+            name={valid?.modified ? `${name}-preview` : name}
+            project={valid?.project ?? project}
+            output={valid?.output}
+            part={part}
+            lastValid={Boolean(valid && !current)}
           />
-        )}
-      </div>
+        </>,
+      )}
+      {valid && (
+        <PaneViewer
+          source=""
+          parts={valid.output.parts}
+          onSelectPart={setPicked}
+          onOpenParameters={canEdit ? () => showParameters(true) : undefined}
+        />
+      )}
       {!valid && (
         <div className={styles.stageStatus}>
           {status && <p role="status">{status}</p>}
@@ -249,21 +267,20 @@ export function CadEditor({
           </div>
         </section>
       )}
-      {canChange && (
+      {valid && ((apply && status) || change) && (
         <div className={styles.dock}>
-          {status && valid && <span role="status">{status}</span>}
-          <button
-            ref={trigger}
-            type="button"
-            className={styles.change}
-            aria-haspopup="dialog"
-            aria-controls={open ? id : undefined}
-            aria-expanded={open}
-            onClick={() => showChange(!open)}
-          >
-            <EditIcon aria-hidden="true" />
-            {t("change")}
-          </button>
+          {apply && status && <span role="status">{status}</span>}
+          {change && (
+            <button
+              type="button"
+              className={styles.change}
+              title={t("draftChangeInChat")}
+              onClick={() => change(part)}
+            >
+              <EditIcon aria-hidden="true" />
+              {t("change")}
+            </button>
+          )}
         </div>
       )}
     </>

@@ -5,7 +5,6 @@ export const messages = studioPlugin.messages({
     title: "Studio",
     loading: "Loading design…",
     missing: "Design unavailable",
-    editor: "Editor",
     history: "Version history",
     versionHistory: (version: number) => `Version history · v${version}`,
     closeHistory: "Close version history",
@@ -33,6 +32,12 @@ export const messages = studioPlugin.messages({
     plateSpec: "Plate specification",
     plateStl: "Plate STL",
     change: "Change",
+    draftChangeInChat: "Draft a change in chat",
+    changeBase: (title: string, version: number, artifact: string) =>
+      `Derive a Studio design from the saved ${JSON.stringify(title)} v${version} (artifact ${artifact}).`,
+    changePart: (name: string, id: string) =>
+      ` Focus on the selected part ${JSON.stringify(name)} (part ${id}).`,
+    describeChange: "Requested change: ",
     parameters: "Parameters",
     closeParameters: "Close parameters",
     apply: "Apply",

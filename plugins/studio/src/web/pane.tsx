@@ -1,4 +1,5 @@
 import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   useAction,
   useHeld,
@@ -26,6 +27,7 @@ import {
   SideItem,
   useWideSide,
 } from "../../../ui/src/contract.web.ts";
+import type { CadPart } from "../cad-output.ts";
 import { Library, type Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
@@ -39,11 +41,12 @@ import {
 } from "./cad-draft.ts";
 import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
+import { useChangeComposer } from "./change-composer.ts";
 import { ExportMenu } from "./export-menu.tsx";
 import styles from "./pane.module.css";
 import { Pane, type PaneTarget } from "./pane-route.ts";
+import { PaneViewer } from "./pane-viewer.tsx";
 import { VersionHistory } from "./version-history.tsx";
-import { SceneViewer } from "./viewer/scene-viewer.tsx";
 
 export function BuildIcon() {
   return (
@@ -144,7 +147,11 @@ export function BuildItems({ session }: SessionPlaceProps) {
     </SideGroup>
   );
 }
-export function BuildPane({ session, route }: SidePartProps<PaneTarget>) {
+export function BuildPane({
+  session,
+  conversation,
+  route,
+}: SidePartProps<PaneTarget>) {
   useWideSide();
   const { t } = useMessages(messages);
   const pinned = typeof route.value === "string" ? undefined : route.value;
@@ -153,8 +160,9 @@ export function BuildPane({ session, route }: SidePartProps<PaneTarget>) {
   if (!artifact) return <p role="status">{t("missing")}</p>;
   return (
     <DesignPane
-      key={JSON.stringify([session, artifact, pinned?.task])}
+      key={JSON.stringify([session, conversation, artifact, pinned?.task])}
       session={session}
+      conversation={conversation}
       artifact={artifact}
       pinnedTask={pinned?.task}
       go={route.go}
@@ -164,19 +172,22 @@ export function BuildPane({ session, route }: SidePartProps<PaneTarget>) {
 
 function DesignPane({
   session,
+  conversation,
   artifact,
   pinnedTask,
   go,
 }: {
   session: SessionId;
+  conversation: ConversationKey;
   artifact: string;
   pinnedTask: string | undefined;
   go: ViewRoute<PaneTarget>["go"];
 }) {
   const { t } = useMessages(messages);
   const library = useLibrary(session);
+  const composer = useChangeComposer(session, conversation);
   const [selected, select] = useState("");
-  const [panel, showPanel] = useState<"history" | "change" | null>(null);
+  const [panel, showPanel] = useState<"history" | "parameters" | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, CadInputs>>(
     () => new Map(),
   );
@@ -237,6 +248,15 @@ function DesignPane({
           return result.kind === "done" ? result.value : undefined;
         }
       : undefined;
+  const change =
+    row && !readOnly && composer
+      ? (part: CadPart | undefined) => {
+          const prompt = t("changeBase", row.title, row.version, row.artifact);
+          const scope = part ? t("changePart", part.name, part.id) : "";
+          composer.insert(`\n\n${prompt}${scope}\n\n${t("describeChange")}`);
+          composer.focus();
+        }
+      : undefined;
 
   function closeHistory() {
     showPanel(null);
@@ -254,30 +274,24 @@ function DesignPane({
     showPanel(null);
   }
 
-  function header(downloads: ReactNode) {
+  function header(actions: ReactNode) {
     return (
       <header className={styles.header}>
-        <span className={styles.editor}>
-          <BuildIcon />
-          {t("editor")}
-        </span>
-        <div className={styles.headerActions}>
-          {row && (
-            <button
-              ref={version}
-              type="button"
-              className={styles.version}
-              aria-label={t("versionHistory", row.version)}
-              aria-haspopup="dialog"
-              aria-controls={historyOpen ? historyId : undefined}
-              aria-expanded={historyOpen}
-              onClick={() => showPanel(historyOpen ? null : "history")}
-            >
-              v{row.version}
-            </button>
-          )}
-          {downloads}
-        </div>
+        {row && (
+          <button
+            ref={version}
+            type="button"
+            className={styles.version}
+            aria-label={t("versionHistory", row.version)}
+            aria-haspopup="dialog"
+            aria-controls={historyOpen ? historyId : undefined}
+            aria-expanded={historyOpen}
+            onClick={() => showPanel(historyOpen ? null : "history")}
+          >
+            v{row.version}
+          </button>
+        )}
+        {actions}
       </header>
     );
   }
@@ -294,9 +308,10 @@ function DesignPane({
           name={name}
           header={header}
           apply={apply}
+          change={change}
           inputs={draftInputs(drafts, row.task, readOnly)}
-          changeOpen={panel === "change"}
-          showChange={(open) => showPanel(open ? "change" : null)}
+          parametersOpen={panel === "parameters"}
+          showParameters={(open) => showPanel(open ? "parameters" : null)}
           onInputs={(inputs) => {
             select(row.task);
             setDrafts((previous) =>
@@ -343,9 +358,7 @@ function DesignPane({
               ]}
             />,
           )}
-          <div className={styles.canvas}>
-            <SceneViewer source={scene} />
-          </div>
+          <PaneViewer source={scene} />
         </>
       ) : (
         <>
