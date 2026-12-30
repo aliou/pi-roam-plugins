@@ -2,6 +2,7 @@ import {
   arr,
   int,
   method,
+  nul,
   num,
   obj,
   opt,
@@ -9,6 +10,7 @@ import {
   SessionId,
   type Static,
   str,
+  union,
 } from "@earendil-works/pi-roam/v1";
 import { studioPlugin } from "../plugin.ts";
 
@@ -27,6 +29,12 @@ export const Revision = obj({
 });
 export type Revision = Static<typeof Revision>;
 export type Draft = Static<typeof Draft>;
+export const DESIGN_TOOL = "design_3d";
+export const DesignDetails = obj({
+  conversationId: int({ min: 1 }),
+  publication: union([Revision, nul()]),
+});
+export type DesignDetails = Static<typeof DesignDetails>;
 export const Manifest = obj({ revisions: arr(Revision) });
 export const maxParameterEdits = 64;
 const Apply = obj({

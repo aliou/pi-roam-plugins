@@ -11,6 +11,7 @@ import {
   wrapTool,
 } from "@earendil-works/pi-roam/v1/worker";
 import { publishTool, Store } from "../artifacts.ts";
+import { DESIGN_TOOL, type DesignDetails } from "../contract.ts";
 import { PlateSpec, plateSource } from "../plate.ts";
 import { readProject } from "../project.ts";
 import { designerInstructions } from "./instructions.ts";
@@ -141,7 +142,7 @@ const plateTool = {
 } as const;
 
 const design = defineTool({
-  name: "design_3d",
+  name: DESIGN_TOOL,
   description:
     "Call directly for a requested CAD project, 3D scene, or printable plate. Pass the task in brief and relevant evidence and constraints in context. Set artifact to revise or deriveFrom to create a separate design without changing the original. Studio stores the sources and supplies the prior source automatically; do not look for files on disk. Do not start revisions without a requested change or retry stale edits automatically.",
   parameters: obj({
@@ -290,7 +291,10 @@ const design = defineTool({
     const handoff = text.trim() ? `${status}\n\n${text.trim()}` : status;
     return {
       output: [{ type: "text", text: handoff + reference }],
-      details: { conversationId: childId, publication: published ?? null },
+      details: {
+        conversationId: childId,
+        publication: published ?? null,
+      } satisfies DesignDetails,
     };
   },
 });
@@ -299,7 +303,7 @@ export function createDesignerExtension() {
   return defineExtension({
     name: "ad.studio.designer",
     tools: [
-      { ...design, direct: true, scope: "main" } as const,
+      { ...design, direct: true, callers: ["model"], scope: "main" } as const,
       sceneTool,
       plateTool,
       checkProject,

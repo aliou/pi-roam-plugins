@@ -1,0 +1,75 @@
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 64px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background-color: color-mix(
+    in srgb,
+    var(--semantic-color-icon-warning) 9%,
+    var(--semantic-color-background-surface)
+  );
+  color: var(--semantic-color-text-primary);
+  text-align: start;
+}
+
+button.card {
+  cursor: pointer;
+}
+
+button.card:hover {
+  border-color: var(--semantic-color-border-primary);
+  background-color: color-mix(
+    in srgb,
+    var(--semantic-color-icon-warning) 14%,
+    var(--semantic-color-background-surface)
+  );
+}
+
+button.card:focus-visible {
+  outline: 2px solid var(--semantic-color-focus-ring);
+  outline-offset: -2px;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 6px;
+  background-color: color-mix(
+    in srgb,
+    var(--semantic-color-icon-warning) 12%,
+    transparent
+  );
+  color: var(--semantic-color-icon-warning);
+  font-size: 18px;
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font: var(--semantic-typography-ui-primary);
+  font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.subtitle {
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+}
+
+.card:is([data-state="failed"], [data-state="interrupted"]) .subtitle {
+  color: var(--semantic-color-text-negative);
+}

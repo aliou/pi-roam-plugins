@@ -2,10 +2,14 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   SessionParts,
   sidePart,
+  toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { UiParts } from "../ui/src/contract.web.ts";
 import { studioPlugin } from "./plugin.ts";
+import { DESIGN_TOOL } from "./src/contract.ts";
 import { messages } from "./src/messages.ts";
+import { designCard } from "./src/web/design-card/design-card.tsx";
+import { messages as cardMessages } from "./src/web/design-card/messages.ts";
 import {
   BuildIcon,
   BuildItems,
@@ -36,5 +40,9 @@ export default defineFacet((_host, self) => {
       component: BuildItems,
     },
   ]);
-  self.contribute(Translations, messages.translations);
+  toolCard(self, DESIGN_TOOL, designCard);
+  self.contribute(Translations, [
+    ...messages.translations,
+    ...cardMessages.translations,
+  ]);
 });
