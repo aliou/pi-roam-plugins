@@ -1,3 +1,4 @@
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
   type ReactNode,
@@ -7,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { Project } from "../project.ts";
 import type { CadComparison } from "./cad-comparison.ts";
@@ -32,22 +32,20 @@ export function CadEditor({
   apply,
   inputs,
   parametersOpen,
+  historyOpen,
   showParameters,
   onInputs,
-  onSaved,
 }: {
   project: Project;
   comparison: CadComparison | null;
   name: string;
   header: (actions: ReactNode) => ReactNode;
-  apply:
-    | ((edits: ParameterEdit[]) => Promise<Revision | undefined>)
-    | undefined;
+  apply: ((edits: ParameterEdit[]) => Promise<boolean>) | undefined;
   inputs: CadInputs;
   parametersOpen: boolean;
+  historyOpen: boolean;
   showParameters: (open: boolean) => void;
   onInputs: (inputs: CadInputs) => void;
-  onSaved: (revision: Revision) => void;
 }) {
   const { t } = useMessages(messages);
   const compile = useCompile();
@@ -119,15 +117,15 @@ export function CadEditor({
       return;
     setSaving(true);
     setSaveFailed(false);
+    let saved = false;
     try {
-      const saved = await apply(draft.edits);
-      if (!active.current) return;
-      if (saved) return onSaved(saved);
-    } catch {
-      if (!active.current) return;
+      saved = await apply(draft.edits);
+    } finally {
+      if (active.current) {
+        setSaveFailed(!saved);
+        setSaving(false);
+      }
     }
-    setSaveFailed(true);
-    setSaving(false);
   }
 
   return (
@@ -135,10 +133,10 @@ export function CadEditor({
       {header(
         <>
           {canEdit && !focusParts && (
-            <button
+            <Button
               ref={trigger}
-              type="button"
-              className={styles.parametersTrigger}
+              density="compact"
+              hierarchy="tertiary"
               aria-label={t("parameters")}
               aria-haspopup="dialog"
               aria-controls={open ? id : undefined}
@@ -146,13 +144,13 @@ export function CadEditor({
               onClick={() => showParameters(!open)}
             >
               {t("parameters")}
-            </button>
+            </Button>
           )}
           <CadDownloads
             name={valid?.modified ? `${name}-preview` : name}
             project={valid?.project ?? project}
             output={valid?.output}
-            part={part}
+            part={comparison ? undefined : part}
             lastValid={Boolean(valid && !current)}
           />
         </>,
@@ -162,7 +160,7 @@ export function CadEditor({
           source=""
           parts={valid.output.parts}
           comparison={wipe ?? null}
-          menusBlocked={open}
+          menusBlocked={open || historyOpen}
           onSelectPart={setPicked}
           onOpenParameters={canEdit ? () => showParameters(true) : undefined}
           onPartsAvailable={(focus) => {
@@ -190,9 +188,13 @@ export function CadEditor({
               <p className={styles.error} role="alert">
                 {detail}
               </p>
-              <button type="button" onClick={preview.retry}>
+              <Button
+                density="compact"
+                hierarchy="secondary"
+                onClick={preview.retry}
+              >
                 {t("retry")}
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -212,14 +214,15 @@ export function CadEditor({
         >
           <div className={styles.panelTitle}>
             <h2>{t("parameters")}</h2>
-            <button
+            <IconButton
               ref={close}
-              type="button"
+              density="compact"
+              hierarchy="tertiary"
               aria-label={t("closeParameters")}
               onClick={closeParameters}
             >
               <CloseIcon aria-hidden="true" />
-            </button>
+            </IconButton>
           </div>
           <div className={styles.fields}>
             {preview.fields.map((field) => {
@@ -269,12 +272,17 @@ export function CadEditor({
             {valid && !current && <p>{t("showingLastValid")}</p>}
             <div className={styles.actions}>
               {failed && (
-                <button type="button" onClick={preview.retry}>
+                <Button
+                  density="compact"
+                  hierarchy="tertiary"
+                  onClick={preview.retry}
+                >
                   {t("retry")}
-                </button>
+                </Button>
               )}
-              <button
-                type="button"
+              <Button
+                density="compact"
+                hierarchy="tertiary"
                 disabled={saving || !Object.keys(inputs).length}
                 onClick={() => {
                   setSaveFailed(false);
@@ -283,24 +291,24 @@ export function CadEditor({
                 }}
               >
                 {t("reset")}
-              </button>
-              <button
-                type="button"
-                className={styles.apply}
+              </Button>
+              <Button
+                density="compact"
+                hierarchy="primary"
                 title={t("applyHint")}
                 disabled={saving || !current || !changed}
                 onClick={() => void save()}
               >
                 {t("apply")}
-              </button>
+              </Button>
             </div>
           </div>
         </section>
       )}
       {valid && status && (apply || saving) && (
-        <div className={styles.dock}>
-          <span role="status">{status}</span>
-        </div>
+        <p className={styles.previewStatus} role="status">
+          {status}
+        </p>
       )}
     </>
   );

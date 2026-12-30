@@ -29,6 +29,7 @@ import {
 const activity = "button[data-transcript-activity]";
 const steps = "[data-transcript-steps]";
 const step = `${steps} [data-step=design]`;
+const showSide = '[data-ad-toggle-side][aria-expanded="false"]';
 const card = "button:has(> span > bdi)";
 const inlineCard = `[data-transcript-scroller] ${card}`;
 const shown = '[data-pane-body^="side:ad.studio.pane/"]:not([hidden])';
@@ -36,11 +37,16 @@ const viewer = `${shown} iframe`;
 const editParameters = `${shown} button[aria-label="Parameters"]`;
 const parameters = `${shown} [role="dialog"][aria-label="Parameters"]`;
 const width = `${parameters} input[type="number"]`;
-const history = `${shown} [role="dialog"][aria-label="Version history"]`;
-const compare = `${history} li[data-viewed=true] > div > button`;
-const back = `${shown} section > div > span + button:not([aria-haspopup])`;
+const history = '[role="menu"][aria-label="Version history"]';
+const compare = `${history} [role="menuitem"][aria-label^="Compare with "]`;
+const exitComparison = `${shown} button[aria-label="Exit comparison"]`;
+const latestChoice = `${history} [role="menuitem"][aria-label^="Latest · "]`;
+const revisionChoice = (number: number) =>
+  `${history} [role="menuitem"][aria-label="v${number}"]`;
 const version = (number: number) =>
   `${shown} button[aria-label="Version history · v${number}"]`;
+const apply = `${parameters} button[title="Save these settings as a separate version."]`;
+const exportMenu = '[role="menu"][aria-label="Export"]';
 const element = (selector: string) =>
   `document.querySelector(${JSON.stringify(selector)})`;
 const widthInput = element(width);
@@ -144,7 +150,7 @@ async function openDesignSession(t: TestContext, withRevision = true) {
       piece,
     );
   await page.open(path([]));
-  await browser.click('[data-ad-toggle-side][aria-expanded="false"]');
+  await browser.click(showSide);
   const studio =
     '[...document.querySelectorAll("aside h3")].find(h => h.textContent === "Studio")';
   await browser.wait(studio);
@@ -156,6 +162,10 @@ async function openDesignSession(t: TestContext, withRevision = true) {
     path,
     publication,
     server,
+    openPublished: async () => {
+      await page.open(path(["~side", ...pane, "revision", publication.task]));
+      await browser.click(showSide);
+    },
     openLatest: () =>
       browser.click(
         `section[aria-labelledby=${JSON.stringify(libraryId)}] button`,
@@ -185,14 +195,20 @@ it("opens a stored call's published version from Transcript and Steps without lo
   await browser.escape();
   await browser.wait(`document.activeElement === ${element(editParameters)}`);
   await browser.click(version(2));
-  await browser.click(`${history} li:last-child button`);
+  await browser.click(revisionChoice(1));
   await browser.wait(element(version(1)));
+  await browser.click(version(1));
+  await browser.wait(element(latestChoice));
   const canCompareFirst = await browser.evaluate(`!!${element(compare)}`);
   assert.equal(canCompareFirst, false);
   const browsing = await browser.evaluate("location.pathname");
-  assert.equal(browsing, latest);
-  await browser.click(back);
-  await browser.wait(`document.activeElement === ${element(version(2))}`);
+  assert.equal(
+    browsing,
+    new URL(path(["~side", ...pane, "revision", publication.task]), origin)
+      .pathname,
+  );
+  await browser.click(latestChoice);
+  await browser.wait(element(version(2)));
   await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "7"`);
 
@@ -202,10 +218,8 @@ it("opens a stored call's published version from Transcript and Steps without lo
     const pinnedPath = path(["~side", ...pane, "revision", task]);
     const observed = await browser.evaluate("location.pathname");
     const canEdit = await browser.evaluate(`!!${element(editParameters)}`);
-    const backLabel = await browser.text(back);
     assert.equal(observed, new URL(pinnedPath, origin).pathname);
     assert.equal(canEdit, false);
-    assert.equal(backLabel, "Back to editing");
   }
 
   await browser.wait(
@@ -240,19 +254,18 @@ it("opens a stored call's published version from Transcript and Steps without lo
   await expectPublished(publication.task, 1);
 
   await browser.click(version(1));
-  const closeHistory = `${history} button[aria-label="Close version history"]`;
-  await browser.wait(`document.activeElement === ${element(closeHistory)}`);
-  const viewed = await browser.text(`${history} button[aria-current]`);
-  assert.equal(viewed, "Spacerv1");
+  await browser.wait(element(history));
+  const activeVersion = await browser.evaluate(
+    `${element(`${history} [aria-current="true"]`)}?.getAttribute("aria-label")`,
+  );
+  assert.equal(activeVersion, "v1");
   await browser.escape();
   await browser.wait(`document.activeElement === ${element(version(1))}`);
   await browser.click(version(1));
-  const newest = `${history} li:first-child button`;
-  await browser.wait(`${element(newest)}?.textContent.includes("4 → 6 mm")`);
-  await browser.click(newest);
-  await expectPublished("latest", 2);
-
-  await browser.click(back);
+  await browser.wait(
+    `${element(latestChoice)}?.textContent.includes("4 → 6 mm")`,
+  );
+  await browser.click(latestChoice);
   await browser.wait(element(editParameters));
   const returned = await browser.evaluate("location.pathname");
   assert.equal(returned, latest);
@@ -268,6 +281,32 @@ it("opens a stored call's published version from Transcript and Steps without lo
       "THREE.WebGLRenderer: THREE.WebGLRenderer: Error creating WebGL context.",
   );
   assert.deepEqual(unexpected, []);
+});
+
+it("keeps Latest editable after leaving a pinned current revision and applying", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, origin, pane, path, openPublished } =
+    await openDesignSession(t, false);
+  await disableViewerWebgl(browser);
+  await openPublished();
+  await browser.click(version(1));
+  const canEditPinned = await browser.evaluate(`!!${element(editParameters)}`);
+  assert.equal(canEditPinned, false);
+  await browser.click(latestChoice);
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "4"`);
+  await incrementWidth(browser);
+  await browser.wait(`${element(apply)} && !${element(apply)}.disabled`);
+  await browser.click(apply);
+  await browser.wait(element(version(2)));
+
+  const currentPath = await browser.evaluate("location.pathname");
+  assert.equal(currentPath, new URL(path(["~side", ...pane]), origin).pathname);
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "5"`);
+  const canApplyAgain = await browser.evaluate(`!${element(apply)}.disabled`);
+  assert.equal(canApplyAgain, false);
 });
 
 it("keeps the previous wipe hidden while reopening the same comparison", {
@@ -288,14 +327,14 @@ it("keeps the previous wipe hidden while reopening the same comparison", {
       check();
     })`);
   await browser.click(version(2));
-  await browser.wait(`${element(compare)}?.textContent === "Compare with v1"`);
+  await browser.wait(element(compare));
   await browser.click(compare);
   await waitForDivider(true);
   const labels = await frame(
     "Array.from(document.querySelectorAll('#cad-wipe span'), label => label.textContent)",
   );
   assert.deepEqual(labels, ["v1", "v2"]);
-  await browser.click(compare);
+  await browser.click(exitComparison);
   await waitForDivider(false);
 
   await browser.evaluate(`(() => {
@@ -308,6 +347,7 @@ it("keeps the previous wipe hidden while reopening the same comparison", {
       };
     };
   })()`);
+  await browser.click(version(2));
   await browser.click(compare);
   await browser.wait("typeof window.releaseCompile === 'function'");
   const pending = await browser.text(shown);
@@ -318,6 +358,51 @@ it("keeps the previous wipe hidden while reopening the same comparison", {
   await waitForDivider(true);
 });
 
+it("exports the saved revision in comparison and restores the unsaved draft on exit", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "6"`);
+  await incrementWidth(browser);
+  await browser.wait(`${element(apply)} && !${element(apply)}.disabled`);
+  await browser.escape();
+  await browser.click(version(2));
+  await browser.click(compare);
+
+  await browser.evaluate(`(() => {
+    const blobs = new Map();
+    const create = URL.createObjectURL;
+    const click = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = function(blob) {
+      const url = create.call(this, blob);
+      blobs.set(url, blob);
+      return url;
+    };
+    HTMLAnchorElement.prototype.click = function() {
+      const blob = blobs.get(this.href);
+      if (!this.download || !blob) return click.call(this);
+      window.studioDownload = blob.text().then(source => ({
+        filename: this.download,
+        source,
+      }));
+    };
+  })()`);
+  await browser.click(`${shown} button[aria-label="Export"]`);
+  await browser.click(`${exportMenu} [role="menuitem"]:last-of-type`);
+  const download = await browser.evaluate<{ filename: string; source: string }>(
+    "window.studioDownload",
+  );
+  assert.equal(download.filename, "Spacer-v2.partdown-project");
+  assert.match(download.source, /param width = 6 mm/);
+  await browser.escape();
+  await browser.click(exitComparison);
+  await browser.click(editParameters);
+  await browser.wait(`${widthInput}?.value === "7"`);
+});
+
 it("shows the saved revision when Apply finishes during a comparison", {
   skip: BROWSER_SKIP,
 }, async (t) => {
@@ -325,13 +410,12 @@ it("shows the saved revision when Apply finishes during a comparison", {
   await disableViewerWebgl(browser);
   await openLatest();
   await browser.click(version(2));
-  await browser.wait(`${element(compare)}?.textContent === "Compare with v1"`);
+  await browser.wait(element(compare));
   await browser.escape();
   await browser.click(editParameters);
   await browser.wait(`${widthInput}?.value === "6"`);
   await incrementWidth(browser);
   await browser.wait(`${widthInput}?.value === "7"`);
-  const apply = `${parameters} button[title="Save these settings as a separate version."]`;
   await browser.wait(`${element(apply)} && !${element(apply)}.disabled`);
 
   await browser.evaluate(`(() => {
@@ -353,7 +437,7 @@ it("shows the saved revision when Apply finishes during a comparison", {
   await browser.wait(`${element(shown)}.textContent.includes('Saving')`);
   await browser.click(version(2));
   await browser.click(compare);
-  await browser.wait(`${element(compare)}?.textContent === "Exit comparison"`);
+  await browser.wait(element(exitComparison));
   await browser.evaluate("window.releaseSave()");
 
   await browser.wait(
@@ -463,4 +547,32 @@ it("floats Parameters without resizing the viewer", {
 
   const after = await browser.evaluate(bounds);
   assert.deepEqual(after, before);
+});
+
+it("anchors the version menu without resizing or replacing the viewer", {
+  skip: BROWSER_SKIP,
+}, async (t) => {
+  const { browser, openLatest } = await openDesignSession(t);
+  await disableViewerWebgl(browser);
+  await openLatest();
+  await browser.wait(element(viewer));
+  const bounds = `${element(viewer)}.getBoundingClientRect().toJSON()`;
+  const before = await browser.evaluate(bounds);
+  await browser.evaluate(`void (window.studioViewer = ${element(viewer)})`);
+
+  await browser.click(version(2));
+  await browser.wait(element(history));
+
+  const after = await browser.evaluate(bounds);
+  const sameViewer = await browser.evaluate(
+    `${element(viewer)} === window.studioViewer`,
+  );
+  const anchored = await browser.evaluate(`(() => {
+    const menu = ${element(history)}.getBoundingClientRect();
+    const trigger = ${element(version(2))}.getBoundingClientRect();
+    return menu.top >= trigger.bottom && Math.abs(menu.right - trigger.right) <= 1;
+  })()`);
+  assert.deepEqual(after, before);
+  assert.equal(sameViewer, true);
+  assert.equal(anchored, true);
 });

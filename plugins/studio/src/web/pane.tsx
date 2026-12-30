@@ -1,10 +1,14 @@
+import { Button } from "@earendil-works/elanor-react";
 import { type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
+  CloseIcon,
   useAction,
   useHeld,
   useMessages,
+  usePopup,
   type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   type SidePartProps,
   type SideTabNameProps,
@@ -15,7 +19,6 @@ import {
   type ReactNode,
   useEffect,
   useEffectEvent,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -31,7 +34,11 @@ import { Library, type Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
 import { readProject } from "../project.ts";
-import { previousSavedRevision, readCadComparison } from "./cad-comparison.ts";
+import {
+  type CadComparison,
+  previousSavedRevision,
+  readCadComparison,
+} from "./cad-comparison.ts";
 import {
   type CadInputs,
   draftInputs,
@@ -49,7 +56,7 @@ import { VersionHistory } from "./version-history.tsx";
 import { floatingChromeInsets } from "./viewer/chrome-insets.ts";
 
 const paneInsets = {
-  "--dock-clearance": `${floatingChromeInsets.bottom}px`,
+  "--viewer-bottom": `${floatingChromeInsets.bottom}px`,
   "--panel-side": `${floatingChromeInsets.side}px`,
   "--parameters-top": `${floatingChromeInsets.toolbarTop + floatingChromeInsets.popupOffset}px`,
 } as CSSProperties;
@@ -189,59 +196,66 @@ function DesignPane({
   go: ViewRoute<PaneTarget>["go"];
 }) {
   const { t } = useMessages(messages);
+  const shown = usePaneShown();
   const library = useLibrary(session);
-  const [selected, select] = useState("");
-  const [comparison, compare] = useState<{
-    left: string;
-    right: string;
-  } | null>(null);
-  const [panel, showPanel] = useState<"history" | "parameters" | null>(null);
+  const [comparison, compare] = useState<CadComparison | null>(null);
+  const [save, setSave] = useState<{
+    kind: "applying" | "saved";
+    row: Revision;
+  }>();
+  const [parametersOpen, showParameters] = useState(false);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, CadInputs>>(
     () => new Map(),
   );
   const version = useRef<HTMLButtonElement>(null);
-  const focusTask = useRef<string>(undefined);
-  const historyId = useId();
-  const historyOpen = panel === "history";
+  const focusVersion = useRef<number>(undefined);
+  const history = usePopup();
+  const setHistoryOpen = history.onOpenChange;
+  useLayoutEffect(() => {
+    if (shown) return;
+    setHistoryOpen(false);
+    showParameters(false);
+    compare(null);
+  }, [shown, setHistoryOpen]);
   const revisions = library?.data.manifest.revisions;
   const rows = useMemo(
     () => revisions?.filter((row) => row.artifact === artifact) ?? [],
     [artifact, revisions],
   );
   const latest = rows.at(-1);
-  const row = displayedRevision(
-    rows,
-    pinnedTask ?? comparison?.right ?? selected,
-  );
-  const readOnly =
-    pinnedTask !== undefined ||
-    historyOpen ||
-    (row !== undefined && row !== latest);
+  const awaitingManifest =
+    save?.kind === "saved" && (latest?.version ?? 0) < save.row.version;
+  const task =
+    pinnedTask ??
+    comparison?.right.row.task ??
+    (save?.kind === "applying" ? save.row.task : "");
+  const row = awaitingManifest ? undefined : displayedRevision(rows, task);
+  const viewingLatest = pinnedTask === undefined && row === latest;
+  const readOnly = !viewingLatest || comparison !== null;
   const previous =
-    !historyOpen || !row
-      ? undefined
-      : comparison
-        ? rows.find(({ task }) => task === comparison.left)
-        : previousSavedRevision(rows, row);
+    history.open && !comparison && row
+      ? previousSavedRevision(rows, row)
+      : undefined;
   const sources = useRevisionSources(
     library?.can.read,
     row?.task,
     previous?.task,
-    historyOpen ? rows : undefined,
+    history.open ? rows : undefined,
   );
   const source = row && sources.get(row.task);
   const before = previous && sources.get(previous.task);
   useLayoutEffect(() => {
     if (
-      panel ||
-      !focusTask.current ||
-      focusTask.current !== row?.task ||
+      !shown ||
+      focusVersion.current === undefined ||
+      !row ||
+      row.version < focusVersion.current ||
       source === undefined
     )
       return;
-    focusTask.current = undefined;
+    focusVersion.current = undefined;
     version.current?.focus();
-  }, [row?.task, source, panel]);
+  }, [row, source, shown]);
   const send = library?.can.send;
   const applyAction = useAction(send);
   const design = useMemo(() => {
@@ -264,58 +278,76 @@ function DesignPane({
   const apply =
     row && !readOnly && send
       ? async (edits: ParameterEdit[]) => {
-          const result = await applyAction.run((ctx) =>
-            send.apply(
-              { artifact, base: row.version, task: row.task, edits },
-              ctx,
-            ),
-          );
-          return result.kind === "done" ? result.value : undefined;
+          setSave({ kind: "applying", row });
+          try {
+            const result = await applyAction.run((ctx) =>
+              send.apply(
+                { artifact, base: row.version, task: row.task, edits },
+                ctx,
+              ),
+            );
+            if (result.kind !== "done") return false;
+            focusVersion.current = result.value.version;
+            setDrafts((drafts) => withDraftInputs(drafts, row.task, noInputs));
+            compare(null);
+            showParameters(false);
+            setHistoryOpen(false);
+            setSave({ kind: "saved", row: result.value });
+            return true;
+          } catch {
+            return false;
+          } finally {
+            setSave((current) =>
+              current?.kind === "applying" ? undefined : current,
+            );
+          }
         }
       : undefined;
 
-  function exitComparison() {
-    if (!pinnedTask && comparison && comparison.right !== latest?.task)
-      select(comparison.right);
+  function chooseRevision(task: string) {
     compare(null);
-  }
-
-  function closeHistory() {
-    exitComparison();
-    showPanel(null);
-    version.current?.focus();
-  }
-
-  function backToEditing() {
-    compare(null);
-    if (pinnedTask) {
-      showPanel(null);
-      go(artifact);
-      return;
-    }
-    focusTask.current = latest?.task;
-    select("");
-    showPanel(null);
+    if (task === (pinnedTask ?? "")) return;
+    go(task ? { artifact, task } : artifact);
   }
 
   function header(actions: ReactNode) {
     return (
       <header className={styles.header}>
-        {row && (
-          <button
-            ref={version}
-            type="button"
-            className={styles.version}
-            aria-label={t("versionHistory", row.version)}
-            aria-haspopup="dialog"
-            aria-controls={historyOpen ? historyId : undefined}
-            aria-expanded={historyOpen}
-            onClick={historyOpen ? closeHistory : () => showPanel("history")}
-          >
-            v{row.version}
-          </button>
-        )}
         {actions}
+        {comparison && (
+          <Button
+            density="compact"
+            hierarchy="tertiary"
+            iconStart={<CloseIcon aria-hidden="true" />}
+            aria-label={t("exitComparison")}
+            onClick={() => {
+              compare(null);
+              version.current?.focus();
+            }}
+          >
+            {t("exitComparison")}
+          </Button>
+        )}
+        {latest && (
+          <VersionHistory
+            popup={{
+              ...history,
+              onOpenChange(open, details) {
+                if (open) showParameters(false);
+                setHistoryOpen(open, details);
+              },
+            }}
+            trigger={version}
+            rows={rows}
+            latest={latest}
+            shown={row}
+            viewingLatest={viewingLatest}
+            sources={sources}
+            compareVersion={pair?.left.row.version}
+            onCompare={() => compare(pair)}
+            onChoose={chooseRevision}
+          />
+        )}
       </header>
     );
   }
@@ -329,28 +361,17 @@ function DesignPane({
         <CadEditor
           key={row.task}
           project={project}
-          comparison={comparison ? pair : null}
+          comparison={comparison}
           name={name}
           header={header}
           apply={apply}
           inputs={draftInputs(drafts, row.task, readOnly)}
-          parametersOpen={panel === "parameters"}
-          showParameters={(open) => showPanel(open ? "parameters" : null)}
-          onInputs={(inputs) => {
-            select(row.task);
-            setDrafts((previous) =>
-              withDraftInputs(previous, row.task, inputs),
-            );
-          }}
-          onSaved={({ task }) => {
-            focusTask.current = task;
-            setDrafts((previous) =>
-              withDraftInputs(previous, row.task, noInputs),
-            );
-            select(task);
-            compare(null);
-            showPanel(null);
-          }}
+          parametersOpen={parametersOpen}
+          showParameters={showParameters}
+          historyOpen={history.open}
+          onInputs={(inputs) =>
+            setDrafts((previous) => withDraftInputs(previous, row.task, inputs))
+          }
         />
       ) : scene && source && !error ? (
         <>
@@ -383,7 +404,7 @@ function DesignPane({
               ]}
             />,
           )}
-          <PaneViewer source={scene} />
+          <PaneViewer source={scene} menusBlocked={history.open} />
         </>
       ) : (
         <>
@@ -396,8 +417,7 @@ function DesignPane({
             ) : (
               <p role="status">
                 {t(
-                  source === "" ||
-                    (library && !row && (pinnedTask || !selected))
+                  source === "" || (library && !row && !awaitingManifest)
                     ? "missing"
                     : "loading",
                 )}
@@ -405,52 +425,6 @@ function DesignPane({
             )}
           </div>
         </>
-      )}
-      {historyOpen && (
-        <VersionHistory
-          id={historyId}
-          rows={rows}
-          shown={row?.task}
-          sources={sources}
-          comparison={
-            pair && (
-              <button
-                type="button"
-                onClick={
-                  comparison
-                    ? exitComparison
-                    : () =>
-                        compare({
-                          left: pair.left.row.task,
-                          right: pair.right.row.task,
-                        })
-                }
-              >
-                {comparison
-                  ? t("exitComparison")
-                  : t("compareVersion", pair.left.row.version)}
-              </button>
-            )
-          }
-          onChoose={(chosen) => {
-            if (comparison && chosen.task === comparison.right) return;
-            compare(null);
-            if (!pinnedTask) select(chosen === latest ? "" : chosen.task);
-            else if (chosen.task !== pinnedTask) {
-              showPanel(null);
-              go({ artifact, task: chosen.task });
-            }
-          }}
-          onClose={closeHistory}
-        />
-      )}
-      {readOnly && (
-        <div className={styles.dock}>
-          <span>{t("viewOnly")}</span>
-          <button type="button" onClick={backToEditing}>
-            {t("backToEditing")}
-          </button>
-        </div>
       )}
     </section>
   );

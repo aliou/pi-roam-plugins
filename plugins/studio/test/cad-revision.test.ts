@@ -22,7 +22,7 @@ const project = {
   },
 };
 
-test("an Apply response waits for its exact manifest task instead of reopening the base", () => {
+test("an exact revision never falls back to another manifest task", () => {
   assert.equal(displayedRevision([base], saved.task), undefined);
   assert.equal(displayedRevision([base, other], saved.task), undefined);
   assert.equal(displayedRevision([base, saved, other], saved.task), saved);

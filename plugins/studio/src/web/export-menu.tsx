@@ -1,3 +1,4 @@
+import { Button } from "@earendil-works/elanor-react";
 import {
   DownloadIcon,
   Menu,
@@ -43,13 +44,22 @@ export function ExportMenu({
 
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger className={styles.exportTrigger}>
-        <DownloadIcon aria-hidden="true" />
+      <Menu.Trigger
+        aria-label={t("exports")}
+        render={
+          <Button
+            density="compact"
+            hierarchy="tertiary"
+            iconStart={<DownloadIcon aria-hidden="true" />}
+          />
+        }
+      >
         {t("exports")}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4}>
           <Menu.Popup
+            aria-label={t("exports")}
             className={styles.exportMenu}
             aria-describedby={note ? notice : undefined}
           >

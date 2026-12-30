@@ -1,139 +1,151 @@
-import { CloseIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
+import { Button } from "@earendil-works/elanor-react";
+import {
+  CheckIcon,
+  ExpandMoreIcon,
+  Menu,
+  type Popup,
+  useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { type Ref, useId, useMemo } from "react";
 import type { Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { previousSavedRevision } from "./cad-comparison.ts";
 import { revisionChanges } from "./cad-revision.ts";
 import styles from "./pane.module.css";
 
 export function VersionHistory({
-  id,
+  popup,
+  trigger,
   rows,
+  latest,
   shown,
+  viewingLatest,
   sources,
-  comparison,
+  compareVersion,
+  onCompare,
   onChoose,
-  onClose,
 }: {
-  id: string;
+  popup: Popup;
+  trigger: Ref<HTMLButtonElement>;
   rows: readonly Revision[];
-  shown: string | undefined;
+  latest: Revision;
+  shown: Revision | undefined;
+  viewingLatest: boolean;
   sources: ReadonlyMap<string, string>;
-  comparison: ReactNode;
-  onChoose: (row: Revision) => void;
-  onClose: () => void;
+  compareVersion: number | undefined;
+  onCompare: () => void;
+  onChoose: (task: string) => void;
 }) {
   const { t } = useMessages(messages);
-  const close = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => close.current?.focus(), []);
-  const current = rows.at(-1)?.task;
-
+  const title = shown ? t("versionHistory", shown.version) : t("history");
+  const latestLabel = t("latestVersion", latest.version);
+  const compareLabel =
+    compareVersion === undefined
+      ? undefined
+      : t("compareVersion", compareVersion);
   return (
-    <section
-      id={id}
-      className={`${styles.panel} ${styles.history}`}
-      role="dialog"
-      aria-label={t("history")}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          onClose();
+    <Menu.Root modal={false} popup={popup}>
+      <Menu.Trigger
+        aria-label={title}
+        render={
+          <Button
+            ref={trigger}
+            className={styles.version}
+            density="compact"
+            hierarchy="tertiary"
+            iconEnd={<ExpandMoreIcon aria-hidden="true" />}
+          />
         }
-      }}
-    >
-      <div className={styles.panelTitle}>
-        <h2>{t("history")}</h2>
-        <button
-          ref={close}
-          type="button"
-          aria-label={t("closeHistory")}
-          onClick={onClose}
-        >
-          <CloseIcon aria-hidden="true" />
-        </button>
-      </div>
-      <ol className={styles.revisions}>
-        {rows.toReversed().map((row, i) => {
-          const previous = rows[rows.length - i - 2];
-          return (
-            <HistoryRow
-              key={row.task}
-              row={row}
-              previous={previous}
-              before={previous && sources.get(previous.task)}
-              after={sources.get(row.task)}
-              current={row.task === current}
-              shown={row.task === shown}
-              comparison={row.task === shown ? comparison : null}
-              onChoose={onChoose}
+      >
+        {viewingLatest ? latestLabel : shown ? `v${shown.version}` : title}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4}>
+          <Menu.Popup className={styles.history} aria-label={t("history")}>
+            <RevisionChoice
+              label={latestLabel}
+              current={viewingLatest}
+              row={latest}
+              rows={rows}
+              sources={sources}
+              onChoose={() => onChoose("")}
             />
-          );
-        })}
-      </ol>
-    </section>
+            {rows
+              .toReversed()
+              .map((row) =>
+                row === latest && (viewingLatest || shown !== row) ? null : (
+                  <RevisionChoice
+                    key={row.task}
+                    label={`v${row.version}`}
+                    current={!viewingLatest && shown === row}
+                    row={row}
+                    rows={rows}
+                    sources={sources}
+                    onChoose={() => onChoose(row.task)}
+                  />
+                ),
+              )}
+            {compareLabel && (
+              <>
+                <Menu.Separator />
+                <Menu.Item aria-label={compareLabel} onClick={onCompare}>
+                  {compareLabel}
+                </Menu.Item>
+              </>
+            )}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
-type Changes = ReturnType<typeof revisionChanges>;
-
-function HistoryRow({
-  row,
-  previous,
-  before,
-  after,
+function RevisionChoice({
+  label,
   current,
-  shown,
-  comparison,
+  row,
+  rows,
+  sources,
   onChoose,
 }: {
-  row: Revision;
-  previous: Revision | undefined;
-  before: string | undefined;
-  after: string | undefined;
+  label: string;
   current: boolean;
-  shown: boolean;
-  comparison: ReactNode;
-  onChoose: (row: Revision) => void;
+  row: Revision;
+  rows: readonly Revision[];
+  sources: ReadonlyMap<string, string>;
+  onChoose: () => void;
 }) {
-  const { t } = useMessages(messages);
+  const previous = previousSavedRevision(rows, row);
+  const before = previous && sources.get(previous.task);
+  const after = sources.get(row.task);
+  const summary = useId();
   const changes = useMemo(
-    () => (before && after ? revisionChanges(before, after) : undefined),
+    () => (before && after ? revisionChanges(before, after) : null),
     [before, after],
   );
-
   return (
-    <li className={styles.revision} data-viewed={shown}>
-      <button
-        type="button"
-        className={styles.revisionButton}
-        aria-current={shown ? "true" : undefined}
-        aria-expanded={previous ? shown : undefined}
-        onClick={() => onChoose(row)}
-      >
-        <span>
-          {row.title}
-          {changes && (
-            <span className={styles.revisionSummary}>
-              <ChangeSummary changes={changes} />
-            </span>
-          )}
+    <Menu.Item
+      aria-label={label}
+      aria-describedby={changes ? summary : undefined}
+      aria-current={current ? "true" : undefined}
+      endAdornment={current && <CheckIcon aria-hidden="true" />}
+      onClick={onChoose}
+    >
+      {label}
+      {previous && (
+        <span id={summary} className={styles.revisionSummary}>
+          {changes && <ChangeSummary changes={changes} />}
         </span>
-        <span className={styles.revisionTag}>
-          {current ? t("currentVersion", row.version) : `v${row.version}`}
-        </span>
-      </button>
-      {shown && previous && (
-        <VersionChanges
-          version={previous.version}
-          changes={changes}
-          unavailable={before === "" || after === ""}
-          comparison={comparison}
-        />
       )}
-    </li>
+    </Menu.Item>
   );
 }
 
-function ChangeSummary({ changes }: { changes: Changes }) {
+function ChangeSummary({
+  changes,
+}: {
+  changes: ReturnType<typeof revisionChanges>;
+}) {
   const { t } = useMessages(messages);
   if (changes.kind === "source") return t("sourceChanged");
   if (changes.kind === "unchanged") return t("noSourceChanges");
@@ -152,57 +164,4 @@ function ChangeSummary({ changes }: { changes: Changes }) {
   return count
     ? `${t("filesChanged", files.length)} · ${t("parameterChanges", count)}`
     : t("filesChanged", files.length);
-}
-
-function VersionChanges({
-  version,
-  changes,
-  unavailable,
-  comparison,
-}: {
-  version: number;
-  changes: Changes | undefined;
-  unavailable: boolean;
-  comparison: ReactNode;
-}) {
-  const { t } = useMessages(messages);
-  return (
-    <div className={styles.revisionChanges}>
-      <p>{t("changesSince", version)}</p>
-      {comparison}
-      {!changes && (
-        <p role="status">{t(unavailable ? "changesUnavailable" : "loading")}</p>
-      )}
-      {changes?.kind === "source" && <p>{t("sourceChanged")}</p>}
-      {changes?.kind === "unchanged" && <p>{t("noSourceChanges")}</p>}
-      {changes?.kind === "project" && (
-        <>
-          {changes.entry && <p>{t("entryChanged", changes.entry)}</p>}
-          {changes.files.map(({ name, status, edits }) =>
-            edits.length ? (
-              <details key={name} open>
-                <summary>
-                  {name} <span>{t("parameterChanges", edits.length)}</span>
-                </summary>
-                <ul>
-                  {edits.map(({ name, label, before, value, unit }) => (
-                    <li key={name}>
-                      {t("parameterDelta", label, before, value, unit)}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : (
-              <p className={styles.fileChange} key={name}>
-                {name} <span>{t(status)}</span>
-              </p>
-            ),
-          )}
-          {!changes.files.length && !changes.entry && (
-            <p>{t("noSourceChanges")}</p>
-          )}
-        </>
-      )}
-    </div>
-  );
 }
