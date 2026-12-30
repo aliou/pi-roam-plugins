@@ -10,11 +10,13 @@ export function CadDownloads({
   project,
   output,
   part,
+  lastValid,
 }: {
   name: string;
   project: Project;
   output: CadOutput | undefined;
   part: CadOutput["parts"][number] | undefined;
+  lastValid: boolean;
 }) {
   const { t } = useMessages(messages);
 
@@ -52,5 +54,10 @@ export function CadDownloads({
       data: () => projectSource(project),
     },
   ];
-  return <ExportMenu files={files} />;
+  return (
+    <ExportMenu
+      files={files}
+      note={lastValid ? t("lastValidPreview") : undefined}
+    />
+  );
 }

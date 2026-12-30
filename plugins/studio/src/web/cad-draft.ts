@@ -3,6 +3,27 @@ import { type Project, type parameters, withParameter } from "../project.ts";
 
 type Parameter = ReturnType<typeof parameters>[number];
 export type ParameterEdit = Pick<Parameter, "file" | "name" | "value">;
+export type CadInputs = Readonly<Record<string, string>>;
+export const noInputs: CadInputs = {};
+
+export function draftInputs(
+  drafts: ReadonlyMap<string, CadInputs>,
+  task: string,
+  readOnly: boolean,
+): CadInputs {
+  return readOnly ? noInputs : (drafts.get(task) ?? noInputs);
+}
+
+export function withDraftInputs(
+  drafts: ReadonlyMap<string, CadInputs>,
+  task: string,
+  inputs: CadInputs,
+) {
+  const next = new Map(drafts);
+  if (Object.keys(inputs).length) next.set(task, inputs);
+  else next.delete(task);
+  return next;
+}
 
 export function parameterKey({ file, name }: Parameter) {
   return `${file}:${name}`;
@@ -11,7 +32,7 @@ export function parameterKey({ file, name }: Parameter) {
 export function cadDraft(
   project: Project,
   fields: readonly Parameter[],
-  inputs: Readonly<Record<string, string>>,
+  inputs: CadInputs,
 ) {
   const edits: ParameterEdit[] = [];
   for (const field of fields) {

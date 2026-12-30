@@ -50,6 +50,7 @@ export const messages = studioPlugin.messages({
     invalidDraft: "Check parameters",
     previewFailed: "Could not build the preview.",
     showingLastValid: "Showing the last valid model.",
+    lastValidPreview: "Last valid preview",
     retry: "Retry preview",
     step: "STEP",
     stl: "All parts STL",

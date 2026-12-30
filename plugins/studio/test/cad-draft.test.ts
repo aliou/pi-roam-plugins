@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { maxParameterEdits } from "../src/contract.ts";
 import { type Project, parameters } from "../src/project.ts";
-import { cadDraft } from "../src/web/cad-draft.ts";
+import {
+  cadDraft,
+  draftInputs,
+  noInputs,
+  withDraftInputs,
+} from "../src/web/cad-draft.ts";
 
 const project: Project = {
   entry: "main.asm",
@@ -15,6 +20,24 @@ const project: Project = {
       'partdown 3\npart "Second" {\n  param width = 2 mm in 0..5 mm "Width"\n}\n',
   },
 };
+
+test("history uses published inputs and returning restores only the matching base draft", () => {
+  const task = "v2-task";
+  const key = "second.part:width";
+  const fields = parameters(project);
+  const drafts = withDraftInputs(new Map(), task, { [key]: "4.5" });
+
+  const viewed = cadDraft(project, fields, draftInputs(drafts, task, true));
+  assert.equal(viewed.kind, "ready");
+  assert.deepEqual(viewed.edits, []);
+  assert.deepEqual(draftInputs(drafts, "v1-task", true), {});
+  assert.deepEqual(draftInputs(drafts, task, false), { [key]: "4.5" });
+  assert.deepEqual(draftInputs(drafts, "v3-task", false), {});
+  assert.deepEqual(
+    draftInputs(withDraftInputs(drafts, task, noInputs), task, false),
+    {},
+  );
+});
 
 test("the preview and Apply target the same named parameter in the edited file", () => {
   const draft = cadDraft(project, parameters(project), {

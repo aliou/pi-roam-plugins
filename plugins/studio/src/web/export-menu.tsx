@@ -14,8 +14,15 @@ type ExportFile = {
   data: () => BlobPart;
 };
 
-export function ExportMenu({ files }: { files: ExportFile[] }) {
+export function ExportMenu({
+  files,
+  note,
+}: {
+  files: ExportFile[];
+  note?: string;
+}) {
   const { t } = useMessages(messages);
+  const notice = useId();
   const placement = useId();
   const [failed, setFailed] = useState(false);
   const hasStl = files.some(({ type }) => type === "model/stl");
@@ -42,7 +49,15 @@ export function ExportMenu({ files }: { files: ExportFile[] }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4}>
-          <Menu.Popup className={styles.exportMenu}>
+          <Menu.Popup
+            className={styles.exportMenu}
+            aria-describedby={note ? notice : undefined}
+          >
+            {note && (
+              <p id={notice} className={styles.exportHint}>
+                {note}
+              </p>
+            )}
             {files.map((file) => (
               <Menu.Item
                 key={file.filename}

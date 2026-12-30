@@ -14,7 +14,12 @@ import type { Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { Project } from "../project.ts";
 import { CadDownloads } from "./cad-downloads.tsx";
-import { type ParameterEdit, parameterKey } from "./cad-draft.ts";
+import {
+  type CadInputs,
+  noInputs,
+  type ParameterEdit,
+  parameterKey,
+} from "./cad-draft.ts";
 import styles from "./pane.module.css";
 import { useCadPreview } from "./use-cad-preview.ts";
 import { SceneViewer } from "./viewer/scene-viewer.tsx";
@@ -24,10 +29,10 @@ export function CadEditor({
   name,
   header,
   apply,
-  readOnly,
+  inputs,
   changeOpen,
   showChange,
-  onEdit,
+  onInputs,
   onSaved,
 }: {
   project: Project;
@@ -36,14 +41,14 @@ export function CadEditor({
   apply:
     | ((edits: ParameterEdit[]) => Promise<Revision | undefined>)
     | undefined;
-  readOnly: boolean;
+  inputs: CadInputs;
   changeOpen: boolean;
   showChange: (open: boolean) => void;
-  onEdit: () => void;
+  onInputs: (inputs: CadInputs) => void;
   onSaved: (revision: Revision) => void;
 }) {
   const { t } = useMessages(messages);
-  const preview = useCadPreview(project, readOnly);
+  const preview = useCadPreview(project, inputs);
   const { draft, valid, failed, current, pending } = preview;
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,6 +122,7 @@ export function CadEditor({
           project={valid?.project ?? project}
           output={valid?.output}
           part={part}
+          lastValid={Boolean(valid && !current)}
         />,
       )}
       <div className={styles.canvas}>
@@ -141,23 +147,6 @@ export function CadEditor({
               </button>
             </>
           )}
-        </div>
-      )}
-      {canChange && (
-        <div className={styles.dock}>
-          {status && valid && <span role="status">{status}</span>}
-          <button
-            ref={trigger}
-            type="button"
-            className={styles.change}
-            aria-haspopup="dialog"
-            aria-controls={open ? id : undefined}
-            aria-expanded={open}
-            onClick={() => showChange(!open)}
-          >
-            <EditIcon aria-hidden="true" />
-            {t("change")}
-          </button>
         </div>
       )}
       {open && (
@@ -202,12 +191,14 @@ export function CadEditor({
                       aria-invalid={
                         draft.kind === "invalid" && draft.field === field
                       }
-                      value={preview.inputs[key] ?? field.value}
+                      value={inputs[key] ?? field.value}
                       disabled={saving}
                       onChange={(event) => {
                         setSaveFailed(false);
-                        onEdit();
-                        preview.change(key, event.currentTarget.value);
+                        onInputs({
+                          ...inputs,
+                          [key]: event.currentTarget.value,
+                        });
                       }}
                     />
                     <small>{field.unit}</small>
@@ -236,9 +227,10 @@ export function CadEditor({
               )}
               <button
                 type="button"
-                disabled={saving || !Object.keys(preview.inputs).length}
+                disabled={saving || !Object.keys(inputs).length}
                 onClick={() => {
                   setSaveFailed(false);
+                  onInputs(noInputs);
                   preview.reset();
                 }}
               >
@@ -256,6 +248,23 @@ export function CadEditor({
             </div>
           </div>
         </section>
+      )}
+      {canChange && (
+        <div className={styles.dock}>
+          {status && valid && <span role="status">{status}</span>}
+          <button
+            ref={trigger}
+            type="button"
+            className={styles.change}
+            aria-haspopup="dialog"
+            aria-controls={open ? id : undefined}
+            aria-expanded={open}
+            onClick={() => showChange(!open)}
+          >
+            <EditIcon aria-hidden="true" />
+            {t("change")}
+          </button>
+        </div>
       )}
     </>
   );

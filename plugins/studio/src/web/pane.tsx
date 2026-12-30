@@ -16,6 +16,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,7 +32,13 @@ import { Library, type Revision } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { readPlate } from "../plate.ts";
 import { readProject } from "../project.ts";
-import type { ParameterEdit } from "./cad-draft.ts";
+import {
+  type CadInputs,
+  draftInputs,
+  noInputs,
+  type ParameterEdit,
+  withDraftInputs,
+} from "./cad-draft.ts";
 import { CadEditor } from "./cad-editor.tsx";
 import { displayedRevision } from "./cad-revision.ts";
 import { ExportMenu } from "./export-menu.tsx";
@@ -157,7 +164,11 @@ function DesignPane({
   const library = useLibrary(session);
   const [selected, select] = useState("");
   const [panel, showPanel] = useState<"history" | "change" | null>(null);
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, CadInputs>>(
+    () => new Map(),
+  );
   const version = useRef<HTMLButtonElement>(null);
+  const focusTask = useRef<string>(undefined);
   const historyId = useId();
   const historyOpen = panel === "history";
   const revisions = library?.data.manifest.revisions;
@@ -176,6 +187,17 @@ function DesignPane({
     historyOpen ? rows : undefined,
   );
   const source = row && sources.get(row.task);
+  useLayoutEffect(() => {
+    if (
+      panel ||
+      !focusTask.current ||
+      focusTask.current !== row?.task ||
+      source === undefined
+    )
+      return;
+    focusTask.current = undefined;
+    version.current?.focus();
+  }, [row?.task, source, panel]);
   const send = library?.can.send;
   const applyAction = useAction(send);
   const design = useMemo(() => {
@@ -203,6 +225,12 @@ function DesignPane({
   function closeHistory() {
     showPanel(null);
     version.current?.focus();
+  }
+
+  function backToEditing() {
+    focusTask.current = latest?.task;
+    select("");
+    showPanel(null);
   }
 
   function header(downloads: ReactNode) {
@@ -245,11 +273,20 @@ function DesignPane({
           name={name}
           header={header}
           apply={apply}
-          readOnly={readOnly}
+          inputs={draftInputs(drafts, row.task, readOnly)}
           changeOpen={panel === "change"}
           showChange={(open) => showPanel(open ? "change" : null)}
-          onEdit={() => select(row.task)}
+          onInputs={(inputs) => {
+            select(row.task);
+            setDrafts((previous) =>
+              withDraftInputs(previous, row.task, inputs),
+            );
+          }}
           onSaved={({ task }) => {
+            focusTask.current = task;
+            setDrafts((previous) =>
+              withDraftInputs(previous, row.task, noInputs),
+            );
             select(task);
             showPanel(null);
           }}
@@ -322,13 +359,7 @@ function DesignPane({
       {readOnly && (
         <div className={styles.dock}>
           <span>{t("viewOnly")}</span>
-          <button
-            type="button"
-            onClick={() => {
-              select("");
-              closeHistory();
-            }}
-          >
+          <button type="button" onClick={backToEditing}>
             {t("backToEditing")}
           </button>
         </div>
