@@ -88,9 +88,9 @@ ends the override without changing the saved split.
 
 The diagonal-arrows button beside **Hide side views** expands the active view
 and hides the chat. **Show chat** restores the split at its prior width. Both
-use the side's opening motion unless reduced motion is enabled. Neither
-action unmounts the chat or the active view. Switching or hiding the view ends
-expansion.
+use the side's opening motion unless reduced motion is enabled. The chat
+slides at its split width, keeping its reading position, and neither pane
+unmounts. Switching or hiding the view ends expansion.
 
 ## Changing the contract
 

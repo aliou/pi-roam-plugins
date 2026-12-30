@@ -1,10 +1,5 @@
-.start,
-.bar [data-ad-toggle-side] {
+.start {
   --semantic-color-icon-primary: var(--semantic-color-text-secondary);
-}
-
-.bar [data-ad-toggle-side] {
-  color: var(--semantic-color-text-secondary);
 }
 
 .bar header[data-top-bar="row"] {

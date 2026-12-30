@@ -1,5 +1,6 @@
 .root {
   position: relative;
+  container-type: inline-size;
   display: flex;
   flex: 1;
   min-inline-size: 0;
@@ -7,15 +8,24 @@
   overflow: clip;
 }
 
-.main {
+.mainClip {
   display: flex;
   flex: 1;
-  flex-direction: column;
+  justify-content: flex-end;
   min-inline-size: 0;
   min-block-size: 0;
   overflow: clip;
-  outline: none;
   transition: flex-grow var(--ad-slide) var(--ad-ease-drawer);
+}
+
+.main {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  inline-size: max(100%, calc(100cqi - var(--side-share)));
+  min-inline-size: 0;
+  min-block-size: 0;
+  outline: none;
 }
 
 .title {
@@ -61,7 +71,7 @@
   visibility: hidden;
 }
 
-.root[data-side-expanded] > .main {
+.root[data-side-expanded] > .mainClip {
   flex-grow: 0;
 }
 
@@ -71,9 +81,8 @@
   --side-start-room: var(--start-room, 0px);
 }
 
-.sideControls {
-  display: flex;
-  gap: var(--semantic-dimension-space-gap-small);
+.sideControl {
+  --semantic-color-icon-primary: var(--semantic-color-text-secondary);
 }
 
 .sideIcon {

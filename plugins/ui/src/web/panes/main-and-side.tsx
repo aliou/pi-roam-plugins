@@ -94,64 +94,71 @@ export function MainAndSide(props: PaneLayoutProps) {
       data-side-expanded={expanded ? "" : undefined}
       data-side={open ? "open" : "closed"}
       ref={root}
-      style={{ "--side-share": `${share}%` } as CSSProperties}
+      style={{ "--side-share": `${share}cqi` } as CSSProperties}
     >
-      <TitleBarItem id={uiPlugin.id("toggle-side")}>
-        <div className={styles.sideControls}>
-          {active !== undefined ? (
-            <IconButton
-              aria-label={expansionLabel}
-              hierarchy="tertiary"
-              onClick={changeExpansion}
-              title={expansionLabel}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <path
-                  d={
-                    expanded
-                      ? "M20 4l-6 6m0-6v6h6M4 20l6-6m0 6v-6H4"
-                      : "M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"
-                  }
-                  fill="none"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="1.75"
-                />
-              </svg>
-            </IconButton>
-          ) : null}
+      {active !== undefined ? (
+        <TitleBarItem id={uiPlugin.id("expand-side")}>
           <IconButton
-            aria-expanded={open}
-            aria-label={open ? t("hideSide") : t("showSide")}
-            data-ad-toggle-side=""
+            aria-label={expansionLabel}
+            className={styles.sideControl}
             hierarchy="tertiary"
-            onClick={toggle}
+            onClick={changeExpansion}
+            title={expansionLabel}
           >
-            <DockToRightIcon className={styles.sideIcon} />
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d={
+                  expanded
+                    ? "M20 4l-6 6m0-6v6h6M4 20l6-6m0 6v-6H4"
+                    : "M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"
+                }
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.75"
+              />
+            </svg>
           </IconButton>
-        </div>
+        </TitleBarItem>
+      ) : null}
+      <TitleBarItem id={uiPlugin.id("toggle-side")}>
+        <IconButton
+          aria-expanded={open}
+          aria-label={open ? t("hideSide") : t("showSide")}
+          className={styles.sideControl}
+          data-ad-toggle-side=""
+          hierarchy="tertiary"
+          onClick={toggle}
+        >
+          <DockToRightIcon className={styles.sideIcon} />
+        </IconButton>
       </TitleBarItem>
-      <div
-        className={styles.main}
-        inert={expanded}
-        onFocusCapture={(event) => {
-          if (event.target instanceof HTMLElement)
-            lastChatFocus.current = event.target;
-        }}
-        ref={chat}
-      >
-        <header className={styles.title} data-ad-title="" ref={setTitleSlot} />
-        <TitleSlot value={titleSlot}>
-          <SideSlots value={slots}>
-            <PaneBody
-              onPointerDown={pressToFocus(main.pane, props)}
-              pane={main}
-              shown
-              visible={!expanded}
-            />
-          </SideSlots>
-        </TitleSlot>
+      <div className={styles.mainClip} inert={expanded}>
+        <div
+          className={styles.main}
+          onFocusCapture={(event) => {
+            if (event.target instanceof HTMLElement)
+              lastChatFocus.current = event.target;
+          }}
+          ref={chat}
+        >
+          <header
+            className={styles.title}
+            data-ad-title=""
+            ref={setTitleSlot}
+          />
+          <TitleSlot value={titleSlot}>
+            <SideSlots value={slots}>
+              <PaneBody
+                onPointerDown={pressToFocus(main.pane, props)}
+                pane={main}
+                shown
+                visible={!expanded}
+              />
+            </SideSlots>
+          </TitleSlot>
+        </div>
       </div>
       <aside className={styles.side} ref={side}>
         {expanded ? null : (
