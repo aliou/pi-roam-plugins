@@ -12,7 +12,17 @@ type Job<T> = {
 export function createThumbnailQueue<T>() {
   const cache = new Map<string, { value: T | null; expires: number }>();
   const jobs = new Map<string, Job<T>>();
+  const waiting = new Set<() => void>();
   let running = false;
+
+  function release(key: string, job: Job<T>) {
+    if (jobs.get(key) !== job) return;
+    jobs.delete(key);
+    for (const admit of waiting) {
+      if (jobs.size >= queueLimit) break;
+      admit();
+    }
+  }
 
   async function runNext() {
     if (running) return;
@@ -29,7 +39,6 @@ export function createThumbnailQueue<T>() {
     } catch {
       value = null;
     }
-    if (jobs.get(key) === job) jobs.delete(key);
     if (!signal.aborted) {
       cache.set(key, {
         value,
@@ -39,11 +48,35 @@ export function createThumbnailQueue<T>() {
         cache.delete(cache.keys().next().value ?? "");
       for (const waiter of job.waiters) waiter(value);
     }
+    release(key, job);
     running = false;
     void runNext();
   }
 
-  return function request(
+  function waitForCapacity(
+    key: string,
+    load: Job<T>["load"],
+    signal: AbortSignal,
+  ): Promise<T | null> {
+    return new Promise((resolve) => {
+      function stop() {
+        waiting.delete(admit);
+        signal.removeEventListener("abort", cancel);
+      }
+      function cancel() {
+        stop();
+        resolve(null);
+      }
+      function admit() {
+        stop();
+        resolve(request(key, load, signal));
+      }
+      waiting.add(admit);
+      signal.addEventListener("abort", cancel, { once: true });
+    });
+  }
+
+  function request(
     key: string,
     load: Job<T>["load"],
     signal: AbortSignal,
@@ -57,12 +90,14 @@ export function createThumbnailQueue<T>() {
         return Promise.resolve(cached.value);
       }
     }
-    const job = jobs.get(key) ?? {
+    const shared = jobs.get(key);
+    if (!shared && jobs.size >= queueLimit)
+      return waitForCapacity(key, load, signal);
+    const job = shared ?? {
       controller: new AbortController(),
       load,
       waiters: new Set<(value: T | null) => void>(),
     };
-    if (!jobs.has(key) && jobs.size >= queueLimit) return Promise.resolve(null);
     jobs.set(key, job);
     return new Promise((resolve) => {
       function settle(value: T | null) {
@@ -73,12 +108,14 @@ export function createThumbnailQueue<T>() {
       function abort() {
         settle(null);
         if (job.waiters.size) return;
-        jobs.delete(key);
         job.controller.abort();
+        release(key, job);
       }
       job.waiters.add(settle);
       signal.addEventListener("abort", abort, { once: true });
       void runNext();
     });
-  };
+  }
+
+  return request;
 }

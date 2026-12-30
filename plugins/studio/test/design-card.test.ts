@@ -119,6 +119,51 @@ test("two surfaces for the same revision share its in-flight and cached preview"
   assert.equal(cached, "saved design");
 });
 
+function fillThumbnailQueue(
+  request: ReturnType<typeof createThumbnailQueue<string>>,
+) {
+  const blocker = Promise.withResolvers<string>();
+  const signal = new AbortController().signal;
+  const occupants = Array.from({ length: 12 }, (_, index) =>
+    request(`occupied-${index}`, () => blocker.promise, signal),
+  );
+  return { blocker, occupants, signal };
+}
+
+test("a visible card that arrives at capacity renders when a slot opens", async () => {
+  const request = createThumbnailQueue<string>();
+  const { blocker, occupants, signal } = fillThumbnailQueue(request);
+  const preview = request("waiting", async () => "saved design", signal);
+
+  blocker.resolve("first previews");
+
+  const result = await preview;
+  await Promise.all(occupants);
+  assert.equal(result, "saved design");
+});
+
+test("a card that leaves while waiting for capacity does not render", async () => {
+  const request = createThumbnailQueue<string>();
+  const { blocker, occupants, signal } = fillThumbnailQueue(request);
+  const offscreen = new AbortController();
+  let renders = 0;
+  const preview = request(
+    "waiting",
+    async () => `offscreen render ${++renders}`,
+    offscreen.signal,
+  );
+
+  offscreen.abort();
+  blocker.resolve("first previews");
+  await Promise.all(occupants);
+  const cancelled = await preview;
+  const returned = await request("waiting", async () => "visible", signal);
+
+  assert.equal(cancelled, null);
+  assert.equal(returned, "visible");
+  assert.equal(renders, 0);
+});
+
 test("a queued revision is not rendered once its card leaves the viewport", async () => {
   const request = createThumbnailQueue<string>();
   const blocker = Promise.withResolvers<string>();
