@@ -34,9 +34,8 @@ const showSide = '[data-ad-toggle-side][aria-expanded="false"]';
 const hideSide = '[data-ad-toggle-side][aria-expanded="true"]';
 const card = "button:has(> span > bdi)";
 const inlineCard = `[data-transcript-scroller] ${card}`;
-const studioPanes =
-  ':is([data-pane-body="side:ad.studio.pane"], [data-pane-body^="side:ad.studio.pane/"])';
-const shown = `${studioPanes}:not([hidden])`;
+const studioPane = '[data-pane-body="side:ad.studio.pane"]';
+const shown = `${studioPane}:not([hidden])`;
 const viewer = `${shown} iframe`;
 const editParameters = `${shown} button[aria-label="Parameters"]`;
 const parameters = `${shown} [role="dialog"][aria-label="Parameters"]`;
@@ -403,7 +402,7 @@ it("releases hidden viewers but keeps the active frame through expand and restor
   await browser.click(version(2));
   await browser.click(revisionChoice(1));
   await browser.wait(`${element(version(1))} && ${element(viewer)}`);
-  const frames = `document.querySelectorAll(${JSON.stringify(`${studioPanes} iframe`)}).length`;
+  const frames = `document.querySelectorAll(${JSON.stringify(`${studioPane} iframe`)}).length`;
   const count = await browser.evaluate(frames);
   const retired = await browser.evaluate("!window.studioFrame.isConnected");
   assert.equal(count, 1);
