@@ -4,6 +4,7 @@ import { useMessages, useMessageText } from "@earendil-works/pi-roam/v1/web";
 import type { RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMemo } from "react";
 import { messages } from "../../messages.ts";
+import { AppPlaceProbes } from "./app-place-probes.tsx";
 import { HostsProvider } from "./hosts-provider.tsx";
 import { MarksHold } from "./marks-hold.tsx";
 import { NewProject } from "./new-project.tsx";
@@ -14,6 +15,7 @@ import { Projects } from "./projects.tsx";
 import styles from "./rail.module.css";
 import { RailSection } from "./rail-section.tsx";
 import { Recents } from "./recents.tsx";
+import { useAppPlaces } from "./use-app-places.ts";
 import { setInboxElement } from "./use-inbox-slot.ts";
 import { usePinned } from "./use-pinned.ts";
 import { useRootPlaces } from "./use-root-places.ts";
@@ -38,7 +40,8 @@ export function Rail({ model }: { readonly model: RailModel }) {
   const added = sections.filter(
     ({ slot, part }) => slot === "body" && !REPLACED.has(part),
   );
-  const pinned = usePinned(root);
+  const appPlaces = useAppPlaces();
+  const pinned = usePinned(root, appPlaces.inCoding);
   const pinnedRows = pinned.kind === "ready" ? pinned.rows : NO_ROWS;
   const pinnedProjects = useMemo(() => {
     const projects = new Set<WorkspaceId>();
@@ -55,6 +58,9 @@ export function Rail({ model }: { readonly model: RailModel }) {
   return (
     <HostsProvider root={root}>
       <MarksHold />
+      {pinned.kind === "ready" ? (
+        <AppPlaceProbes places={pinned.places} tell={appPlaces.tell} />
+      ) : null}
       <nav
         aria-label={t("sidebar")}
         className={styles.rail}
@@ -89,7 +95,12 @@ export function Rail({ model }: { readonly model: RailModel }) {
             <OtherPlaces model={model} rows={others} />
           </RailSection>
         )}
-        <Recents model={model} pinnedProjects={pinnedProjects} root={root} />
+        <Recents
+          appPlaces={appPlaces}
+          model={model}
+          pinnedProjects={pinnedProjects}
+          root={root}
+        />
         {added.map(({ part, title, component: Other }) => (
           <RailSection
             key={part}

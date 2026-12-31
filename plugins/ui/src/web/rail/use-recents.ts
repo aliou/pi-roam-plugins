@@ -2,6 +2,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { useAction, useSelection } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useMemo, useState } from "react";
+import { codingRows, type InCoding, placesOf } from "./app-places.ts";
 import { recentRows } from "./recent-rows.ts";
 import {
   effectiveChoices,
@@ -27,6 +28,7 @@ const MINUTE_MS = 60_000;
 export function useRecents(
   root: WorkspaceId,
   pinnedProjects: ReadonlySet<WorkspaceId>,
+  inCoding: InCoding,
 ) {
   const hosts = useHosts();
   const [choices] = useRecentsChoices();
@@ -41,10 +43,14 @@ export function useRecents(
     () => effectiveChoices(choices, hosts?.machines ?? []),
     [choices, hosts],
   );
-  const rows = useMemo(
+  const recent = useMemo(
     () => recentRows(listed ?? [], pinnedProjects),
     [listed, pinnedProjects],
   );
+  const places = useMemo(() => placesOf(recent), [recent]);
+  const settled = places.every((place) => inCoding.has(place));
+  const rows = useMemo(() => codingRows(recent, inCoding), [recent, inCoding]);
+  const narrowed = settled && rows.length < recent.length;
   const shown = useMemo(
     () => rows.filter((row) => matches(row, effective, hosts, now)),
     [rows, effective, hosts, now],
@@ -65,7 +71,8 @@ export function useRecents(
   }, [choiceKey]);
   useEffect(() => {
     if (
-      !active ||
+      !(active || narrowed) ||
+      !settled ||
       shown.length >= PAGE_FLOOR ||
       pages >= AUTO_PAGES ||
       pending ||
@@ -76,14 +83,25 @@ export function useRecents(
     }
     setPages(pages + 1);
     void run(more);
-  }, [active, shown.length, pages, pending, error, more, run]);
+  }, [
+    active,
+    narrowed,
+    settled,
+    shown.length,
+    pages,
+    pending,
+    error,
+    more,
+    run,
+  ]);
   if (recents.kind !== "ready") return recents;
   return {
     kind: "ready",
     rows,
+    places,
     probe: effective.machine !== null || effective.groupBy === "machine",
     groups,
-    empty: shown.length === 0,
+    empty: settled && shown.length === 0,
     filtered: active,
     more:
       more === undefined ? undefined : { load: () => void run(more), pending },

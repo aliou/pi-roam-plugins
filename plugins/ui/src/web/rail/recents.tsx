@@ -4,6 +4,8 @@ import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { messages } from "../../messages.ts";
 import { NotReady } from "../components/not-ready.tsx";
+import { AppPlaceProbes } from "./app-place-probes.tsx";
+import type { AppPlaces } from "./app-places.ts";
 import { HostProbes } from "./host-probes.tsx";
 import styles from "./rail.module.css";
 import { RailSection } from "./rail-section.tsx";
@@ -35,24 +37,29 @@ export function Recents({
   root,
   model,
   pinnedProjects,
+  appPlaces,
 }: {
   readonly root: WorkspaceId;
   readonly model: RailModel;
   readonly pinnedProjects: ReadonlySet<WorkspaceId>;
+  readonly appPlaces: AppPlaces;
 }) {
   const { t } = useMessages(messages);
   const titleOf = useGroupTitle();
-  const recents = useRecents(root, pinnedProjects);
+  const recents = useRecents(root, pinnedProjects, appPlaces.inCoding);
   const ready = recents.kind === "ready" ? recents : undefined;
   const groups =
     ready === undefined || ready.groups.length === 0 ? NO_GROUPS : ready.groups;
   return (
     <>
       {ready === undefined ? null : (
-        <HostProbes
-          probe={ready.probe}
-          workspaces={ready.rows.map(({ workspace }) => workspace)}
-        />
+        <>
+          <AppPlaceProbes places={ready.places} tell={appPlaces.tell} />
+          <HostProbes
+            probe={ready.probe}
+            workspaces={ready.rows.map(({ workspace }) => workspace)}
+          />
+        </>
       )}
       {groups.map((group, index) => (
         <RailSection
