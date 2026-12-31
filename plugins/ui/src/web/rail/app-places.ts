@@ -15,6 +15,7 @@ export function opensInCoding(
   isRegistered: (app: string) => boolean,
 ): boolean {
   const app = path
+    .slice(1)
     .map(({ opensWith }) => (opensWith?.kind === "app" ? opensWith.app : null))
     .findLast((candidate) => candidate !== null && isRegistered(candidate));
   return app === undefined || app === CodingApp;
