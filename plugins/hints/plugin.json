@@ -1,0 +1,15 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "ad.hints",
+  "version": "0.1.0",
+  "title": "Hints",
+  "description": "Skills mentioned with ? reach the agent as a hint that one may be relevant, not as its text.",
+  "icon": "auto_awesome",
+  "requires": [
+    "pi.environments",
+    "pi.files",
+    "pi.mentions",
+    "pi.sessions",
+    "pi.transcript"
+  ]
+}

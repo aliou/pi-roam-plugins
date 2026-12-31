@@ -7,7 +7,8 @@
       "@aliou/pi-roam-ui",
       "@aliou/pi-roam-senzu",
       "@aliou/pi-roam-session-env",
-      "@aliou/pi-roam-tailscale-idp"
+      "@aliou/pi-roam-tailscale-idp",
+      "@aliou/pi-roam-hints"
     ]
   ],
   "linked": [],
