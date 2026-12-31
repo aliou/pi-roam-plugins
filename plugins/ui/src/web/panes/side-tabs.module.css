@@ -12,6 +12,58 @@
 .bar > [data-pane-tabs] {
   flex: 1;
   min-inline-size: 0;
+  background: transparent;
+}
+
+.bar > [data-pane-tabs]::after,
+.bar [data-pane-tab]::before {
+  content: none;
+}
+
+.bar [role="tablist"] {
+  gap: 0.125rem;
+}
+
+.bar [data-pane-tab] {
+  min-inline-size: 0;
+  max-inline-size: 14rem;
+  block-size: auto;
+  border-radius: var(--semantic-dimension-radius-medium);
+  color: var(--semantic-color-text-secondary);
+}
+
+.bar [data-pane-tab][data-active] {
+  background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.bar [data-pane-tab]:hover,
+.bar [data-pane-tab][data-active],
+.bar > [data-pane-tabs][data-focused] [data-pane-tab][data-active] {
+  color: var(--semantic-color-text-primary);
+}
+
+.bar [data-pane-tab] > [role="tab"] {
+  flex: 1;
+  gap: 0.375rem;
+  padding: 0.25rem 0.375rem 0.25rem 0.625rem;
+  border-radius: inherit;
+}
+
+.bar [data-pane-tab] > [role="tab"]:last-child {
+  padding-inline-end: 0.375rem;
+}
+
+.bar [data-pane-close] {
+  margin-inline-end: 0.125rem;
+}
+
+@media (hover: hover) {
+  .bar
+    [data-pane-tab]:not([data-active]):not(:hover, :focus-within)
+    [data-pane-close] {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .menu {
