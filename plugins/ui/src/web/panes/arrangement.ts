@@ -26,7 +26,11 @@ export function arrange<P extends Placed>(
     return view === undefined ? [] : [view];
   });
   const active = groupsOf(tree).map((group) => group.active);
-  const candidates = [focused, previous, ...active, views.at(-1)?.pane];
+  const focusedView = views.find(({ pane }) => pane === focused);
+  const candidates =
+    focusedView?.pane === previous
+      ? [...active, focused, previous, views.at(-1)?.pane]
+      : [focused, previous, ...active, views.at(-1)?.pane];
   const shown = candidates
     .map((id) => views.find(({ pane }) => pane === id))
     .find((view) => view !== undefined);

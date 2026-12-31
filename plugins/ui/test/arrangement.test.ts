@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  activatePane,
   openPane,
   type PaneId,
   paneTree,
@@ -35,6 +36,13 @@ describe("one main pane with the views at its side", () => {
     assert.equal(arrangement?.main, chat);
     assert.deepEqual(arrangement?.views, [files]);
     assert.equal(arrangement?.shown, files);
+  });
+
+  it("shows a view activated by the add menu before the route catches up", () => {
+    const shared = paneTree([chat.pane, files.pane, steps.pane]);
+    const activated = activatePane(shared, steps.pane);
+    const arrangement = arrange(panes, activated, files.pane, files.pane);
+    assert.equal(arrangement?.shown, steps);
   });
 
   it("shows the focused view", () => {
