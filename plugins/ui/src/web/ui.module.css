@@ -69,10 +69,6 @@
   margin-block-end: 1.25rem;
 }
 
-.ui [data-transcript-user] [id] > span[aria-hidden]:first-child {
-  display: none;
-}
-
 .ui [data-transcript-to-end] {
   --column: calc(
     var(--semantic-dimension-size-max-width-content-medium) +
