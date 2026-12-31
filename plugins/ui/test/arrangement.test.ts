@@ -19,6 +19,16 @@ const beside = openPane(
 );
 
 describe("one main pane with the views at its side", () => {
+  it("lists side views in their visible tree order", () => {
+    const arrangement = arrange(
+      [chat, steps, files],
+      beside,
+      chat.pane,
+      undefined,
+    );
+    assert.deepEqual(arrangement?.views, [steps, files]);
+  });
+
   it("keeps the chat as the main pane when a view shares its group", () => {
     const shared = paneTree([chat.pane, files.pane]);
     const arrangement = arrange([chat, files], shared, files.pane, undefined);

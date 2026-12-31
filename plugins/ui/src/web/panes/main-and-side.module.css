@@ -61,7 +61,24 @@
   transform: scaleX(-1);
 }
 
+.titleLine {
+  display: flex;
+  align-items: baseline;
+  min-inline-size: 0;
+}
+
 .title h1 {
-  display: contents;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
   font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host {
+  flex: none;
+  margin-inline-start: 0.5rem;
+  color: var(--semantic-color-text-secondary);
+  font-weight: var(--semantic-font-weight-ui-regular);
 }

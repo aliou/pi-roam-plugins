@@ -1,46 +1,51 @@
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { PaneLayoutProps } from "@earendil-works/pi-roam/v1/web/layout";
+import {
+  type Pane,
+  type PaneLayoutProps,
+  PaneTabBar,
+} from "@earendil-works/pi-roam/v1/web/layout";
 import type { Ref } from "react";
-import { messages } from "../../messages.ts";
-import { SideTab } from "../components/side-tab.tsx";
 import { pendingPanes } from "./arrangement.ts";
+import { sideTabModels } from "./side-tab-models.ts";
 import styles from "./side-tabs.module.css";
-import { type SideTabsModel, useSideTabs } from "./use-side-tabs.ts";
+import { useSideDrag } from "./use-side-drag.ts";
 
 export function SideTabs({
   tree,
+  focused,
+  onChange,
   onClose,
+  onShow,
   menu,
-  ...model
-}: SideTabsModel &
-  Pick<PaneLayoutProps, "tree" | "onClose"> & {
-    readonly menu: Ref<HTMLDivElement>;
-  }) {
-  const { t } = useMessages(messages);
-  const { show, step } = useSideTabs(model);
-  const { views, shown, onChange } = model;
+  views,
+  shown,
+}: Pick<PaneLayoutProps, "tree" | "focused" | "onChange" | "onClose"> & {
+  readonly menu: Ref<HTMLDivElement>;
+  readonly views: readonly Pane[];
+  readonly shown: Pane | undefined;
+  readonly onShow: (pane: Pane["pane"]) => void;
+}) {
   const pending = pendingPanes(tree);
+  const { drag, insertBefore } = useSideDrag({ tree, views, onChange });
+  const tabs = sideTabModels(views, shown, pending);
   return (
     <div className={styles.bar}>
-      <div
-        aria-label={t("views")}
-        className={styles.tabs}
-        onKeyDown={step}
-        role="tablist"
-      >
-        {views.map((view) => (
-          <SideTab
-            active={view === shown}
-            key={view.pane}
-            onClose={() => onClose([view.pane])}
-            onKeep={() => onChange({ kind: "keep", pane: view.pane })}
-            onShow={() => show(view.pane)}
-            pending={pending.has(view.pane)}
-            view={view}
-          />
-        ))}
-      </div>
-      <div className={styles.menu} ref={menu} />
+      <PaneTabBar
+        actions={{
+          show: onShow,
+          close: onClose,
+          keep: (pane) => onChange({ kind: "keep", pane }),
+          drag,
+        }}
+        band={{
+          "data-pane-tabs": "",
+          "data-top-band": undefined,
+          ref: undefined,
+        }}
+        end={<div className={styles.menu} ref={menu} />}
+        focused={views.some(({ pane }) => pane === focused)}
+        insertBefore={insertBefore}
+        tabs={tabs}
+      />
     </div>
   );
 }

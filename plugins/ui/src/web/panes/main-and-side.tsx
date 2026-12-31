@@ -1,6 +1,10 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import { DockToRightIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import {
+  useDefaultCommandScope,
+  useKeyedCommandScopes,
+} from "@earendil-works/pi-roam/v1/web/kit";
 import type { PaneLayoutProps } from "@earendil-works/pi-roam/v1/web/layout";
 import { type CSSProperties, useRef, useState } from "react";
 import { uiPlugin } from "../../../plugin.ts";
@@ -13,6 +17,7 @@ import { SideStartPlace } from "../side-items/side-start.tsx";
 import styles from "./main-and-side.module.css";
 import { MAX_SHARE, MIN_SHARE } from "./page-slots.ts";
 import { pressToFocus } from "./press-to-focus.ts";
+import { useFocusFollows, useSideCommands } from "./side-commands.tsx";
 import { SideTabs } from "./side-tabs.tsx";
 import { TitleSlot } from "./title-slot.ts";
 import { useSide } from "./use-side.ts";
@@ -26,6 +31,18 @@ export function MainAndSide(props: PaneLayoutProps) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const { arrangement, open, showsStart, toggle } = useSide(props);
   const { share, drag, drop, step } = useSideShare(root);
+  const scopeOf = useKeyedCommandScopes(
+    "pane",
+    props.panes.map(({ pane }) => pane),
+  );
+  useDefaultCommandScope(
+    props.focused !== undefined &&
+      props.panes.some(({ pane }) => pane === props.focused)
+      ? scopeOf(props.focused)
+      : undefined,
+  );
+  const { show, close } = useSideCommands(root, props, arrangement, open);
+  useFocusFollows(root, props.focused);
   useEndRoom(root);
   if (arrangement === undefined) return null;
   const { main, views, shown } = arrangement;
@@ -56,6 +73,7 @@ export function MainAndSide(props: PaneLayoutProps) {
             <PaneBody
               onPointerDown={pressToFocus(main.pane, props)}
               pane={main}
+              scope={scopeOf(main.pane)}
               shown
               visible
             />
@@ -72,7 +90,14 @@ export function MainAndSide(props: PaneLayoutProps) {
           onStep={step}
           value={share}
         />
-        <SideTabs {...props} menu={setMenu} shown={shown} views={views} />
+        <SideTabs
+          {...props}
+          menu={setMenu}
+          onClose={close}
+          onShow={show}
+          shown={shown}
+          views={views}
+        />
         {showsStart ? <SideStartPlace ref={setStart} /> : null}
         {views.map((view) =>
           view === shown || view.keepMounted ? (
@@ -80,6 +105,7 @@ export function MainAndSide(props: PaneLayoutProps) {
               key={view.pane}
               onPointerDown={pressToFocus(view.pane, props)}
               pane={view}
+              scope={scopeOf(view.pane)}
               shown={view === shown}
               visible={open && view === shown}
             />

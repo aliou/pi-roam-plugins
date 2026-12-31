@@ -20,7 +20,11 @@ export function arrange<P extends Placed>(
 ): Arrangement<P> | undefined {
   const main = panes.find(({ closable }) => !closable) ?? panes[0];
   if (main === undefined) return undefined;
-  const views = panes.filter(({ pane }) => pane !== main.pane);
+  const order = groupsOf(tree).flatMap((group) => group.tabs);
+  const views = order.flatMap((pane) => {
+    const view = panes.find((each) => each.pane === pane && pane !== main.pane);
+    return view === undefined ? [] : [view];
+  });
   const active = groupsOf(tree).map((group) => group.active);
   const candidates = [focused, previous, ...active, views.at(-1)?.pane];
   const shown = candidates

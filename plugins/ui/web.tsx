@@ -39,6 +39,7 @@ import { SideItemView } from "./src/web/side-items/side-item.tsx";
 import {
   ChangesItem,
   FilesItem,
+  SessionInfoItem,
   TerminalsItem,
 } from "./src/web/side-items/view-items/index.tsx";
 import { StylesHold } from "./src/web/styles-hold.ts";
@@ -81,6 +82,12 @@ export default defineFacet((host, self) => {
       part: uiPlugin.id("terminals"),
       order: 60,
       component: TerminalsItem,
+    },
+    {
+      slot: "side-items",
+      part: uiPlugin.id("session-info"),
+      order: 70,
+      component: SessionInfoItem,
     },
   ]);
   composerPart(self, {

@@ -1,3 +1,4 @@
+import { SessionInfoPane } from "@earendil-works/pi-roam/v1/web/debug";
 import { FilesPane } from "@earendil-works/pi-roam/v1/web/files";
 import { TerminalsPane } from "@earendil-works/pi-roam/v1/web/terminals";
 import { ChangesPaneToken } from "@earendil-works/pi-roam/v1/web/vcs";
@@ -7,6 +8,7 @@ export { ChangesItem } from "./changes-item.tsx";
 
 export const VIEW_PARTS: ReadonlySet<string> = new Set([
   ChangesPaneToken.part,
+  SessionInfoPane.part,
   FilesPane.part,
   TerminalsPane.part,
 ]);
@@ -17,4 +19,8 @@ export function FilesItem() {
 
 export function TerminalsItem() {
   return <ViewItem part={TerminalsPane.part} />;
+}
+
+export function SessionInfoItem() {
+  return <ViewItem part={SessionInfoPane.part} />;
 }
