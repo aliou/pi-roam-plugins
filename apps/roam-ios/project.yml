@@ -1,0 +1,67 @@
+name: RoamNative
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ${ROAM_DEVELOPMENT_TEAM}
+    CODE_SIGN_STYLE: Automatic
+targets:
+  RoamNative:
+    type: application
+    platform: iOS
+    sources:
+      - path: Native
+    info:
+      path: Native/Info.plist
+      properties:
+        CFBundleDisplayName: $(ROAM_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ROAMOrigin: ${ROAM_ORIGIN}
+    entitlements:
+      path: Native/RoamNative.entitlements
+      properties: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${ROAM_BUNDLE_ID}
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ROAM_DISPLAY_NAME: Roam
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: ${ROAM_BUNDLE_ID}.dev
+          ROAM_DISPLAY_NAME: Roam Dev
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: "preview.*"
+  RoamNativeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: RoamNative
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${ROAM_BUNDLE_ID}.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  RoamNative:
+    build:
+      targets:
+        RoamNative: all
+    run:
+      config: Debug
+    test:
+      targets:
+        - RoamNativeUITests
+    archive:
+      config: Release

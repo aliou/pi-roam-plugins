@@ -1,0 +1,39 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set dotenv-load := true
+
+SIMULATOR := env_var_or_default("ROAM_SIMULATOR", "iPhone 16 Pro")
+
+export ROAM_BUNDLE_ID := env_var_or_default("ROAM_BUNDLE_ID", "")
+export ROAM_DEVELOPMENT_TEAM := env_var_or_default("ROAM_DEVELOPMENT_TEAM", "")
+export ROAM_ORIGIN := env_var_or_default("ROAM_ORIGIN", "")
+
+default:
+    @just --list
+
+project: check-bundle web
+    nix develop {{justfile_directory()}}/../.. --command xcodegen generate --spec {{justfile_directory()}}/project.yml
+
+check-bundle:
+    @test -n "$${ROAM_BUNDLE_ID}" || { printf 'Set ROAM_BUNDLE_ID in the repository .env.\n'; exit 1; }
+
+web:
+    nix develop {{justfile_directory()}}/../.. --command pnpm --dir {{justfile_directory()}} build
+
+check:
+    nix develop {{justfile_directory()}}/../.. --command pnpm --dir {{justfile_directory()}} check
+    nix develop {{justfile_directory()}}/../.. --command pnpm --dir {{justfile_directory()}} test
+
+dev:
+    nix develop {{justfile_directory()}}/../.. --command pnpm --dir {{justfile_directory()}} dev
+
+build: project
+    /usr/bin/xcodebuild -project "{{justfile_directory()}}/RoamNative.xcodeproj" -scheme RoamNative -configuration Debug -destination "platform=iOS Simulator,name={{SIMULATOR}}" -derivedDataPath "{{justfile_directory()}}/build/DD" CODE_SIGNING_ALLOWED=NO build | nix develop {{justfile_directory()}}/../.. --command xcbeautify
+
+run: build
+    open -a Simulator
+    xcrun simctl bootstatus "{{SIMULATOR}}" -b
+    xcrun simctl install booted "{{justfile_directory()}}/build/DD/Build/Products/Debug-iphonesimulator/RoamNative.app"
+    xcrun simctl launch booted "$${ROAM_BUNDLE_ID}.dev"
+
+clean:
+    rm -rf build RoamNative.xcodeproj Native/Info.plist Native/Resources/Web web/dist

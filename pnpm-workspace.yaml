@@ -1,5 +1,6 @@
 packages:
   - "plugins/*"
+  - "apps/roam-ios"
 
 allowBuilds:
   esbuild: true

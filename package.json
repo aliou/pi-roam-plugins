@@ -9,7 +9,8 @@
     "url": "https://github.com/aliou/pi-roam-plugins"
   },
   "workspaces": [
-    "plugins/*"
+    "plugins/*",
+    "apps/roam-ios"
   ],
   "chord": {
     "plugins": [

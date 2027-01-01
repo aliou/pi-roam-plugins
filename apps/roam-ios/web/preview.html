@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'; connect-src 'none'; img-src data:">
+  <link rel="stylesheet" href="preview.css">
+  <title>Roam · iPhone preview</title>
+</head>
+<body>
+  <header class="studio-header"><span>Roam for iPhone</span><span>Browser preview</span></header>
+  <div class="studio">
+    <section class="phone" id="phone" aria-label="iPhone application preview">
+      <div class="status-bar"><span>9:41</span><span>● ●●</span></div>
+      <nav class="session-bar">
+        <button id="sessions-button" aria-label="Sessions" title="Sessions">☰</button>
+        <button id="home-button" aria-label="Back to Sessions">‹</button>
+        <span class="session-title"><strong id="session-name">Session</strong><small id="session-status">Preview</small></span>
+        <button id="settings-button" aria-label="More" title="More">•••</button>
+      </nav>
+      <iframe id="preview-frame" title="Conversation" src="frame.html"></iframe>
+      <section id="shell-screen" class="shell-screen" hidden>
+        <h1 id="tab-title">Sessions</h1>
+        <div id="tab-sessions"><h2>Recents</h2><div id="home-sessions"></div></div>
+        <div id="tab-inbox" class="artifact-empty" hidden>
+          <h2>Requests aren’t in the app yet</h2>
+          <button type="button" disabled>Open Pi in browser</button>
+        </div>
+        <div id="tab-artifacts" class="artifact-empty" hidden>
+          <h2>Nothing here yet</h2>
+          <p>Documents, boards and other things your sessions make will show up here.</p>
+        </div>
+        <div id="tab-settings" hidden>
+          <h2>Appearance</h2>
+          <button type="button" data-theme="light">Use light appearance</button>
+          <button type="button" data-theme="dark">Use dark appearance</button>
+          <p>Pi server · pi.example</p>
+          <p>Disconnected · fixture data</p>
+        </div>
+      </section>
+      <nav id="shell-tabs" class="shell-tabs" aria-label="Shell tabs" hidden>
+        <div class="tab-group">
+          <button type="button" data-tab="sessions">Sessions</button>
+          <button type="button" data-tab="inbox">Inbox</button>
+          <button type="button" data-tab="artifacts">Artifacts</button>
+          <button type="button" data-tab="settings">Settings</button>
+        </div>
+        <button type="button" id="shell-search" aria-label="Search sessions">⌕</button>
+      </nav>
+      <button id="latest-button" class="latest-button" aria-label="Jump to latest" hidden>↓</button>
+      <form class="composer" id="composer">
+        <textarea id="draft" rows="1" placeholder="Message" aria-label="Message preview"></textarea>
+        <button id="send-button" type="submit" aria-label="Send preview message" disabled>↑</button>
+        <button id="stop-button" class="stop" type="button" aria-label="Stop preview activity" hidden>■</button>
+      </form>
+      <section class="drawer" id="session-drawer" hidden>
+        <div class="sheet-heading"><strong>Sessions</strong><button type="button" data-close aria-label="Close sessions">×</button></div>
+        <input id="session-search" type="search" placeholder="Search sessions" aria-label="Search sessions">
+        <button id="new-button" class="new-session" type="button">＋ New session</button>
+        <h2>Recents</h2>
+        <div id="session-list"></div>
+      </section>
+      <section class="drawer" id="outline-drawer" hidden>
+        <div class="sheet-heading"><strong>Conversation</strong><button type="button" data-close aria-label="Close outline">×</button></div>
+        <div id="outline-list"></div>
+      </section>
+      <section class="drawer" id="settings-drawer" hidden>
+        <div class="sheet-heading"><strong>More</strong><button type="button" data-close aria-label="Close menu">×</button></div>
+        <button id="outline-button" type="button">Outline</button>
+        <button type="button" data-theme="light">Use light appearance</button>
+        <button type="button" data-theme="dark">Use dark appearance</button>
+        <p>Fixture data only. No Roam connection, authentication or prompt submission occurs here.</p>
+      </section>
+      <div class="preview-badge">Fixtures · no backend</div>
+    </section>
+    <aside class="preview-info"><strong>Shared renderer</strong><span>The phone displays live fixture updates through the transcript code bundled for iOS.</span><span id="preview-event">Ready</span></aside>
+  </div>
+  <script defer src="studio.js"></script>
+</body>
+</html>

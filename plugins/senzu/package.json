@@ -5,6 +5,11 @@
   "description": "Senzu colours for Pi Roam, with a dark and a light variant to choose.",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./variants": "./src/palettes/variants.ts",
+    "./tokens": "./src/web/colors/tokens.ts",
+    "./color": "./src/web/colors/color.ts"
+  },
   "chord": {
     "plugins": [
       "."

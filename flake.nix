@@ -19,8 +19,13 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = with pkgs; [
+            just
             nodejs_26
             pnpm_11
+          ]
+          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+            xcbeautify
+            xcodegen
           ];
         };
       });
