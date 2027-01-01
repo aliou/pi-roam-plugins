@@ -22,6 +22,7 @@ import createDOMPurify from "dompurify";
 import { marked } from "marked";
 import type { Changes } from "./changes.ts";
 import { conversationLocation } from "./changes-bridge.ts";
+import { machineWorkspace } from "./machine-settings.ts";
 
 type Client = Pick<ReturnType<typeof createHost>, "get">;
 const FileSubject = obj({ machine: MachineId, path: TypedPath });
@@ -74,6 +75,7 @@ async function folderRows(
   path: TypedPath,
   pages: number,
   context: Context,
+  hidden = false,
 ) {
   const listing = await client.get(
     FolderListing,
@@ -82,7 +84,7 @@ async function folderRows(
       machine,
       path,
       folders: false,
-      hidden: false,
+      hidden,
       screen: "iphone-files",
     },
     context,
@@ -231,6 +233,87 @@ export async function browseFiles(
       more: listing.more,
       partial: false,
     };
+  } finally {
+    files.release();
+  }
+}
+
+export async function browseMachineHome(
+  client: Client,
+  place: WorkspaceId,
+  machine: MachineId,
+  path: string,
+  query: string,
+  pages: number,
+  context: Context,
+) {
+  const workspace = await machineWorkspace(client, place, context);
+  const files = await client.get(Files, { workspace, machine }, context);
+  try {
+    const home = await files.home.watch(context);
+    try {
+      if (home.value.kind !== "found") return { kind: "no-folder" };
+      const root = home.value.home;
+      const folder = path
+        ? await files.folder({ path: pathOf(path) }, context)
+        : root;
+      const crumbs = steps(root, folder);
+      const row = (file: {
+        path: string;
+        name: string;
+        kind: string;
+        size?: number;
+      }) => ({ ...file, machine, workspace });
+      if (query.trim()) {
+        const found = await files.search(
+          { folder: root, query: query.trim().slice(0, 200) },
+          context,
+        );
+        return {
+          kind: "folder",
+          crumbs,
+          rows: found.files.flatMap(({ path, kind }) => {
+            const full = appendedPath(root, path);
+            return full ? [row({ path: full, name: nameOf(path), kind })] : [];
+          }),
+          partial: found.partial,
+        };
+      }
+      const listing = await folderRows(
+        client,
+        workspace,
+        machine,
+        folder,
+        pages,
+        context,
+      );
+      if (listing.missing) return { kind: "failed" };
+      const withHidden = listing.more
+        ? null
+        : await folderRows(
+            client,
+            workspace,
+            machine,
+            folder,
+            pages,
+            context,
+            true,
+          );
+      const visiblePaths = new Set(listing.rows.map(({ path }) => path));
+      const hidden =
+        withHidden?.rows.filter(({ path }) => !visiblePaths.has(path)) ?? [];
+      return {
+        kind: "folder",
+        crumbs,
+        rows: [
+          ...listing.rows.map(row),
+          ...hidden.map((file) => ({ ...row(file), hidden: true })),
+        ],
+        more: listing.more || withHidden?.more === true,
+      };
+    } finally {
+      await home.stop();
+    }
   } finally {
     files.release();
   }

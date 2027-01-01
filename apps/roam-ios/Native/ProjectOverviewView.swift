@@ -427,14 +427,24 @@ struct BoardSheet: View {
   private var toolbar: some View {
     HStack {
       HStack(spacing: 0) {
-        tool("Hand", "hand.raised", key: "hand")
+        toolGlyph("hand.raised", selected: mode == "hand")
         if canDraw {
-          tool("Pen", "pencil", key: "pen")
-          tool("Text", "textformat", key: "text")
-          Button { undoLast() } label: { toolGlyph("arrow.uturn.backward") }
-            .accessibilityLabel("Undo").disabled(undo.isEmpty || busy)
+          toolGlyph("pencil", selected: mode == "pen")
+          toolGlyph("textformat", selected: mode == "text")
+          toolGlyph("arrow.uturn.backward", selected: false).opacity(undo.isEmpty || busy ? 0.4 : 1)
         }
-      }.padding(.horizontal, 4).shellControl(colors)
+      }.padding(.horizontal, 4).shellControl(colors).accessibilityHidden(true)
+        .overlay {
+          HStack(spacing: 0) {
+            tool("Hand", key: "hand")
+            if canDraw {
+              tool("Pen", key: "pen")
+              tool("Text", key: "text")
+              Button { undoLast() } label: { toolTarget }
+                .accessibilityLabel("Undo").disabled(undo.isEmpty || busy)
+            }
+          }.fixedSize()
+        }
       Spacer()
       if canSend {
         ConversationSendButton(working: false, hasText: true, disabled: busy, ink: colors?[\.canvas] ?? .black,
@@ -444,15 +454,18 @@ struct BoardSheet: View {
     }.buttonStyle(.plain).padding(.horizontal, 16).padding(.vertical, 8)
   }
 
-  private func tool(_ label: String, _ icon: String, key: String) -> some View {
-    Button { mode = key } label: {
-      toolGlyph(icon)
-        .foregroundStyle(mode == key ? colors?[\.accent] ?? .accentColor : colors?[\.text] ?? .primary)
-    }.accessibilityLabel(label).accessibilityAddTraits(mode == key ? .isSelected : [])
+  private func tool(_ label: String, key: String) -> some View {
+    Button { mode = key } label: { toolTarget }
+      .accessibilityLabel(label).accessibilityAddTraits(mode == key ? .isSelected : [])
   }
 
-  private func toolGlyph(_ icon: String) -> some View {
-    Image(systemName: icon).frame(width: 44, height: 44).contentShape(Rectangle())
+  private var toolTarget: some View {
+    Color.clear.frame(width: 44, height: 44).contentShape(Rectangle())
+  }
+
+  private func toolGlyph(_ icon: String, selected: Bool) -> some View {
+    Image(systemName: icon).frame(width: 36, height: 44)
+      .foregroundStyle(selected ? colors?[\.accent] ?? .accentColor : colors?[\.text] ?? .primary)
   }
 
   private func open() async {

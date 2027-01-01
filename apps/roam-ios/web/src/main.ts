@@ -11,8 +11,9 @@ import {
   type WorkspaceId,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import type { ForwardId } from "@earendil-works/pi-roam/v1/ports";
 import {
   AgentConversation,
   ROOT_MAIN,
@@ -48,19 +49,44 @@ import {
 } from "./conversation-input.ts";
 import { requireElement } from "./dom.ts";
 import type { RoamEvent } from "./events.ts";
-import { browseFiles, fileMarkdown, openFile } from "./files.ts";
+import {
+  browseFiles,
+  browseMachineHome,
+  fileMarkdown,
+  openFile,
+} from "./files.ts";
 import { respondToInboxRequest, watchInbox } from "./inbox.ts";
+import {
+  changeMachinePort,
+  conversationPorts,
+  readMachinePorts,
+  readMachines,
+} from "./machine-settings.ts";
 import { modelChoice, setConversationModel } from "./model-choice.ts";
 import { watchModels } from "./models.ts";
 import { startLocation, watchPlaces } from "./places.ts";
+import { pluginAction, readPluginSettings } from "./plugin-settings.ts";
 import { createProject, projectFolders } from "./project-create.ts";
 import { makeSession, readProject } from "./project-overview.ts";
+import {
+  providerBrowser,
+  readProviderSettings,
+  removeProvider,
+  submitProviderKey,
+  writeDefaultModel,
+} from "./provider-settings.ts";
 import { watchPush } from "./push.ts";
 import { queueView } from "./queue-view.ts";
 import { TranscriptView } from "./render.ts";
 import { mutateRow, readRowActions } from "./row-actions.ts";
 import { projectFiles, searchRoam } from "./search.ts";
 import { browseSessions } from "./session-list.ts";
+import {
+  DETAIL_KEY,
+  readDefaultDetail,
+  readSettings,
+  writeDefaultDetail,
+} from "./settings.ts";
 import {
   type HelperDetail,
   helperAction,
@@ -1035,21 +1061,8 @@ window.roam = {
     return `${path}/~c/${encodeURIComponent(conversation.key)}/~entry/${entry}?app=pi.coding.app`;
   },
   defaultDetail: async () => {
-    if (!client) return 2;
-    const pref = await client
-      .get(MyPreferences, { key: "pi.transcript.detail" }, context)
-      .catch(() => undefined);
-    if (!pref) return 2;
-    try {
-      const current = await pref.current.watch(context);
-      const value = current.value?.value;
-      await current.stop();
-      return typeof value === "number" && [1, 2, 3, 4].includes(value)
-        ? value
-        : 2;
-    } finally {
-      pref.release();
-    }
+    if (!online || !client) throw new Error("Connect to Roam first");
+    return readDefaultDetail(client, context);
   },
   mentionFiles: async (query, project) => {
     if (!online || !client || !query) return [];
@@ -1128,6 +1141,118 @@ window.roam = {
     return results;
   },
   cancelSearch: () => searchRequest?.abort(),
+  pluginSettings: async (command, a, b) => {
+    const host = client;
+    const generation = connectionGeneration;
+    if (!online || !host) return null;
+    try {
+      const result =
+        command === "list"
+          ? await readPluginSettings(host, context)
+          : await pluginAction(host, command, a, b, context);
+      return generation === connectionGeneration ? result : null;
+    } catch {
+      return null;
+    }
+  },
+  machineSettings: async (
+    command: string,
+    workspace: string,
+    machine: string,
+    a: string,
+    b: string,
+    c: string,
+  ) => {
+    const host = client;
+    const generation = connectionGeneration;
+    if (!online || !host) return null;
+    const at = (workspace || PI_WORKSPACE) as WorkspaceId;
+    const id = machine as MachineId;
+    try {
+      if (command === "change") {
+        await changeMachinePort(host, at, id, a as ForwardId, b, context);
+        return generation === connectionGeneration;
+      }
+      const result =
+        command === "list"
+          ? await readMachines(host, context)
+          : command === "ports"
+            ? await readMachinePorts(host, at, id, context)
+            : command === "conversation" && active
+              ? await conversationPorts(
+                  host,
+                  active.session,
+                  active.key,
+                  context,
+                )
+              : command === "files"
+                ? await browseMachineHome(
+                    host,
+                    at,
+                    id,
+                    a,
+                    b,
+                    Number(c),
+                    context,
+                  )
+                : null;
+      return generation === connectionGeneration ? result : null;
+    } catch {
+      return null;
+    }
+  },
+  providerSettings: async () => {
+    if (!online || !client) throw new Error("Connect to Roam first");
+    const generation = connectionGeneration;
+    const result = await readProviderSettings(client, context);
+    if (generation !== connectionGeneration)
+      throw new Error("Connection changed");
+    return result;
+  },
+  providerAction: async (action, value) => {
+    if (!online || !client) throw new Error("Connect to Roam first");
+    if (action === "default") await writeDefaultModel(client, value, context);
+    else if (action === "remove") await removeProvider(client, value, context);
+  },
+  providerBrowser: async (action, type, id, name, ticket, callback, origin) => {
+    if (!online || !client) return null;
+    try {
+      return await providerBrowser(
+        client,
+        action,
+        type,
+        id,
+        name,
+        ticket,
+        callback,
+        new URL(origin).origin,
+        context,
+      );
+    } catch {
+      return null;
+    }
+  },
+  submitProviderKey: async (type, id, key, name, api, baseUrl) => {
+    if (!online || !client) return false;
+    return submitProviderKey(
+      client,
+      type,
+      id,
+      key,
+      name,
+      api,
+      baseUrl,
+      context,
+    );
+  },
+  settings: async () => {
+    if (!online || !client) throw new Error("Connect to Roam first");
+    const generation = connectionGeneration;
+    const result = await readSettings(client, context);
+    if (generation !== connectionGeneration)
+      throw new Error("Connection changed");
+    return result;
+  },
   projectOverview: async (project) => {
     if (!online || !client || !parent) return { state: "offline" };
     const generation = connectionGeneration;
@@ -1191,23 +1316,9 @@ window.roam = {
     await active.abort();
   },
   setPreference: async (key, value) => {
-    if (key === "pi.transcript.detail") {
-      const owner = client;
-      const detail = Number(value);
-      if (!online || !owner || ![1, 2, 3, 4].includes(detail))
-        throw new Error("Detail preference unavailable");
-      const preference = await owner.get(MyPreferences, { key }, context);
-      try {
-        const current = await preference.current.watch(context);
-        const version = current.value.version;
-        await current.stop();
-        if (!version || client !== owner)
-          throw new Error("Detail preference unavailable");
-        await preference.set({ version, value: detail }, context);
-      } finally {
-        preference.release();
-      }
-      return;
+    if (key === DETAIL_KEY) {
+      if (!online || !client) throw new Error("Connect to Roam first");
+      return writeDefaultDetail(client, Number(value), context);
     }
     if (!preferences) throw new Error("Connect to Roam first");
     await preferences.set(key, value);

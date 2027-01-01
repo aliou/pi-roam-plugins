@@ -3,7 +3,6 @@ import SwiftUI
 struct NotificationSettings: View {
   let notifications: Notifications
   let colors: ShellTheme.Colors?
-  @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var phase
 
   private var secondary: Color { colors?[\.secondary] ?? .secondary }
@@ -11,23 +10,7 @@ struct NotificationSettings: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      ZStack {
-        Text("Notifications")
-          .font(.headline)
-          .padding(.horizontal, 14)
-          .frame(height: 44)
-          .shellControl(colors)
-          .accessibilityAddTraits(.isHeader)
-        Button(action: { dismiss() }) {
-          Image(systemName: "chevron.left").font(.body.weight(.semibold))
-            .frame(width: 44, height: 44)
-            .shellControl(colors)
-        }
-        .accessibilityLabel("Back to Settings")
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .padding(.horizontal, 16)
-      .frame(height: 54)
+      SettingsHeader(title: "Notifications", parent: "Settings", colors: colors)
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           if notifications.denied { permissionNotice }
@@ -52,6 +35,7 @@ struct NotificationSettings: View {
             footer(notice).accessibilityIdentifier("notificationResult")
           }
         }
+        .toggleStyle(RoamSwitchStyle(colors: colors))
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
       }
@@ -122,6 +106,7 @@ struct NotificationSettings: View {
       Toggle("Show the question", isOn: Binding(get: { device.previews }, set: { value in
         Task { await notifications.showQuestion(value) }
       }))
+      .toggleStyle(RoamSwitchStyle(colors: colors))
       .padding(.horizontal, 16).frame(minHeight: 52)
       divider()
       Button { Task { await notifications.sendTest() } } label: {

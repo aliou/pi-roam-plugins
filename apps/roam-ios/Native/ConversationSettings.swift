@@ -1,5 +1,14 @@
 import SwiftUI
 
+enum ConversationDetailChoices {
+  static let options = [
+    ("Answers only", "One line per turn"),
+    ("Standard", "One line between answers"),
+    ("With thinking", "Adds thinking, closed"),
+    ("Every step", "Each command and edit in the chat")
+  ]
+}
+
 struct ConversationSettings: View {
   @Environment(\.dismiss) private var dismiss
   let colors: ShellTheme.Colors?
@@ -11,12 +20,7 @@ struct ConversationSettings: View {
   @State private var failure = false
   @ScaledMetric(relativeTo: .footnote) private var detailSize = 14.0
   @ScaledMetric(relativeTo: .body) private var sheetHeight = 420.0
-  private let choices = [
-    ("Answers only", "One line per turn"),
-    ("Standard", "One line between answers"),
-    ("With thinking", "Adds thinking, closed"),
-    ("Every step", "Each command and edit in the chat")
-  ]
+  private let choices = ConversationDetailChoices.options
 
   var body: some View {
     RoamBottomSheet(colors: colors, title: "conversation settings", handleID: "conversationSettingsHandle", locked: saving, height: sheetHeight) {

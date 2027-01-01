@@ -3,24 +3,22 @@ import SwiftUI
 
 struct ModelPickerPreview: View {
   static var requested: Bool {
-    searchRequested || gatewayRequested || ProcessInfo.processInfo.arguments.contains("--models-preview")
+    searchRequested || ProcessInfo.processInfo.arguments.contains("--models-preview")
   }
 
   static var flowRequested: Bool { ProcessInfo.processInfo.arguments.contains("--model-flow-preview") }
-  static var failureRequested: Bool { ProcessInfo.processInfo.arguments.contains("--model-change-failure") }
 
   static var composer: ComposerModelState {
     ComposerModelState(name: "Opus 5.5", choice: ModelChoice(provider: "claude", model: "opus-5.5", thinking: "medium"),
-      thinking: "medium", canChoose: !ProcessInfo.processInfo.arguments.contains("--model-read-only"))
+      thinking: "medium", canChoose: true)
   }
 
   private static var searchRequested: Bool {
     ProcessInfo.processInfo.arguments.contains("--model-search-preview")
   }
 
-  private static var gatewayRequested: Bool { ProcessInfo.processInfo.arguments.contains("--gateway-search-preview") }
 
-  private static let gateway = ModelCatalog(status: .ready, issue: nil, recent: [], sources: [
+  static let gateway = ModelCatalog(status: .ready, issue: nil, recent: [], sources: [
     ("neuralwatt/kimi-k3.1-pro", "Neuralwatt"),
     ("synthetic/hf:moonshotai/Kimi-K3.1-Pro", "Synthetic"),
     ("openrouter/moonshotai/kimi-k3.1-pro", "OpenRouter"),
@@ -63,7 +61,7 @@ struct ModelPickerPreview: View {
       if let choice { Text(choice).accessibilityIdentifier("modelPreviewChoice") }
     }
     .fullScreenCover(isPresented: $showing) {
-      ModelPicker(query: Self.gatewayRequested ? "kimi" : Self.searchRequested ? "glm 5.3" : "", catalog: Self.gatewayRequested ? Self.gateway : Self.catalog,
+      ModelPicker(query: Self.searchRequested ? "glm 5.3" : "", catalog: Self.catalog,
         selected: Self.recent.first?.id, thinking: "medium", colors: colors, focusSearch: Self.searchRequested,
         previewCounts: counts, previewSearch: Self.searchRequested ? ("glm 5.3", Self.searchRows, 13,
           ["neuralwatt": "Neuralwatt 4", "synthetic": "Synthetic 4", "hetzner": "Hetzner 4"]) : nil) { model, level in

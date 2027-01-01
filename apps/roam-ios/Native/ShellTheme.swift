@@ -2,6 +2,34 @@ import SwiftUI
 
 let shellMoreSymbol = UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))!
 
+struct RoamSwitchStyle: ToggleStyle {
+  @Environment(\.isEnabled) private var isEnabled
+  let colors: ShellTheme.Colors?
+  var showsLabel = true
+
+  func makeBody(configuration: Configuration) -> some View {
+    Button { configuration.isOn.toggle() } label: {
+      HStack(spacing: 12) {
+        if showsLabel {
+          configuration.label
+          Spacer(minLength: 0)
+        }
+        Capsule().fill(configuration.isOn ? colors?[\.accent] ?? .accentColor : colors?[\.border] ?? .secondary)
+          .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+            Capsule().fill(.white).frame(width: 39, height: 24).padding(2)
+          }
+          .frame(width: 64, height: 28)
+          .opacity(isEnabled ? 1 : 0.55)
+      }.frame(minHeight: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityRepresentation {
+      Toggle(isOn: configuration.$isOn) { configuration.label }
+        .toggleStyle(.switch)
+    }
+  }
+}
+
 extension View {
   func shellControl(_ colors: ShellTheme.Colors?, radius: CGFloat = 12, fill: Color? = nil) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius)

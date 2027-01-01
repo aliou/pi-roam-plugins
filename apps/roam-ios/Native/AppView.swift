@@ -6,7 +6,7 @@ struct AppView: View {
   @State private var originDraft = ""
   private var shellPreview: Bool {
     #if DEBUG
-      BoardPreview.requested || SubagentsPreview.requested || ChangesPreview.views || Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow || !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
+      SettingsPreview.requested || BoardPreview.requested || SubagentsPreview.requested || ChangesPreview.views || Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow || !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
     #else
       false
     #endif
@@ -14,7 +14,7 @@ struct AppView: View {
 
   private var scheme: ColorScheme? {
     #if DEBUG
-      if BoardPreview.requested || SubagentsPreview.requested || ChangesPreview.views || Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow { return .dark }
+      if SettingsPreview.requested || BoardPreview.requested || SubagentsPreview.requested || ChangesPreview.views || Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow { return .dark }
     #endif
     return model.theme?.scheme
   }

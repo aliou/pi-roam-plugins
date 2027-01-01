@@ -107,14 +107,12 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
       let creation = ProcessInfo.processInfo.arguments.contains("--creation-preview")
       let queue = visual && ProcessInfo.processInfo.arguments.contains("--queue-preview")
       let slowInput = ProcessInfo.processInfo.arguments.contains("--slow-input-preview")
-      let failedDetail = ProcessInfo.processInfo.arguments.contains("--fail-detail-write")
       let mentions = ProcessInfo.processInfo.arguments.contains("--mention-preview")
-      let failedProject = ProcessInfo.processInfo.arguments.contains("--fail-project-create")
-      let view = SubagentsPreview.requested ? "data-views-preview=\"subagents\"" : ChangesPreview.views ? "data-views-preview=\"\(ChangesPreview.running ? "running" : ChangesPreview.shelf ? "shelf" : "review")\"" : ""
-      let flags = [visual ? "data-design-preview" : "", creation ? "data-creation-preview" : "", queue ? "data-queue-preview" : "", slowInput ? "data-slow-input-preview" : "", failedDetail ? "data-fail-detail-write" : "", mentions ? "data-mention-preview" : "", view]
+      let view = SubagentsPreview.requested ? "data-views-preview=\"subagents\"" : ChangesPreview.views ? "data-views-preview=\"\(ChangesPreview.shelf ? "shelf" : "review")\"" : ""
+      let flags = [visual ? "data-design-preview" : "", creation ? "data-creation-preview" : "", queue ? "data-queue-preview" : "", slowInput ? "data-slow-input-preview" : "", mentions ? "data-mention-preview" : "", view]
         .filter { !$0.isEmpty }.joined(separator: " ")
       let htmlTag = "<html lang=\"en\" \(flags)>"
-      loadDocument(script: "preview", base: url, htmlTag: failedProject ? "<html lang=\"en\" \(flags) data-fail-project-create>" : htmlTag)
+      loadDocument(script: "preview", base: url, htmlTag: htmlTag)
     }
   #endif
 
@@ -232,6 +230,52 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
 
   func mutateRow(_ id: String, _ action: RoamRowMutation, _ value: String) async throws {
     try await call("mutateRow", arguments: [id, action.rawValue, value])
+  }
+
+  func settings() async throws -> RoamSettings {
+    guard let result = try await call("settings", arguments: []) else { throw CocoaError(.coderInvalidValue) }
+    return try JSONDecoder().decode(RoamSettings.self, from: JSONSerialization.data(withJSONObject: result))
+  }
+
+  func providerSettings() async throws -> ProviderSettingsSnapshot {
+    guard let result = try await call("providerSettings", arguments: []) else { throw CocoaError(.coderInvalidValue) }
+    return try JSONDecoder().decode(ProviderSettingsSnapshot.self, from: JSONSerialization.data(withJSONObject: result))
+  }
+
+  func machineSettings<T: Decodable>(_ command: String, _ workspace: String = "", _ machine: String = "", _ a: String = "", _ b: String = "", _ c: String = "") async throws -> T {
+    guard let result = try await call("machineSettings", arguments: [command, workspace, machine, a, b, c]) else { throw CocoaError(.coderInvalidValue) }
+    return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed))
+  }
+
+  func pluginSettings<T: Decodable>(_ command: String, _ a: String = "", _ b: String = "") async throws -> T {
+    guard let result = try await call("pluginSettings", arguments: [command, a, b]) else { throw CocoaError(.coderInvalidValue) }
+    return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed))
+  }
+
+  func saveDefaultModel(_ model: ModelChoice) async throws {
+    let value = try String(decoding: JSONEncoder().encode(model), as: UTF8.self)
+    try await call("providerAction", arguments: ["default", value])
+  }
+
+  func removeProvider(_ id: String) async throws {
+    try await call("providerAction", arguments: ["remove", id])
+  }
+
+  func providerBrowser(_ action: String, kind: String, id: String, name: String, ticket: String, callback: String, origin: String) async -> ProviderBrowserStep? {
+    guard let result = try? await webView.callAsyncJavaScript(
+      "return await window.roam.providerBrowser(action, kind, id, name, ticket, callback, origin)",
+      arguments: ["action": action, "kind": kind, "id": id, "name": name, "ticket": ticket, "callback": callback, "origin": origin],
+      in: nil, contentWorld: .page
+    ), let data = try? JSONSerialization.data(withJSONObject: result) else { return nil }
+    return try? JSONDecoder().decode(ProviderBrowserStep.self, from: data)
+  }
+
+  func submitProviderKey(type: String, id: String, key: String, name: String, api: String, baseURL: String) async -> Bool {
+    (try? await webView.callAsyncJavaScript(
+      "return await window.roam.submitProviderKey(type, id, key, name, api, baseURL)",
+      arguments: ["type": type, "id": id, "key": key, "name": name, "api": api, "baseURL": baseURL],
+      in: nil, contentWorld: .page
+    )) as? Bool == true
   }
 
   func openSearchMessage(_ hit: RoamSearchHit) async throws {
@@ -405,9 +449,6 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
         return
       }
       if (event.type == "quote" || event.type == "steps" || event.type == "queue-action" || event.type == "session-mention"), !interactive { return }
-    #endif
-    #if DEBUG && os(iOS)
-      if event.type == "preview-pulse", webView.window == nil { return }
     #endif
     if event.type == "ready" { onReady?() }
     if event.type == "board-state" { onBoardState?(event); return }

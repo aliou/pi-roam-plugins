@@ -343,9 +343,10 @@ struct ConversationShelf: View {
   let openChanges: () -> Void
   var helpers: String? = nil
   var openHelpers: () -> Void = {}
+  var portsModel: AppModel? = nil
 
   var body: some View {
-    if changes != nil || helpers != nil {
+    if changes != nil || helpers != nil || portsModel != nil {
       HStack(spacing: 8) {
         if let changes {
         Button(action: openChanges) {
@@ -371,6 +372,7 @@ struct ConversationShelf: View {
               .font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 44).shellControl(colors)
           }.buttonStyle(.plain).accessibilityIdentifier("shelfSubagents")
         }
+        portsChip
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, 16)

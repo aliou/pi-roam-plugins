@@ -4,7 +4,7 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { resolveTheme, type ShellTheme, themeKeys } from "./theme.ts";
 
 export function watchTheme(
-  client: ReturnType<typeof createHost>,
+  client: Pick<ReturnType<typeof createHost>, "get">,
   update: (theme: ShellTheme) => void,
 ) {
   const keys = [themeKeys.dark, themeKeys.light, themeKeys.appearance];

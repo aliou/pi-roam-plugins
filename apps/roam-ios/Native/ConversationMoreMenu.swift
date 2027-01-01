@@ -155,7 +155,9 @@ struct RoamFile: Decodable, Identifiable {
   var deletions: Int?
   let machine: String
   let workspace: String
+  var hidden: Bool? = nil
   var id: String { "\(workspace)\n\(machine)\n\(path)" }
+  var isHidden: Bool { hidden == true || name.hasPrefix(".") }
 
   var icon: String {
     if kind == "directory" { return "folder" }
@@ -196,6 +198,7 @@ struct FilesView: View {
   let colors: ShellTheme.Colors?
   let read: (String, String, Int) async throws -> RoamFilesResponse
   var open: ((RoamFile) -> FileViewer)? = nil
+  var hiddenLast = false
 
   var body: some View {
     RoamBottomSheet(colors: colors, title: "Files", handleID: "dismissFiles", locked: false) {
@@ -275,7 +278,9 @@ struct FilesView: View {
     case "folder":
       let rows = response.rows ?? []
       if rows.isEmpty { Text(query.isEmpty ? "This folder is empty." : "No matching files.") }
-      else { group(rows, uploaded: false) }
+      else if hiddenLast {
+        group(rows.filter { !$0.isHidden } + rows.filter(\.isHidden), uploaded: false)
+      } else { group(rows, uploaded: false) }
       if response.more == true { Button("Show more files") { pages += 1 }.frame(minHeight: 44) }
       if response.partial == true { Text("More matches may be available.").font(.footnote) }
       if let added = response.added, !added.isEmpty {
@@ -298,6 +303,7 @@ struct FilesView: View {
             Image(systemName: file.icon).font(.system(size: 17)).foregroundStyle(colors?[\.secondary] ?? .secondary).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
               Text(file.name).font(uploaded ? .body : .body.monospaced()).lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(hiddenLast && file.isHidden ? colors?[\.secondary] ?? .secondary : colors?[\.text] ?? .primary)
               if uploaded { Text("In this session’s uploads").font(.caption).foregroundStyle(colors?[\.secondary] ?? .secondary) }
             }
             Spacer()

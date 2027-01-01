@@ -10,9 +10,14 @@ import type { ModelCatalog, ModelReference } from "./models.ts";
 import type { Places } from "./places.ts";
 import type { ProjectFolders } from "./project-create.ts";
 import type { ProjectOverview } from "./project-overview.ts";
+import type {
+  providerBrowser,
+  readProviderSettings,
+} from "./provider-settings.ts";
 import type { PushPreferences, PushRegistration, PushState } from "./push.ts";
 import type { RowMutation, readRowActions } from "./row-actions.ts";
 import type { SearchResults } from "./search.ts";
+import type { readSettings } from "./settings.ts";
 import type { Helper } from "./subagents.ts";
 import type { ShellTheme } from "./theme.ts";
 import type { TranscriptEntry } from "./transcript.ts";
@@ -54,7 +59,6 @@ export type RoamEvent = {
     | "models"
     | "start-model"
     | "places"
-    | "preview-pulse"
     | "queue-action"
     | "session-mention"
     | "file-mention"
@@ -202,6 +206,35 @@ export type RoamCommands = {
     machine?: string,
   ) => Promise<string>;
   projectOverview: (project: string) => Promise<ProjectOverview>;
+  settings?: () => ReturnType<typeof readSettings>;
+  pluginSettings?: (command: string, a: string, b: string) => Promise<unknown>;
+  machineSettings?: (
+    command: string,
+    workspace: string,
+    machine: string,
+    a: string,
+    b: string,
+    c: string,
+  ) => Promise<unknown>;
+  providerSettings?: () => ReturnType<typeof readProviderSettings>;
+  providerBrowser?: (
+    action: string,
+    type: string,
+    id: string,
+    name: string,
+    ticket: string,
+    callback: string,
+    origin: string,
+  ) => ReturnType<typeof providerBrowser>;
+  providerAction?: (action: string, value: string) => Promise<void>;
+  submitProviderKey?: (
+    type: string,
+    id: string,
+    key: string,
+    name: string,
+    api: string,
+    baseUrl: string,
+  ) => Promise<boolean>;
   rowActions: (
     id: string,
   ) => Promise<Awaited<ReturnType<typeof readRowActions>>>;

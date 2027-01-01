@@ -27,6 +27,7 @@ struct ShellView: View {
   @State private var tab: ShellTab = {
     #if DEBUG
       if InboxState.previewRequested { return .inbox }
+      if SettingsPreview.requested { return .settings }
     #endif
     return .sessions
   }()
@@ -973,7 +974,7 @@ struct ShellView: View {
       VStack(spacing: 0) {
         if !keyboardVisible && !composerFocused {
           ConversationShelf(changes: model.changes.shelf, colors: colors, openChanges: { model.showingChanges = true },
-            helpers: model.subagents.label, openHelpers: { model.subagents.showing = true })
+            helpers: model.subagents.label, openHelpers: { model.subagents.showing = true }, portsModel: model)
         }
         rowNotice
         if let error = model.error {
