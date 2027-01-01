@@ -4,14 +4,33 @@ struct ShellSettings: View {
   @Bindable var model: AppModel
   let colors: ShellTheme.Colors?
   let disconnected: Bool
+  @ScaledMetric(relativeTo: .body) private var labelSize = 17.0
+  @ScaledMetric(relativeTo: .body) private var valueSize = 16.0
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 12) {
+      VStack(spacing: 7) {
+        #if DEBUG
+          if disconnected && ProcessInfo.processInfo.arguments.contains("--design-preview") {
+            designGroups
+          } else {
+            settingsGroups
+          }
+        #else
+          settingsGroups
+        #endif
+      }
+      .padding(.horizontal, 16)
+    }
+    .buttonStyle(.plain)
+  }
+
+  @ViewBuilder
+  private var settingsGroups: some View {
         appearanceSettings
-        group("Pi Roam") {
+        group("This iPhone") {
           Button { model.changingOrigin = true } label: {
-            row { LabeledContent("Pi server", value: disconnected ? "pi.example" : URL(string: model.origin)?.host ?? model.origin) }
+            settingsRow("Pi server", icon: "link", value: disconnected ? "pi.example" : URL(string: model.origin)?.host ?? model.origin)
           }
           .disabled(disconnected)
         }
@@ -32,14 +51,67 @@ struct ShellSettings: View {
             Button(action: model.reconnect) { row { Text("Reconnect") } }
             Divider()
             Button(role: .destructive, action: model.signOut) {
-              row { Text("Sign out").foregroundStyle(colors?[\.negative] ?? .red) }
+              settingsRow("Sign out", icon: "rectangle.portrait.and.arrow.right", destructive: true)
             }
           }
         }
+  }
+
+  #if DEBUG
+    @ViewBuilder
+    private var designGroups: some View {
+      group("Your account") {
+        settingsRow("Aliou", icon: "person.crop.circle", value: "Owner")
+        Divider().padding(.leading, 50)
+        settingsRow("Appearance", icon: "moon.fill", value: "System")
+        Divider().padding(.leading, 50)
+        settingsRow("Conversation detail", icon: "list.bullet.indent", value: "Standard")
       }
-      .padding(.horizontal, 16)
+      group("This Pi") {
+        settingsRow("Models", icon: "cpu", value: "1 provider")
+        Divider().padding(.leading, 50)
+        settingsRow("Machines", icon: "desktopcomputer", value: "3")
+        Divider().padding(.leading, 50)
+        settingsRow("Plugins", icon: "puzzlepiece.extension", value: "1 update")
+        Divider().padding(.leading, 50)
+        settingsRow("Archive", icon: "archivebox", value: "6")
+        Divider().padding(.leading, 50)
+        settingsRow("Everything else", icon: "globe", detail: "Opens Roam on the web")
+      }
+      group("This iPhone") {
+        settingsRow("Notifications", icon: "bell", value: "Most")
+        Divider().padding(.leading, 50)
+        settingsRow("Pi server", icon: "link", value: "studio.example")
+        Divider().padding(.leading, 50)
+        settingsRow("Sign out", icon: "rectangle.portrait.and.arrow.right", destructive: true)
+      }
     }
-    .buttonStyle(.plain)
+  #endif
+
+  private func settingsRow(_ title: String, icon: String, value: String? = nil, detail: String? = nil, destructive: Bool = false) -> some View {
+    let secondary = colors?[\.secondary] ?? .secondary
+    return HStack(spacing: 12) {
+      Image(systemName: icon).font(.system(size: 18, weight: .medium))
+        .frame(width: 26)
+        .foregroundStyle(destructive ? colors?[\.negative] ?? .red : secondary)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title).font(.system(size: labelSize)).tracking(-0.02 * labelSize)
+        if let detail { Text(detail).font(.subheadline).foregroundStyle(secondary) }
+      }
+      Spacer(minLength: 0)
+      if let value { Text(value).font(.system(size: valueSize)).foregroundStyle(secondary) }
+      if !destructive {
+        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(secondary)
+          .accessibilityHidden(true)
+      }
+    }
+    .foregroundStyle(destructive ? colors?[\.negative] ?? .red : colors?[\.text] ?? .primary)
+    .padding(.horizontal, 14)
+    .frame(minHeight: detail == nil ? 52 : 58)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
   }
 
   @ViewBuilder
@@ -77,9 +149,11 @@ struct ShellSettings: View {
   }
 
   private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.subheadline.weight(.semibold))
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title).font(.footnote.weight(.semibold))
         .foregroundStyle(colors?[\.secondary] ?? .secondary)
+        .padding(.leading, 4)
+        .frame(minHeight: 34)
         .accessibilityAddTraits(.isHeader)
       VStack(spacing: 0, content: content)
         .background(colors?[\.raised] ?? .secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))

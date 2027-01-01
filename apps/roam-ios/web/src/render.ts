@@ -1,3 +1,4 @@
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import createDOMPurify from "dompurify";
 import { marked } from "marked";
 import type { TranscriptEntry } from "./transcript.ts";
@@ -8,12 +9,40 @@ export class TranscriptView {
   private readonly sanitize: ReturnType<typeof createDOMPurify>;
   private readonly element: HTMLElement;
   private readonly onScroll: (atBottom: boolean) => void;
+  private readonly onMessageAction: (
+    action: "copy" | "quote",
+    text: string,
+  ) => void;
+  private readonly onSteps?: (
+    title: string,
+    detail: string,
+    entries: readonly TranscriptEntry[],
+  ) => void;
+  private readonly onSessionMention?: (session: SessionId) => void;
   private lastAtBottom = true;
   private disposed = false;
+  private clock?: number;
+  private workingSince?: number;
 
-  constructor(element: HTMLElement, onScroll: (atBottom: boolean) => void) {
+  constructor(
+    element: HTMLElement,
+    onScroll: (atBottom: boolean) => void,
+    onMessageAction: (
+      action: "copy" | "quote",
+      text: string,
+    ) => void = () => {},
+    onSteps?: (
+      title: string,
+      detail: string,
+      entries: readonly TranscriptEntry[],
+    ) => void,
+    onSessionMention?: (session: SessionId) => void,
+  ) {
     this.element = element;
+    this.onSessionMention = onSessionMention;
     this.onScroll = onScroll;
+    this.onMessageAction = onMessageAction;
+    this.onSteps = onSteps;
     const window = element.ownerDocument.defaultView;
     if (!window) throw new Error("The transcript needs a browser window");
     this.window = window;
@@ -36,22 +65,60 @@ export class TranscriptView {
   }
 
   scrollToMessage(message: string): void {
-    this.element.ownerDocument
-      .getElementById(`message-${message}`)
-      ?.scrollIntoView({
-        block: "center",
-        behavior: "smooth",
-      });
+    const node =
+      this.element.ownerDocument.getElementById(`message-${message}`) ??
+      [
+        ...this.element.querySelectorAll<HTMLElement>("[data-run-entries]"),
+      ].find((run) => run.dataset.runEntries?.split(" ").includes(message));
+    if (!node) throw new Error("This message is no longer available.");
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
-  render(entries: readonly TranscriptEntry[]): void {
+  scrollToEntry(entry: string): boolean {
+    const node = [...this.element.children].find(({ id }) =>
+      id.startsWith(`message-${entry}-`),
+    );
+    if (!node) return false;
+    this.window.requestAnimationFrame(() =>
+      node.scrollIntoView({ block: "center" }),
+    );
+    return true;
+  }
+
+  private detail = 2;
+  private lastRender?: Parameters<TranscriptView["render"]>;
+
+  setDetail(value: number): void {
+    if (value === this.detail || ![1, 2, 3, 4].includes(value)) return;
+    this.detail = value;
+    if (this.lastRender) this.render(...this.lastRender);
+  }
+
+  render(
+    entries: readonly TranscriptEntry[],
+    working = false,
+    footer?: HTMLElement,
+    failure?: string,
+  ): void {
     if (this.disposed) return;
+    this.lastRender = [entries, working, footer, failure];
+    if (this.detail === 1) {
+      entries = entries.map((entry) =>
+        entry.runNote ? { ...entry, role: "reasoning", title: "Note" } : entry,
+      );
+    }
+    this.window.clearInterval(this.clock);
+    this.workingSince = working ? (this.workingSince ?? Date.now()) : undefined;
     const follow = this.isAtBottom();
     this.element.replaceChildren();
-    if (entries.length === 0) {
+    if (entries.length === 0 && !footer && !failure && !working) {
       this.renderEmpty();
       return;
     }
+    const lastUser = entries.findLastIndex(({ role }) => role === "user");
+    const lastActivity = entries.findLastIndex(
+      ({ role }) => role === "tool" || role === "reasoning",
+    );
     let index = 0;
     while (index < entries.length) {
       const entry = entries[index];
@@ -63,13 +130,65 @@ export class TranscriptView {
           entries[end]?.role === "reasoning"
         )
           end++;
-        this.element.append(this.renderActivity(entries.slice(index, end)));
+        const activity = entries.slice(index, end);
+        const running =
+          working && lastActivity > lastUser && end - 1 === lastActivity;
+        const failed =
+          !working && end - 1 === lastActivity && lastActivity > lastUser
+            ? failure
+            : undefined;
+        if (this.detail === 4) {
+          for (const [at, step] of activity.entries()) {
+            const last = at === activity.length - 1;
+            this.element.append(
+              step.role === "reasoning"
+                ? this.renderThought(step, true)
+                : this.renderActivity(
+                    [step],
+                    last && running,
+                    last ? failed : undefined,
+                  ),
+            );
+          }
+          if (activity.at(-1)?.role === "reasoning" && (running || failed)) {
+            this.element.append(this.renderActivity([], running, failed));
+          }
+        } else if (this.detail === 3) {
+          let tools: TranscriptEntry[] = [];
+          for (const step of activity) {
+            if (step.role === "tool") {
+              tools.push(step);
+              continue;
+            }
+            if (tools.length)
+              this.element.append(this.renderActivity(tools, false));
+            tools = [];
+            this.element.append(this.renderThought(step, false));
+          }
+          if (tools.length || running || failed)
+            this.element.append(this.renderActivity(tools, running, failed));
+        } else {
+          this.element.append(this.renderActivity(activity, running, failed));
+        }
         index = end;
         continue;
       }
       this.element.append(this.renderMessage(entry));
       index++;
     }
+    if (failure && lastActivity <= lastUser) {
+      const state = this.element.ownerDocument.createElement("p");
+      state.className = "run-line";
+      state.dataset.state = failure === "aborted" ? "stopped" : "failed";
+      const title = this.element.ownerDocument.createElement("span");
+      title.className = "run-title";
+      title.textContent = failure === "aborted" ? "Stopped" : "Run failed";
+      state.append(title);
+      this.element.append(state);
+    }
+    if (working && lastActivity <= lastUser)
+      this.element.append(this.renderActivity([], true));
+    if (footer) this.element.append(footer);
     if (follow)
       this.window.requestAnimationFrame(() => {
         if (!this.disposed) this.scrollToBottom();
@@ -78,6 +197,7 @@ export class TranscriptView {
 
   dispose(): void {
     this.disposed = true;
+    this.window.clearInterval(this.clock);
     this.window.removeEventListener("scroll", this.handleScroll);
   }
 
@@ -107,29 +227,193 @@ export class TranscriptView {
     const container = this.element.ownerDocument.createElement("section");
     container.className = `message ${entry.role}`;
     container.id = `message-${entry.id}`;
-    const label = this.element.ownerDocument.createElement("div");
-    label.className = "role";
-    label.textContent = entry.role === "user" ? "You" : "Roam";
     const text = this.element.ownerDocument.createElement("div");
     text.className = "text";
-    text.innerHTML = this.sanitize.sanitize(
-      marked.parse(entry.text, { async: false, gfm: true, breaks: true }),
-    );
-    container.append(label, text);
+    if (entry.mentions?.length) {
+      let offset = 0;
+      for (const mention of entry.mentions) {
+        text.append(entry.text.slice(offset, mention.at));
+        const session = mention.session;
+        if (session && this.onSessionMention) {
+          const link = text.ownerDocument.createElement("a");
+          link.href = "#";
+          link.className = "session-mention";
+          link.textContent = entry.text.slice(mention.at, mention.end);
+          link.setAttribute("aria-label", `Open session: ${mention.label}`);
+          link.addEventListener("click", (event) => {
+            event.preventDefault();
+            if (this.window.getSelection()?.isCollapsed !== false)
+              this.onSessionMention?.(session);
+          });
+          text.append(link);
+        } else {
+          text.append(entry.text.slice(mention.at, mention.end));
+        }
+        offset = mention.end;
+      }
+      text.append(entry.text.slice(offset));
+    } else {
+      text.innerHTML = this.sanitize.sanitize(
+        marked.parse(entry.text, { async: false, gfm: true, breaks: true }),
+      );
+    }
+    const showActions = () => {
+      const current = this.element.querySelector(".message-actions");
+      if (current?.previousElementSibling === text) {
+        current.remove();
+        return;
+      }
+      current?.remove();
+      const toolbar = this.element.ownerDocument.createElement("div");
+      toolbar.className = "message-actions";
+      const plain = text.textContent || "";
+      for (const action of ["copy", "quote"] as const) {
+        const button = this.element.ownerDocument.createElement("button");
+        button.setAttribute("aria-label", action === "copy" ? "Copy" : "Quote");
+        const icon = this.element.ownerDocument.createElement("span");
+        icon.className = `action-icon action-icon-${action}`;
+        icon.setAttribute("aria-hidden", "true");
+        button.prepend(icon);
+        button.addEventListener("click", () => {
+          this.onMessageAction(action, plain);
+          toolbar.remove();
+        });
+        toolbar.append(button);
+      }
+      if (entry.timestamp !== undefined) {
+        const time = this.element.ownerDocument.createElement("time");
+        time.textContent = new Date(entry.timestamp).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        });
+        toolbar.append(time);
+      }
+      container.append(toolbar);
+    };
+    text.tabIndex = 0;
+    text.setAttribute("aria-description", "Activate for message actions");
+    text.addEventListener("click", (event) => {
+      if (
+        (event.target as Element).closest("a") ||
+        this.window.getSelection()?.toString()
+      )
+        return;
+      showActions();
+    });
+    text.addEventListener("keydown", (event) => {
+      if (event.target !== text || (event.key !== "Enter" && event.key !== " "))
+        return;
+      event.preventDefault();
+      showActions();
+    });
+    container.append(text);
     return container;
   }
 
-  private renderActivity(entries: readonly TranscriptEntry[]): HTMLElement {
-    const group = this.element.ownerDocument.createElement("section");
-    group.className = "activity";
-    if (entries.length > 1) {
-      const heading = this.element.ownerDocument.createElement("div");
-      heading.className = "activity-heading";
-      heading.textContent = entries.every((entry) => entry.role === "reasoning")
-        ? "Reasoning"
-        : `Activity · ${entries.length}`;
-      group.append(heading);
+  private renderThought(entry: TranscriptEntry, open: boolean): HTMLElement {
+    const document = this.element.ownerDocument;
+    const thought = document.createElement("details");
+    thought.className = "transcript-thought";
+    thought.open = open;
+    const label = document.createElement("summary");
+    label.textContent = entry.title ?? "Thought";
+    const text = document.createElement("div");
+    text.textContent = entry.text;
+    thought.append(label, text);
+    return thought;
+  }
+
+  private renderActivity(
+    entries: readonly TranscriptEntry[],
+    working: boolean,
+    failure?: string,
+  ): HTMLElement {
+    const document = this.element.ownerDocument;
+    const run = document.createElement("div");
+    run.dataset.runEntries = entries.map(({ id }) => id).join(" ");
+    const line = document.createElement("button");
+    line.className = "run-line";
+    const running = entries.findLast((entry) => entry.status === "Running");
+    const stopped = failure === "aborted";
+    const failed = !stopped && (failure || entries.at(-1)?.status === "Error");
+    const tools = entries.filter((entry) => entry.role === "tool");
+    const title = document.createElement("span");
+    title.className = "run-title";
+    title.textContent =
+      (stopped ? "Stopped" : entries[0]?.runLabel) ??
+      (working && running
+        ? `Running ${running.title ?? "tool"}`
+        : working
+          ? "Working"
+          : failed
+            ? "Run failed"
+            : tools.length === 1
+              ? (tools[0]?.title ?? "Used a tool")
+              : tools.length
+                ? `Used ${tools.length} tools`
+                : "Thought");
+    const times = entries.flatMap(({ timestamp, endedAt }) =>
+      [timestamp, endedAt].filter((value) => value !== undefined),
+    );
+    const meta = document.createElement("span");
+    meta.className = "run-meta";
+    const start = times.length
+      ? Math.min(...times)
+      : (this.workingSince ?? Date.now());
+    const tick = () => {
+      const end = working
+        ? Date.now()
+        : times.length
+          ? Math.max(...times)
+          : start;
+      const seconds = Math.max(0, Math.floor((end - start) / 1000));
+      const duration =
+        seconds >= 60
+          ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+          : `${seconds}s`;
+      meta.textContent =
+        entries[0]?.runDetail ??
+        `${entries.length} ${entries.length === 1 ? "step" : "steps"} · ${duration}`;
+    };
+    tick();
+    if (working && !entries[0]?.runDetail)
+      this.clock = this.window.setInterval(tick, 1000);
+    const arrow = document.createElement("span");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.className = "run-chevron";
+    line.append(title, meta, arrow);
+    line.dataset.state = working
+      ? "working"
+      : stopped
+        ? "stopped"
+        : failed
+          ? "failed"
+          : "idle";
+    if (this.onSteps) {
+      const open = this.onSteps;
+      line.addEventListener("click", () =>
+        open(title.textContent ?? "Run steps", meta.textContent ?? "", entries),
+      );
+      run.append(line);
+      return run;
     }
+    const sheet = document.createElement("dialog");
+    sheet.className = "steps-sheet";
+    const heading = document.createElement("header");
+    const close = document.createElement("button");
+    close.setAttribute("aria-label", "Close steps");
+    close.textContent = "×";
+    close.addEventListener("click", () => sheet.close());
+    const summary = document.createElement("div");
+    const summaryTitle = document.createElement("strong");
+    summaryTitle.textContent = title.textContent;
+    const summaryMeta = document.createElement("small");
+    summaryMeta.textContent = meta.textContent;
+    summary.append(summaryTitle, summaryMeta);
+    heading.append(close, summary);
+    sheet.append(heading);
+    sheet.setAttribute("aria-label", "Run steps");
     for (const entry of entries) {
       const details = this.element.ownerDocument.createElement("details");
       details.dataset.activity = entry.id;
@@ -150,8 +434,10 @@ export class TranscriptView {
       details.addEventListener("toggle", () =>
         this.expanded.set(entry.id, details.open),
       );
-      group.append(details);
+      sheet.append(details);
     }
-    return group;
+    line.addEventListener("click", () => sheet.showModal());
+    run.append(line, sheet);
+    return run;
   }
 }

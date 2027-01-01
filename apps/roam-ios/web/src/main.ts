@@ -1,27 +1,48 @@
 import { createHost, webSocketLink } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
+  BACKGROUND_CONTEXT as context,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
+import {
+  Me,
   PI_WORKSPACE,
-  SelectionList,
   type SessionId,
-  sessionOf,
-  uuidv7,
   Workspace,
   type WorkspaceId,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import {
   AgentConversation,
   ROOT_MAIN,
+  SessionSpend,
   SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
 import type {
   ConversationView,
   EntryRecord,
 } from "@earendil-works/pi-roam/v1/web";
+import {
+  contextUsed,
+  usageLabel,
+  watchComposerModel,
+} from "./composer-model.ts";
+import {
+  type Delivery,
+  queuedMessages,
+  sendInput,
+  takeQueueItem,
+  watchReturned,
+} from "./conversation-input.ts";
 import { requireElement } from "./dom.ts";
-import type { RoamEvent, SessionItem } from "./events.ts";
+import type { RoamEvent } from "./events.ts";
+import { makeSession, readProject } from "./project-overview.ts";
+import { queueView } from "./queue-view.ts";
 import { TranscriptView } from "./render.ts";
+import { mutateRow, readRowActions } from "./row-actions.ts";
+import { projectFiles, searchRoam } from "./search.ts";
+import { browseSessions } from "./session-list.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { watchTheme } from "./theme-preferences.ts";
 import { messagesOf } from "./transcript.ts";
@@ -29,10 +50,20 @@ import { messagesOf } from "./transcript.ts";
 type Client = ReturnType<typeof createHost>;
 
 type ActiveConversation = {
+  modelName?: string;
+  contextWindow?: number;
+  contextUsed: () => number | undefined;
+  releaseModel?: () => void;
+  cost?: () => number | undefined;
+  releaseCost?: () => void;
   session: SessionId;
+  key: ConversationKey;
   entries: () => Promise<readonly EntryRecord[]>;
   working: () => boolean;
-  submit: (text: string) => Promise<void>;
+  failure: () => string | undefined;
+  queued: () => ReturnType<typeof queuedMessages>;
+  take: (item: number, source: "queued" | "returned") => Promise<boolean>;
+  close: () => void;
   abort: () => Promise<void>;
   previous: string;
   updating: boolean;
@@ -41,6 +72,7 @@ type ActiveConversation = {
 let client: Client | undefined;
 let active: ActiveConversation | undefined;
 let currentSession = "";
+let currentKey = ROOT_MAIN;
 type Parent = Awaited<ReturnType<typeof loadParent>>;
 
 function loadParent(client: Client, parentId: WorkspaceId) {
@@ -48,12 +80,16 @@ function loadParent(client: Client, parentId: WorkspaceId) {
 }
 
 let parent: Parent | undefined;
-type RecentSelection = Awaited<ReturnType<typeof loadRecentSelection>>;
-let recentSelection: RecentSelection;
+let sessionBrowser: ReturnType<typeof browseSessions> | undefined;
+let refreshingSessions: typeof sessionBrowser;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let previousSessions = "";
 let selectionWarningSent = false;
+let sessionsOrigin = "";
 let connectionGeneration = 0;
+let selectionGeneration = 0;
+let searchRequest: AbortController | undefined;
+let online = false;
 let preferences: ReturnType<typeof watchTheme> | undefined;
 
 function send(value: RoamEvent): void {
@@ -81,19 +117,44 @@ async function refreshTranscript(): Promise<void> {
   try {
     const items = await conversation.entries();
     if (active !== conversation) return;
+    const composerUsage = usageLabel(
+      conversation.contextUsed(),
+      conversation.contextWindow,
+      conversation.cost?.(),
+    );
     const transcript = {
       entries: messagesOf(items),
+      composerUsage,
+      composerModel: conversation.modelName,
       working: conversation.working(),
+      failure: conversation.failure(),
+      queued: conversation.queued(),
     };
     const serialized = JSON.stringify(transcript);
     if (serialized !== conversation.previous) {
       conversation.previous = serialized;
-      transcriptView.render(transcript.entries);
       send({
         type: "transcript",
         session: conversation.session,
+        origin: sessionsOrigin,
         ...transcript,
       });
+      transcriptView.render(
+        transcript.entries,
+        transcript.working,
+        queueView(document, transcript.queued, (message, edit) => {
+          if (active !== conversation) return;
+          send({
+            type: "queue-action",
+            session: conversation.session,
+            origin: sessionsOrigin,
+            queueItem: message.item,
+            queueSource: message.source,
+            editQueueItem: edit,
+          });
+        }),
+        transcript.failure,
+      );
     }
   } catch (error) {
     if (active === conversation) reportError(error);
@@ -110,155 +171,288 @@ const transcriptView = new TranscriptView(
     lastAtBottom = atBottom;
     send({ type: "scroll", atBottom });
   },
+  (type, message) => send({ type, message }),
+  (message, detail, entries) =>
+    send({ type: "steps", message, detail, entries: [...entries] }),
+  (message) => {
+    if (active)
+      send({
+        type: "session-mention",
+        message,
+        session: active.session,
+        conversation: String(active.key),
+        origin: sessionsOrigin,
+      });
+  },
 );
 
-async function select(session: string): Promise<void> {
+async function select(
+  session: string,
+  key = ROOT_MAIN,
+  anchor?: number,
+): Promise<void> {
   if (!client) throw new Error("Connect to Roam first");
-  currentSession = session;
+  const generation = connectionGeneration;
+  const selection = ++selectionGeneration;
   const feed = await client.get(
     AgentConversation,
-    { session: session as SessionId, conversation: ROOT_MAIN },
+    { session: session as SessionId, conversation: key },
     context,
   );
   const read = withTicks<typeof AgentConversation, ["read"]>(feed, "read");
-  const write = withTicks<typeof AgentConversation, ["send"]>(feed, "send");
   const stop = withTicks<typeof AgentConversation, ["stop"]>(feed, "stop");
-  if (!read || !write || !stop)
-    throw new Error("Conversation permissions are missing");
-  active = {
+  const sender = withTicks<typeof AgentConversation, ["send"]>(feed, "send");
+  const identity = sender
+    ? await client.get(Me, {}, context).catch((error) => {
+        feed.release();
+        throw error;
+      })
+    : undefined;
+  if (
+    generation !== connectionGeneration ||
+    selection !== selectionGeneration
+  ) {
+    identity?.release();
+    feed.release();
+    return;
+  }
+  if (!read) {
+    identity?.release();
+    feed.release();
+    throw new Error("Conversation read permission is missing");
+  }
+  let returned: Awaited<ReturnType<typeof watchReturned>> | undefined;
+  const around =
+    anchor === undefined
+      ? undefined
+      : await read
+          .entries(
+            {
+              minEntry: Math.max(1, anchor - 25) as EntryRecord["id"],
+              maxEntry: (anchor + 25) as EntryRecord["id"],
+              order: "descending",
+              limit: 60,
+            },
+            context,
+          )
+          .catch((error) => {
+            identity?.release();
+            feed.release();
+            throw error;
+          });
+  const older = (around?.items ?? []) as readonly EntryRecord[];
+  if (
+    generation !== connectionGeneration ||
+    selection !== selectionGeneration
+  ) {
+    identity?.release();
+    feed.release();
+    return;
+  }
+  active?.close();
+  currentSession = session;
+  currentKey = key;
+  const conversation: ActiveConversation = {
     session: session as SessionId,
+    key,
+    contextUsed: () =>
+      contextUsed((read.view.value as ConversationView | null)?.entries ?? []),
     entries: async () => {
       const { items } = await read.entries(
         { limit: 100, order: "descending" },
         context,
       );
-      return items as readonly EntryRecord[];
+      const latest = items as readonly EntryRecord[];
+      if (!older.length) return latest;
+      return [
+        ...new Map(
+          [...older, ...latest].map((item) => [item.id, item]),
+        ).values(),
+      ].sort((a, b) => a.id - b.id);
     },
     working: () => workingOf(read.view.value as ConversationView | null),
-    submit: async (text) => {
-      await write.submit(
-        { parts: [text], whenBusy: "followUp", requestId: uuidv7() },
-        context,
+    failure: () => {
+      const view = read.view.value as ConversationView | null;
+      const live = view?.docs["pi.live"] as
+        | { runFailure?: { reason?: unknown } }
+        | undefined;
+      const reason = live?.runFailure?.reason;
+      return typeof reason === "string" ? reason : undefined;
+    },
+    queued: () => {
+      const me = identity?.me.value;
+      const back = returned?.messages() ?? [];
+      const pending = queuedMessages(
+        read.view.value as ConversationView | null,
+        me?.kind === "person" ? me.person : undefined,
       );
+      return [
+        ...pending.filter(({ item }) => !back.some((row) => row.item === item)),
+        ...back,
+      ];
+    },
+    take: async (item, source) => {
+      if (!sender) throw new Error("Conversation send permission is missing");
+      return takeQueueItem(sender, item, source, context);
+    },
+    close: () => {
+      conversation.releaseModel?.();
+      conversation.releaseCost?.();
+      void returned?.stop();
+      identity?.release();
+      feed.release();
     },
     abort: async () => {
+      if (!stop) throw new Error("Conversation stop permission is missing");
       await stop.abort(context);
     },
     previous: "",
     updating: false,
   };
-  send({ type: "selected", session });
+  active = conversation;
+  conversation.releaseModel = watchComposerModel(
+    client,
+    { session: conversation.session, conversation: key },
+    (model) => {
+      if (active !== conversation) return;
+      conversation.modelName = model?.name;
+      conversation.contextWindow = model?.contextWindow;
+    },
+  );
+  void watchComposerCost(client, conversation).catch(() => undefined);
+  if (sender) {
+    void watchReturned(sender, context)
+      .then((watch) => {
+        if (active !== conversation) {
+          void watch.stop();
+          return;
+        }
+        returned = watch;
+      })
+      .catch((error) => {
+        if (active === conversation) reportError(error);
+      });
+  }
+  send({
+    type: "selected",
+    session,
+    conversation: String(key),
+    origin: sessionsOrigin,
+  });
   await refreshTranscript();
 }
 
-async function loadRecentSelection() {
-  if (!client) return undefined;
-  return client.get(
-    SelectionList,
-    {
-      screen: "iphone-sessions",
-      selection: "ad.ui.recent-sessions",
-      workspace: PI_WORKSPACE,
-    },
-    context,
-    { follow: ["list"] },
-  );
-}
-
-function nearbySessions(): SessionItem[] {
-  return (parent?.children.value.rows ?? [])
-    .filter(
-      (row) =>
-        row.kind === SessionWorkspace.name &&
-        row.presence.kind === "present" &&
-        row.name !== "",
-    )
-    .map((row) => {
-      const presence = row.presence;
-      if (presence.kind !== "present") throw new Error("Unreachable");
-      const summary = presence.summary as { run?: string } | null;
-      const working = summary?.run === "busy";
-      return {
-        id: row.workspace,
-        name: row.name,
-        touchedAt: presence.touchedAt,
-        working,
-        attention: working ? "working" : "none",
-      };
-    });
+async function watchComposerCost(
+  client: Client,
+  conversation: ActiveConversation,
+) {
+  const { session } = conversation;
+  const spend = await client
+    .get(SessionSpend, { session }, context)
+    .catch(() => undefined);
+  if (spend && active === conversation) {
+    const read = withTicks<typeof SessionSpend, ["read"]>(spend, "read");
+    if (read) {
+      const watch = await read.spend.watch(context).catch(() => undefined);
+      if (watch && active === conversation) {
+        conversation.cost = () =>
+          watch.value?.conversations.reduce(
+            (total, row) => total + row.costs.total,
+            0,
+          );
+        conversation.releaseCost = () => {
+          void watch.stop();
+          spend.release();
+        };
+      } else {
+        await watch?.stop();
+        spend.release();
+      }
+    } else spend.release();
+  } else spend?.release();
 }
 
 async function refreshSessions(): Promise<void> {
-  let sessions = nearbySessions();
-  if (!recentSelection) {
-    try {
-      recentSelection = await loadRecentSelection();
-    } catch {
-      if (!selectionWarningSent) {
-        selectionWarningSent = true;
-        reportError(
-          new Error(
-            "Recent sessions are unavailable. Showing workspace sessions.",
-          ),
-        );
-      }
+  const browser = sessionBrowser;
+  if (!browser || refreshingSessions === browser) return;
+  refreshingSessions = browser;
+  try {
+    const snapshot = await browser.snapshot();
+    if (!snapshot || sessionBrowser !== browser) return;
+    const serialized = JSON.stringify(snapshot);
+    if (serialized !== previousSessions) {
+      previousSessions = serialized;
+      send({ ...snapshot, origin: sessionsOrigin });
     }
-  }
-  const rows = recentSelection?.list.value.rows;
-  if (rows) {
-    sessions = rows
-      .filter((row) => row.kind === SessionWorkspace.name && row.name !== "")
-      .map((row) => ({
-        id: sessionOf(row.row as WorkspaceId),
-        name: row.name,
-        touchedAt: row.touchedAt,
-        working: row.attention === "working",
-        attention: row.attention,
-      }));
-  }
-  sessions.sort((a, b) => b.touchedAt - a.touchedAt);
-  const serialized = JSON.stringify(sessions);
-  if (serialized !== previousSessions) {
-    previousSessions = serialized;
-    send({ type: "sessions", sessions });
+  } catch (error) {
+    if (sessionBrowser === browser && !selectionWarningSent) {
+      selectionWarningSent = true;
+      reportError(error);
+    }
+  } finally {
+    if (refreshingSessions === browser) refreshingSessions = undefined;
   }
 }
 
-async function create(): Promise<void> {
-  if (!parent) throw new Error("Connect to Roam first");
-  const make = withTicks<typeof Workspace, ["make"]>(parent, "make");
-  if (!make?.makeWorkspace)
-    throw new Error("Session creation permission is missing");
-  const { workspace } = await make.makeWorkspace(
+async function create(project: string): Promise<string> {
+  if (!online || !parent || !client) throw new Error("Connect to Roam first");
+  const generation = connectionGeneration;
+  const workspace = project ? (project as WorkspaceId) : PI_WORKSPACE;
+  const session = await makeSession(client, workspace, context);
+  if (generation !== connectionGeneration)
+    throw new Error("Connection changed");
+  return session;
+}
+
+async function submit(
+  text: string,
+  session: string,
+  delivery: Delivery,
+  mentions?: string,
+): Promise<void> {
+  if (!client || !session) throw new Error("Select a session first");
+  const generation = connectionGeneration;
+  const feed = await client.get(
+    AgentConversation,
     {
-      kind: SessionWorkspace.name,
-      name: "New session",
-      input: { nameFromFirstMessage: true },
+      session: session as SessionId,
+      conversation: active?.session === session ? active.key : ROOT_MAIN,
     },
     context,
   );
-  await refreshSessions();
-  await select(sessionOf(workspace));
+  if (generation !== connectionGeneration)
+    throw new Error("Connection changed");
+  const write = withTicks<typeof AgentConversation, ["send"]>(feed, "send");
+  if (!write) throw new Error("Conversation send permission is missing");
+  await sendInput(write, text, delivery, context, mentions);
 }
 
 async function connect(
   origin: string,
   token: string,
   session: string,
+  key = ROOT_MAIN,
 ): Promise<void> {
   const generation = ++connectionGeneration;
+  online = false;
+  searchRequest?.abort();
   preferences = undefined;
   if (refreshTimer) clearInterval(refreshTimer);
-  if (client) await client.close(context);
-  if (generation !== connectionGeneration) return;
+  const previousClient = client;
+  client = undefined;
+  active?.close();
   active = undefined;
   parent = undefined;
-  recentSelection = undefined;
+  sessionBrowser = undefined;
   currentSession = session;
   previousSessions = "";
   selectionWarningSent = false;
+  transcriptView.render([]);
   send({ type: "connecting" });
+  if (previousClient) await previousClient.close(context);
+  if (generation !== connectionGeneration) return;
   const secureOrigin = origin.replace(/\/$/, "");
+  sessionsOrigin = secureOrigin;
   const socket = new WebSocket(`${secureOrigin.replace(/^http/, "ws")}/chord`, [
     "pi-roam",
     `pi.token.${token}`,
@@ -268,10 +462,14 @@ async function connect(
   });
   socket.addEventListener("close", () => {
     if (generation !== connectionGeneration) return;
+    online = false;
+    searchRequest?.abort();
     send({ type: "reconnecting" });
     setTimeout(() => {
       if (generation === connectionGeneration) {
-        void connect(secureOrigin, token, currentSession).catch(reportError);
+        void connect(secureOrigin, token, currentSession, currentKey).catch(
+          reportError,
+        );
       }
     }, 3_000);
   });
@@ -288,12 +486,14 @@ async function connect(
   );
   await client.load([], context);
   if (generation !== connectionGeneration) return;
+  sessionBrowser = browseSessions(client);
   const themePreferences = watchTheme(client, (theme) => {
     if (generation !== connectionGeneration) return;
     applyTheme(theme);
     send({ type: "theme", origin: secureOrigin, theme });
   });
   preferences = themePreferences;
+  let nextParent: Parent;
   if (session) {
     const current = await client.get(
       Workspace,
@@ -301,16 +501,24 @@ async function connect(
       context,
     );
     const parentId = current.info.value?.parent;
+    if (generation !== connectionGeneration) return;
     if (!parentId) throw new Error("The session has no parent workspace");
-    parent = await client.get(Workspace, { workspace: parentId }, context);
+    nextParent = await client.get(Workspace, { workspace: parentId }, context);
   } else {
-    parent = await client.get(Workspace, { workspace: PI_WORKSPACE }, context);
-    transcriptView.render([]);
+    nextParent = await client.get(
+      Workspace,
+      { workspace: PI_WORKSPACE },
+      context,
+    );
   }
-  await parent.children.watch(context);
-  await refreshSessions();
-  if (session) await select(session);
   if (generation !== connectionGeneration) return;
+  parent = nextParent;
+  if (!session) transcriptView.render([]);
+  await refreshSessions();
+  if (generation !== connectionGeneration) return;
+  if (session) await select(session, key);
+  if (generation !== connectionGeneration) return;
+  online = true;
   send({ type: "connected", origin: secureOrigin });
   refreshTimer = setInterval(() => {
     void refreshTranscript();
@@ -320,6 +528,48 @@ async function connect(
 }
 
 window.roam = {
+  conversationPath: async () => {
+    if (!active) throw new Error("Select a conversation first.");
+    const conversation = active;
+    const path = `/at/w/${encodeURIComponent(conversation.session)}`;
+    if (conversation.key === ROOT_MAIN) return `${path}?app=pi.coding.app`;
+    const records = await conversation.entries();
+    if (active !== conversation) throw new Error("Conversation changed.");
+    const entry = records.reduce(
+      (latest, record) => Math.max(latest, record.id),
+      0,
+    );
+    if (!entry)
+      throw new Error("This conversation has no addressable message.");
+    return `${path}/~c/${encodeURIComponent(conversation.key)}/~entry/${entry}?app=pi.coding.app`;
+  },
+  defaultDetail: async () => {
+    if (!client) return 2;
+    const pref = await client
+      .get(MyPreferences, { key: "pi.transcript.detail" }, context)
+      .catch(() => undefined);
+    if (!pref) return 2;
+    try {
+      const current = await pref.current.watch(context);
+      const value = current.value?.value;
+      await current.stop();
+      return typeof value === "number" && [1, 2, 3, 4].includes(value)
+        ? value
+        : 2;
+    } finally {
+      pref.release();
+    }
+  },
+  mentionFiles: async (query, project) => {
+    if (!online || !client || !query) return [];
+    return projectFiles(
+      client,
+      (project || PI_WORKSPACE) as WorkspaceId,
+      query,
+      context,
+    );
+  },
+  setDetail: (value) => transcriptView.setDetail(Number(value)),
   connect: (origin, token, session) =>
     connect(origin, token, session).catch((error) => {
       reportError(error);
@@ -330,20 +580,147 @@ window.roam = {
       reportError(error);
       throw error;
     }),
-  create: () =>
-    create().catch((error) => {
+  openMention: async (session, conversation) => {
+    const host = client;
+    const previous = active;
+    try {
+      if (!host || !online) throw new Error("Not connected");
+      const workspace = await host.get(
+        Workspace,
+        { workspace: session as SessionId },
+        context,
+      );
+      let name: string;
+      try {
+        const info = workspace.info.value;
+        if (!info.present || info.kind !== SessionWorkspace.name)
+          throw new Error("Missing session");
+        name = info.name;
+      } finally {
+        workspace.release();
+      }
+      if (client !== host || active !== previous)
+        throw new Error("Conversation changed");
+      const key = (conversation || ROOT_MAIN) as ConversationKey;
+      await select(session, key);
+      if (active?.session !== session || active.key !== key)
+        throw new Error("Conversation changed");
+      return name;
+    } catch {
+      throw new Error(
+        "This session is no longer available or you don’t have access.",
+      );
+    }
+  },
+  openSearchMessage: async (session, conversation, entry) => {
+    await select(session, conversation as ConversationKey, Number(entry));
+    if (
+      active?.session !== session ||
+      active.key !== conversation ||
+      !transcriptView.scrollToEntry(entry)
+    )
+      throw new Error("This message is no longer available.");
+  },
+  search: async (query, project) => {
+    if (!client || !online)
+      return { offline: true, messages: [], files: [], unavailable: [] };
+    searchRequest?.abort();
+    const request = new AbortController();
+    searchRequest = request;
+    const results = await searchRoam(
+      client,
+      project ? (project as WorkspaceId) : undefined,
+      query,
+      withAbortSignal(request.signal, context),
+    );
+    request.signal.throwIfAborted();
+    return results;
+  },
+  cancelSearch: () => searchRequest?.abort(),
+  projectOverview: async (project) => {
+    if (!online || !client || !parent) return { state: "offline" };
+    const generation = connectionGeneration;
+    const result = await readProject(client, project as WorkspaceId, context);
+    if (generation !== connectionGeneration)
+      throw new Error("Connection changed");
+    return result;
+  },
+  rowActions: async (id) => {
+    if (!online || !client) throw new Error("Roam is offline.");
+    const rowClient = client;
+    const generation = connectionGeneration;
+    const pinProjects = await sessionBrowser?.supportsProjectPins();
+    const actions = await readRowActions(
+      rowClient,
+      id as WorkspaceId,
+      !!pinProjects,
+      context,
+    );
+    if (generation !== connectionGeneration)
+      throw new Error("Connection changed");
+    return actions;
+  },
+  mutateRow: async (id, action, value) => {
+    if (!online || !client)
+      throw new Error("Roam is offline. Reconnect and try again.");
+    const generation = connectionGeneration;
+    await mutateRow(client, id as WorkspaceId, action, value, context);
+    if (generation !== connectionGeneration)
+      throw new Error("Connection changed");
+    if (
+      (action === "archive" || action === "delete") &&
+      currentSession === id
+    ) {
+      ++selectionGeneration;
+      active?.close();
+      active = undefined;
+      currentSession = "";
+      transcriptView.render([], false);
+    }
+    await sessionBrowser?.invalidate();
+    await refreshSessions();
+  },
+  create: (project) =>
+    create(project).catch((error) => {
       reportError(error);
       throw error;
     }),
-  submit: async (text) => {
-    if (!active) throw new Error("Select a session first");
-    await active.submit(text);
+  showConversation: async (session) => {
+    if (session && active?.session === session)
+      await sessionBrowser?.markRead(session);
+  },
+  submit,
+  takeQueueItem: async (session, item, source) => {
+    const conversation = active;
+    if (!conversation || conversation.session !== session)
+      throw new Error("Conversation changed");
+    const taken = await conversation.take(Number(item), source);
+    if (active === conversation) await refreshTranscript();
+    return taken;
   },
   abort: async () => {
     if (!active) throw new Error("Select a session first");
     await active.abort();
   },
   setPreference: async (key, value) => {
+    if (key === "pi.transcript.detail") {
+      const owner = client;
+      const detail = Number(value);
+      if (!online || !owner || ![1, 2, 3, 4].includes(detail))
+        throw new Error("Detail preference unavailable");
+      const preference = await owner.get(MyPreferences, { key }, context);
+      try {
+        const current = await preference.current.watch(context);
+        const version = current.value.version;
+        await current.stop();
+        if (!version || client !== owner)
+          throw new Error("Detail preference unavailable");
+        await preference.set({ version, value: detail }, context);
+      } finally {
+        preference.release();
+      }
+      return;
+    }
     if (!preferences) throw new Error("Connect to Roam first");
     await preferences.set(key, value);
   },

@@ -1,5 +1,15 @@
 import SwiftUI
 
+let shellMoreSymbol = UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))!
+
+extension View {
+  func shellControl(_ colors: ShellTheme.Colors?, radius: CGFloat = 12, fill: Color? = nil) -> some View {
+    let shape = RoundedRectangle(cornerRadius: radius)
+    return background(fill ?? colors?[\.raised] ?? .secondary.opacity(0.12), in: shape)
+      .overlay { shape.strokeBorder(colors?[\.border] ?? .primary.opacity(0.15), lineWidth: 0.5).allowsHitTesting(false) }
+  }
+}
+
 struct ShellTheme: Codable {
   struct Option: Codable, Identifiable {
     let key: String

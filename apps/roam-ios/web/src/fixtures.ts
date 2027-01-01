@@ -1,4 +1,74 @@
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import type { TranscriptEntry } from "./transcript.ts";
+
+export function paperConversation(): TranscriptEntry[] {
+  const timestamp = new Date(2026, 11, 30, 9, 38).getTime();
+  const steps = [
+    [
+      "Thought",
+      "One in five suggests ordering, not logic. I’ll run it in a loop first and see which assertion moves.",
+      "thinking",
+      8,
+    ],
+    [
+      "pnpm test auth --repeat 20",
+      "4 failed, 16 passed\nexpected 401, received 200",
+      "bash",
+      41,
+    ],
+    ["Searched for Date.now", "14 matches in 5 files", "search", 1],
+    ["Read client.ts, session.ts and 4 more", "", "read", 3],
+    [
+      "Asked “reviewer” to check the theory",
+      "Agrees. Points at the import order.",
+      "subagent",
+      22,
+    ],
+    ["pnpm test auth --clock", "20 passed", "bash", 19],
+  ] as const;
+  return [
+    {
+      id: "paper-user",
+      role: "user",
+      text: "The auth test fails about one run in five. Find out why and fix it.",
+      timestamp,
+    },
+    ...steps.map(
+      ([title, detail, tool, seconds], i): TranscriptEntry => ({
+        id: `paper-step-${i}`,
+        role: i === 0 ? "reasoning" : "tool",
+        title,
+        text: detail ?? "",
+        status: i === 1 ? "Error" : "Done",
+        timestamp: timestamp + i * 10_000,
+        endedAt: timestamp + i * 10_000 + seconds * 1000,
+        tool,
+        runLabel: i === 0 ? "Read 6 files, ran tests" : undefined,
+        runDetail: i === 0 ? "11 steps · 1m 40s" : undefined,
+      }),
+    ),
+    {
+      id: "paper-answer",
+      role: "assistant",
+      timestamp,
+      text: "Found it. The token refresh and the test clock race each other.\n\n- `auth.test.ts` fakes time after the client has started\n- The client reads the clock once, at import\n\nInjecting the clock fixes both. Want me to do that everywhere or only in the client?",
+    },
+    { id: "paper-user-2", role: "user", text: "Everywhere please", timestamp },
+    ...Array.from(
+      { length: 9 },
+      (_, i): TranscriptEntry => ({
+        id: `paper-active-${i}`,
+        role: "tool",
+        text: "",
+        title: i === 8 ? "pnpm test auth" : "Read file",
+        status: i === 8 ? "Running" : "Done",
+        timestamp: timestamp + i * 6_000,
+        runLabel: i === 0 ? "Running pnpm test auth" : undefined,
+        runDetail: i === 0 ? "9 steps · 48s" : undefined,
+      }),
+    ),
+  ];
+}
 
 type Message = NonNullable<EntryRecord["model"]>[number];
 

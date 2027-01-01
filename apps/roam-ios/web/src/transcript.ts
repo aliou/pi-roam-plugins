@@ -1,11 +1,29 @@
+import { checkValue, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+  INPUT_ENTRY,
+  inputMentions,
+  saidParts,
+} from "@earendil-works/pi-roam/v1/harness";
+import {
+  SessionMention,
+  type SessionSubject,
+} from "@earendil-works/pi-roam/v1/sessions";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 
 export type TranscriptEntry = {
   id: string;
   role: "user" | "assistant" | "reasoning" | "tool";
   text: string;
+  mentions?: { label: string; at: number; end: number; session?: SessionId }[];
   title?: string;
   status?: string;
+  timestamp?: number;
+  endedAt?: number;
+  model?: string;
+  runNote?: boolean;
+  runLabel?: string;
+  runDetail?: string;
+  tool?: string;
 };
 
 type ModelMessage = NonNullable<EntryRecord["model"]>[number];
@@ -49,8 +67,32 @@ export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
     for (const [index, message] of entry.model.entries()) {
       const id = `${entry.id}-${index}`;
       if (message.role === "user") {
-        const text = textOf(message);
-        if (text !== "") messages.push({ id, role: "user", text });
+        const mentions = inputMentions(entry).map(
+          ({ label, at, end, type, subject }) => ({
+            label,
+            at,
+            end,
+            session:
+              type === SessionMention.name &&
+              checkValue(SessionMention.subject, subject) === undefined
+                ? (subject as SessionSubject).session
+                : undefined,
+          }),
+        );
+        const text =
+          entry.kind === INPUT_ENTRY && Array.isArray(message.content)
+            ? saidParts(message.content, entry)
+                .map((part) => (part.type === "text" ? part.text : ""))
+                .join("")
+            : textOf(message);
+        if (text !== "")
+          messages.push({
+            id,
+            role: "user",
+            text,
+            mentions,
+            timestamp: message.timestamp,
+          });
       } else if (message.role === "assistant") {
         const reasoning = message.content
           .map((part) => (part.type === "thinking" ? part.thinking : ""))
@@ -58,12 +100,14 @@ export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
         const previous = messages.at(-1);
         if (reasoning !== "" && previous?.role === "reasoning") {
           previous.text += `\n\n${reasoning}`;
+          previous.endedAt = message.timestamp;
         } else if (reasoning !== "") {
           messages.push({
             id: `${id}-reasoning`,
             role: "reasoning",
             title: "Reasoning",
             text: reasoning,
+            timestamp: message.timestamp,
           });
         }
         for (const part of message.content) {
@@ -72,14 +116,24 @@ export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
             id: part.id,
             role: "tool",
             title: toolTitle(part.name, part.arguments),
+            tool: part.name,
             text: JSON.stringify(part.arguments, null, 2),
             status: "Running",
+            timestamp: message.timestamp,
           };
           tools.set(part.id, tool);
           messages.push(tool);
         }
         const text = textOf(message);
-        if (text !== "") messages.push({ id, role: "assistant", text });
+        if (text !== "")
+          messages.push({
+            id,
+            role: "assistant",
+            text,
+            timestamp: message.timestamp,
+            model: message.model,
+            runNote: message.content.some((part) => part.type === "toolCall"),
+          });
       } else if (message.role === "toolResult") {
         const text =
           typeof message.content === "string"
@@ -91,13 +145,16 @@ export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
         if (tool) {
           tool.status = message.isError ? "Error" : "Done";
           tool.text = text;
+          tool.endedAt = message.timestamp;
         } else {
           messages.push({
             id: `${id}-result`,
             role: "tool",
             title: "Tool result",
+            tool: message.toolName,
             text,
             status: message.isError ? "Error" : "Done",
+            timestamp: message.timestamp,
           });
         }
       }

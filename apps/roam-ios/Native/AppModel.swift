@@ -3,10 +3,22 @@ import Observation
 
 struct RoamSession: Codable, Hashable, Identifiable {
   let id: String
-  let name: String
+  var name: String
   let touchedAt: Double
   let working: Bool
   let attention: String
+  var project: String? = nil
+  var statusLine: String? = nil
+  var shortTime: String? = nil
+  var actionVersion: String? = nil
+}
+
+struct RoamProject: Decodable, Identifiable {
+  let id: String
+  let name: String
+  let count: Int?
+  let sessions: [RoamSession]
+  var pinned: Bool? = nil
 }
 
 struct RoamTranscriptEntry: Codable, Hashable, Identifiable {
@@ -15,18 +27,39 @@ struct RoamTranscriptEntry: Codable, Hashable, Identifiable {
   let text: String
   let title: String?
   let status: String?
+  let model: String?
+  let timestamp: Double?
+  let endedAt: Double?
+  let tool: String?
+}
+
+struct RoamRunSteps: Identifiable {
+  var id: String { entries.first?.id ?? title }
+  let title: String
+  let detail: String
+  let entries: [RoamTranscriptEntry]
 }
 
 struct RoamEvent: Decodable {
   let type: String
   let message: String?
   let session: String?
+  var conversation: String? = nil
+  var composerUsage: String? = nil
+  var composerModel: String? = nil
   let origin: String?
   let sessions: [RoamSession]?
+  var pinned: [RoamSession]? = nil
+  var projects: [RoamProject]? = nil
   let working: Bool?
   let atBottom: Bool?
   let entries: [RoamTranscriptEntry]?
   let theme: ShellTheme?
+  var detail: String? = nil
+  var queued: [RoamQueuedMessage]? = nil
+  var queueItem: Int? = nil
+  var queueSource: RoamQueuedMessage.Source? = nil
+  var editQueueItem: Bool? = nil
 }
 
 @MainActor
@@ -34,17 +67,41 @@ struct RoamEvent: Decodable {
 final class AppModel {
   var origin: String
   var theme: ShellTheme?
+  var selectedConversation = ""
+  var composerUsage: String?
+  var composerModel: String?
   var selectedSession: String {
-    didSet { restoreDraft() }
+    didSet {
+      if selectedSession != oldValue {
+        queued = []
+        inputNotice = nil
+        working = false
+        composerUsage = nil
+        composerModel = nil
+      }
+      restoreDraft()
+    }
   }
   var sessions: [RoamSession] = []
+  var pinned: [RoamSession] = []
+  var projects: [RoamProject] = []
   var working = false
   var sending = false
+  private var changingQueue = false
+  private var queued: [RoamQueuedMessage] = []
+  private(set) var queueEditCount = 0
+  private(set) var inputNotice: String?
   var creatingSession = false
   var messages: [RoamTranscriptEntry] = []
   var atBottom = true
   var hasUnread = false
   var showingOutline = false
+  var runSteps: RoamRunSteps?
+  private var mentionTrail: [(session: String, conversation: String, title: String?)] = []
+  private var mentionNavigationGeneration = 0
+  private(set) var mentionTitle: String?
+  private(set) var openingMention = false
+  var canReturnFromMention: Bool { !mentionTrail.isEmpty }
   var status = "Starting"
   var error: String?
   var draft = "" {
@@ -57,15 +114,19 @@ final class AppModel {
   private(set) var signOutUnconfirmed = false
   #if DEBUG
     var previewPulse = ""
+    var previewReady = false
 
     func attachPreview(to web: RoamWebController) {
       self.web = web
+      web.onQuoteSelection = { [weak self] text in self?.quote(text) }
       web.onMessage = { [weak self] event in
         guard let self else { return }
         switch event.type {
+        case "ready": previewReady = true
         case "preview-pulse": previewPulse = event.message ?? ""
         case "selected": selectedSession = event.session ?? ""
-        case "transcript", "scroll": receive(event)
+        case "sessions": sessions = event.sessions ?? []
+        case "transcript", "scroll", "quote", "steps", "queue-action", "session-mention": receive(event)
         default: break
         }
       }
@@ -77,7 +138,28 @@ final class AppModel {
   private(set) var authenticationGeneration = 0
   private var token: String?
   @ObservationIgnored private var drafts: [String: String] = [:]
+  private var parkedDrafts: [String: [(text: String, mentions: [ComposerMention])]] = [:]
+  private var mentionsByDraft: [String: [ComposerMention]] = [:]
+  var draftMentions: [ComposerMention] {
+    get { mentionsByDraft[draftKey] ?? [] }
+    set { mentionsByDraft[draftKey] = newValue }
+  }
   private var draftKey: String { "\(origin)\u{0}\(selectedSession)" }
+
+  func closeRemovedSession(_ id: String) {
+    guard selectedSession == id else { return }
+    selectedSession = ""
+    UserDefaults.standard.removeObject(forKey: "selectedSession.\(origin)")
+    messages = []
+  }
+
+  func discardDraft(for session: String) {
+    let key = "\(origin)\u{0}\(session)"
+    drafts.removeValue(forKey: key)
+    mentionsByDraft.removeValue(forKey: key)
+    parkedDrafts.removeValue(forKey: key)
+    if selectedSession == session { restoreDraft() }
+  }
   private weak var web: RoamWebController?
 
   init() {
@@ -97,23 +179,25 @@ final class AppModel {
 
   func attach(to web: RoamWebController) {
     self.web = web
+    web.onQuoteSelection = { [weak self] text in self?.quote(text) }
     web.onReady = { [weak self] in
       Task { @MainActor in await self?.connect() }
     }
-    web.onMessage = { [weak self] event in self?.receive(event) }
+    web.onMessage = { [weak self] event in
+      guard let self else { return }
+      switch event.type {
+      case "selected", "transcript", "queue-action", "session-mention":
+        guard hasToken, event.origin == origin else { return }
+      default: break
+      }
+      receive(event)
+    }
     web.load(origin: origin)
   }
 
-  func saveConfiguration() async {
-    UserDefaults.standard.set(origin, forKey: "PiOrigin")
-    UserDefaults.standard.set(selectedSession, forKey: "selectedSession.\(origin)")
-    guard let token else { hasToken = false; return }
-    store.save(origin: origin, token: token)
-    web?.load(origin: origin)
-  }
-
-  func select(_ session: RoamSession) async {
-    guard selectedSession != session.id else {
+  func select(_ session: String) async {
+    clearMentionTrail()
+    guard selectedSession != session else {
       showingSessions = false
       return
     }
@@ -122,30 +206,142 @@ final class AppModel {
       return
     }
     showingSessions = false
-    await run { try await web.select(session.id) }
+    await run { try await web.select(session) }
   }
 
-  func create() async {
-    guard !creatingSession else { return }
+  func clearMentionTrail() {
+    mentionNavigationGeneration += 1
+    mentionTrail.removeAll()
+    mentionTitle = nil
+  }
+
+  private func followMention(_ event: RoamEvent) async {
+    guard !openingMention, let target = event.message, !target.isEmpty, target != selectedSession,
+      event.session == selectedSession,
+      event.conversation == nil || event.conversation == selectedConversation else { return }
+    let source = (selectedSession, selectedConversation, mentionTitle)
+    if let name = await openMention(target, conversation: "") {
+      mentionTrail.append(source)
+      mentionTitle = name
+    }
+  }
+
+  func returnFromMention() async {
+    guard let previous = mentionTrail.last, !openingMention else { return }
+    if await openMention(previous.session, conversation: previous.conversation) != nil {
+      mentionTrail.removeLast()
+      mentionTitle = previous.title
+    }
+  }
+
+  private func openMention(_ session: String, conversation: String) async -> String? {
+    guard let web else { return nil }
+    openingMention = true
+    defer { openingMention = false }
+    let generation = authenticationGeneration
+    let navigation = mentionNavigationGeneration
+    do {
+      let name = try await web.openMention(session, conversation: conversation)
+      guard generation == authenticationGeneration, navigation == mentionNavigationGeneration, selectedSession == session else { return nil }
+      error = nil
+      return name
+    } catch {
+      if generation == authenticationGeneration, navigation == mentionNavigationGeneration {
+        self.error = "This session is no longer available or you don’t have access."
+      }
+      return nil
+    }
+  }
+
+  func create(firstMessage: String? = nil, project: String = "", mentions: [ComposerMention] = []) async -> String? {
+    guard !creatingSession, let web else { return nil }
     creatingSession = true
     defer { creatingSession = false }
-    await run { try await self.web?.create() }
+    let generation = authenticationGeneration
+    do {
+      let session = try await web.create(project: project)
+      guard generation == authenticationGeneration else { return nil }
+      if let firstMessage { try await web.submit(firstMessage, to: session, mentions: mentions) }
+      return session
+    } catch {
+      if generation == authenticationGeneration { self.error = error.localizedDescription }
+      return nil
+    }
   }
 
-  func submit() async {
-    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty, !sending, let web else { return }
-    draft = ""
+  var hasDraft: Bool { !draftMentions.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  var inputBusy: Bool { sending || changingQueue }
+
+  func updateDraft(_ text: String) {
+    draft = text.isEmpty && draftMentions.isEmpty ? nextDraft(for: draftKey) : text
+  }
+
+  private func nextDraft(for key: String) -> String {
+    guard let next = parkedDrafts[key]?.first else { return "" }
+    parkedDrafts[key]?.removeFirst()
+    mentionsByDraft[key] = next.mentions
+    return next.text
+  }
+
+  func submit(delivery: ConversationDelivery = .steer) async {
+    guard hasDraft, !inputBusy, let web, !selectedSession.isEmpty else { return }
+    let snapshot = draft
+    let sentMentions = draftMentions
     sending = true
+    inputNotice = nil
     defer { sending = false }
     let target = draftKey
+    let session = selectedSession
+    let generation = authenticationGeneration
     do {
-      try await web.submit(text)
+      try await web.submit(snapshot, to: session, delivery: delivery, mentions: sentMentions)
+      guard generation == authenticationGeneration,
+        let current = drafts[target], current.hasPrefix(snapshot) else { return }
+      let suffix = String(current.dropFirst(snapshot.count))
+      let length = snapshot.utf16.count
+      let currentMentions = mentionsByDraft[target] ?? []
+      guard currentMentions.filter({ $0.at < length }) == sentMentions else { return }
+      mentionsByDraft[target] = currentMentions.filter { $0.at >= length }.map {
+        var mention = $0
+        mention.at -= length
+        mention.end -= length
+        return mention
+      }
+      drafts[target] = suffix.isEmpty ? nextDraft(for: target) : suffix
+      if draftKey == target { restoreDraft() }
     } catch {
-      if (drafts[target] ?? "").isEmpty { drafts[target] = text }
-      if draftKey == target, draft.isEmpty { draft = text }
-      self.error = error.localizedDescription
-      status = "Send failed"
+      guard generation == authenticationGeneration, target == draftKey else { return }
+      inputNotice = "Message not sent. \(error.localizedDescription)"
+    }
+  }
+
+  private func takeQueueItem(_ message: RoamQueuedMessage, edit: Bool) async {
+    guard !inputBusy, let web else { return }
+    let target = draftKey
+    let generation = authenticationGeneration
+    changingQueue = true
+    inputNotice = nil
+    defer { changingQueue = false }
+    do {
+      let taken = try await web.takeQueueItem(message, in: selectedSession)
+      guard generation == authenticationGeneration else { return }
+      if target == draftKey { queued.removeAll { $0.id == message.id } }
+      guard taken else {
+        if target == draftKey { inputNotice = "This message is no longer in the queue." }
+        return
+      }
+      guard edit else { return }
+      let saved = drafts[target] ?? ""
+      let mentions = mentionsByDraft[target] ?? []
+      if !saved.isEmpty || !mentions.isEmpty { parkedDrafts[target, default: []].append((saved, mentions)) }
+      drafts[target] = message.draftText ?? message.text
+      mentionsByDraft[target] = message.mentions ?? []
+      if target == draftKey {
+        restoreDraft()
+        queueEditCount += 1
+      }
+    } catch {
+      if generation == authenticationGeneration, target == draftKey { inputNotice = error.localizedDescription }
     }
   }
 
@@ -154,11 +350,38 @@ final class AppModel {
   }
 
   func reconnect() {
+    clearSessionLists()
     web?.load(origin: origin)
   }
 
+  func showConversation(_ session: String) async {
+    await run { try await self.web?.showConversation(session) }
+  }
+
   func setPreference(_ key: String, _ value: String) async {
-    await run { try await self.web?.setPreference(key, value) }
+    await run { try await self.connectedWeb().setPreference(key, value) }
+  }
+
+  func search(_ query: String, project: String) async throws -> RoamSearchResults {
+    guard let web else { throw URLError(.notConnectedToInternet) }
+    return try await web.search(query, project: project)
+  }
+
+  func cancelSearch() async {
+    try? await web?.cancelSearch()
+  }
+
+  func openSearchMessage(_ hit: RoamSearchHit) async -> Bool {
+    guard let web else { return false }
+    let generation = authenticationGeneration
+    do {
+      try await web.openSearchMessage(hit)
+      if generation == authenticationGeneration, selectedSession == hit.session { clearMentionTrail() }
+      return generation == authenticationGeneration && selectedSession == hit.session
+    } catch {
+      if generation == authenticationGeneration { self.error = error.localizedDescription }
+      return false
+    }
   }
 
   func scrollToLatest() {
@@ -166,7 +389,7 @@ final class AppModel {
   }
 
   func scrollToMessage(_ message: String) {
-    Task { await run { try await self.web?.scrollToMessage(message) } }
+    Task { await run { try await self.connectedWeb().scrollToMessage(message) } }
   }
 
   func updateOrigin(_ value: String) {
@@ -179,6 +402,7 @@ final class AppModel {
       changingOrigin = false
       return
     }
+    clearSessionLists()
     origin = normalized
     theme = ShellTheme.saved(for: origin)
     authenticationGeneration += 1
@@ -187,7 +411,8 @@ final class AppModel {
     selectedSession = UserDefaults.standard.string(forKey: "selectedSession.\(origin)") ?? ""
     token = store.read(origin: origin)
     hasToken = token != nil
-    Task { await saveConfiguration() }
+    UserDefaults.standard.set(origin, forKey: "PiOrigin")
+    web?.load(origin: origin)
   }
 
   func authenticated(_ token: String, for origin: String, generation: Int) {
@@ -201,6 +426,7 @@ final class AppModel {
     UserDefaults.standard.set(selectedSession, forKey: "selectedSession.\(origin)")
     error = nil
     status = "Starting"
+    clearSessionLists()
     web?.load(origin: origin)
   }
 
@@ -211,7 +437,7 @@ final class AppModel {
     store.remove(origin: origin)
     token = nil
     hasToken = false
-    sessions = []
+    clearSessionLists()
     error = nil
     web?.load(origin: origin)
     Task {
@@ -237,8 +463,16 @@ final class AppModel {
     return components.url?.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
   }
 
-  private func connect() async {
+  private func clearSessionLists() {
     sessions = []
+    pinned = []
+    projects = []
+    queued = []
+    inputNotice = nil
+  }
+
+  private func connect() async {
+    clearSessionLists()
     error = nil
     guard let token, hasToken else { return }
     await run { try await self.web?.start(origin: self.origin, token: token, session: self.selectedSession) }
@@ -253,9 +487,15 @@ final class AppModel {
     }
   }
 
+  private func connectedWeb() throws -> RoamWebController {
+    guard let web else { throw URLError(.notConnectedToInternet) }
+    return web
+  }
+
   private func receive(_ event: RoamEvent) {
     switch event.type {
     case "connecting":
+      clearSessionLists()
       status = "Connecting"
       messages = []
       atBottom = true
@@ -273,25 +513,54 @@ final class AppModel {
     case "reconnecting":
       status = "Reconnecting…"
     case "sessions":
+      guard hasToken, event.origin == origin else { return }
       sessions = event.sessions ?? []
+      pinned = event.pinned ?? []
+      projects = event.projects ?? []
     case "selected":
       if let session = event.session {
+        selectedConversation = event.conversation ?? ""
         selectedSession = session
         UserDefaults.standard.set(session, forKey: "selectedSession.\(origin)")
       }
     case "transcript":
       if let session = event.session, session != selectedSession { return }
+      composerUsage = event.composerUsage
+      composerModel = event.composerModel
       working = event.working ?? false
+      queued = event.queued ?? []
       messages = event.entries ?? []
       if !atBottom { hasUnread = true }
+    case "queue-action":
+      guard let session = event.session, session == selectedSession,
+        let message = queued.first(where: { $0.item == event.queueItem && $0.source == event.queueSource }),
+        let edit = event.editQueueItem, !edit || message.canEdit else { return }
+      let generation = authenticationGeneration
+      Task {
+        guard generation == authenticationGeneration, selectedSession == session else { return }
+        await takeQueueItem(message, edit: edit)
+      }
+    case "session-mention":
+      Task { await followMention(event) }
     case "scroll":
       atBottom = event.atBottom ?? true
       if atBottom { hasUnread = false }
+    case "quote":
+      if let message = event.message { quote(message) }
+    case "steps":
+      if let entries = event.entries {
+        runSteps = RoamRunSteps(title: event.message ?? "Run steps", detail: event.detail ?? "", entries: entries)
+      }
     case "error":
       error = event.message ?? "Unknown Roam error"
       status = "Connection error"
     default:
       break
     }
+  }
+
+  func quote(_ text: String) {
+    let quotation = text.split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n")
+    draft = draft.isEmpty ? quotation + "\n\n" : draft + "\n\n" + quotation + "\n\n"
   }
 }

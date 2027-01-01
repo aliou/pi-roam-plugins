@@ -1,0 +1,6 @@
+{
+  "name": "ad.test-conversation-worker",
+  "version": "0.0.0",
+  "title": "Conversation test worker",
+  "description": "Serves the production conversation feed in the test harness."
+}

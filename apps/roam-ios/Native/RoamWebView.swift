@@ -1,6 +1,33 @@
 import SwiftUI
 import WebKit
 
+#if os(iOS)
+  @MainActor
+  private final class TranscriptWebView: WKWebView {
+    var onQuoteSelection: ((String) -> Void)?
+
+    override func buildMenu(with builder: any UIMenuBuilder) {
+      super.buildMenu(with: builder)
+      guard builder.system == .context, isUserInteractionEnabled else { return }
+      let quote = UIAction(title: "Quote", image: UIImage(systemName: "quote.opening")) { [weak self] _ in
+        guard let self, self.isUserInteractionEnabled else { return }
+        Task { @MainActor in
+          let script = """
+            const selection = window.getSelection();
+            const transcript = document.getElementById('transcript');
+            return transcript?.contains(selection?.anchorNode) && transcript?.contains(selection?.focusNode)
+              ? selection.toString() : '';
+            """
+          let value = try? await self.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
+          guard self.isUserInteractionEnabled, let text = value as? String, !text.isEmpty else { return }
+          self.onQuoteSelection?(text)
+        }
+      }
+      builder.insertSibling(UIMenu(options: .displayInline, children: [quote]), afterMenu: .standardEdit)
+    }
+  }
+#endif
+
 @MainActor
 final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
   private let webView: WKWebView
@@ -9,11 +36,17 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
   #endif
   var onReady: (() -> Void)?
   var onMessage: ((RoamEvent) -> Void)?
+  var onQuoteSelection: ((String) -> Void)?
 
   override init() {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
-    webView = WKWebView(frame: .zero, configuration: configuration)
+    #if os(iOS)
+      let transcript = TranscriptWebView(frame: .zero, configuration: configuration)
+      webView = transcript
+    #else
+      webView = WKWebView(frame: .zero, configuration: configuration)
+    #endif
     super.init()
     webView.configuration.userContentController.add(self, name: "roam")
     webView.navigationDelegate = self
@@ -23,6 +56,7 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
       webView.isInspectable = true
     #endif
     #if os(iOS)
+      transcript.onQuoteSelection = { [weak self] text in self?.onQuoteSelection?(text) }
       webView.scrollView.contentInsetAdjustmentBehavior = .never
       webView.scrollView.keyboardDismissMode = .interactive
       webView.scrollView.maximumZoomScale = 5
@@ -69,11 +103,20 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
   #if DEBUG
     func loadPreview() {
       guard let url = Bundle.main.resourceURL else { return }
-      loadDocument(script: "preview", base: url)
+      let visual = ProcessInfo.processInfo.arguments.contains("--design-preview")
+      let creation = ProcessInfo.processInfo.arguments.contains("--creation-preview")
+      let queue = visual && ProcessInfo.processInfo.arguments.contains("--queue-preview")
+      let slowInput = ProcessInfo.processInfo.arguments.contains("--slow-input-preview")
+      let failedDetail = ProcessInfo.processInfo.arguments.contains("--fail-detail-write")
+      let mentions = ProcessInfo.processInfo.arguments.contains("--mention-preview")
+      let flags = [visual ? "data-design-preview" : "", creation ? "data-creation-preview" : "", queue ? "data-queue-preview" : "", slowInput ? "data-slow-input-preview" : "", failedDetail ? "data-fail-detail-write" : "", mentions ? "data-mention-preview" : ""]
+        .filter { !$0.isEmpty }.joined(separator: " ")
+      let htmlTag = "<html lang=\"en\" \(flags)>"
+      loadDocument(script: "preview", base: url, htmlTag: htmlTag)
     }
   #endif
 
-  private func loadDocument(script resource: String, base: URL) {
+  private func loadDocument(script resource: String, base: URL, htmlTag: String = "<html lang=\"en\">") {
     guard let indexURL = Bundle.main.url(forResource: "index", withExtension: "html"),
       let scriptURL = Bundle.main.url(forResource: resource, withExtension: "js"),
       let styleURL = Bundle.main.url(forResource: "style", withExtension: "css"),
@@ -82,6 +125,7 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
       let style = try? String(contentsOf: styleURL, encoding: .utf8)
     else { return }
     let document = html
+      .replacingOccurrences(of: "<html lang=\"en\">", with: htmlTag)
       .replacingOccurrences(
         of: "<link rel=\"stylesheet\" href=\"style.css\">",
         with: "<style>" + style + "</style>"
@@ -105,12 +149,84 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     try await call("select", arguments: [session])
   }
 
-  func create() async throws {
-    try await call("create", arguments: [])
+  func openMention(_ session: String, conversation: String) async throws -> String {
+    guard let name = try await call("openMention", arguments: [session, conversation]) as? String else {
+      throw CocoaError(.coderInvalidValue)
+    }
+    return name
   }
 
-  func submit(_ text: String) async throws {
-    try await call("submit", arguments: [text])
+  func search(_ query: String, project: String) async throws -> RoamSearchResults {
+    guard let result = try await call("search", arguments: [query, project]) else {
+      throw CocoaError(.coderInvalidValue)
+    }
+    let data = try JSONSerialization.data(withJSONObject: result)
+    return try JSONDecoder().decode(RoamSearchResults.self, from: data)
+  }
+
+  func cancelSearch() async throws {
+    try await call("cancelSearch", arguments: [])
+  }
+
+  func defaultDetail() async throws -> Int {
+    (try await call("defaultDetail", arguments: [])) as? Int ?? 2
+  }
+
+  func setDetail(_ value: Int) async throws {
+    try await call("setDetail", arguments: [String(value)])
+  }
+
+  func conversationPath() async throws -> String {
+    (try await call("conversationPath", arguments: [])) as? String ?? ""
+  }
+
+  func rowActions(_ id: String) async throws -> RoamRowPermissions {
+    guard let result = try await call("rowActions", arguments: [id]) else { throw CocoaError(.coderInvalidValue) }
+    return try JSONDecoder().decode(RoamRowPermissions.self, from: JSONSerialization.data(withJSONObject: result))
+  }
+
+  func mutateRow(_ id: String, _ action: RoamRowMutation, _ value: String) async throws {
+    try await call("mutateRow", arguments: [id, action.rawValue, value])
+  }
+
+  func openSearchMessage(_ hit: RoamSearchHit) async throws {
+    try await call("openSearchMessage", arguments: [hit.session, hit.conversation, String(hit.entry)])
+  }
+
+  func projectOverview(_ project: String) async throws -> RoamProjectOverview {
+    guard let result = try await call("projectOverview", arguments: [project]) else {
+      throw CocoaError(.coderInvalidValue)
+    }
+    return try JSONDecoder().decode(RoamProjectOverview.self, from: JSONSerialization.data(withJSONObject: result))
+  }
+
+  func create(project: String) async throws -> String {
+    guard let session = try await call("create", arguments: [project]) as? String, !session.isEmpty else {
+      throw CocoaError(.coderInvalidValue)
+    }
+    return session
+  }
+
+  func showConversation(_ session: String) async throws {
+    try await call("showConversation", arguments: [session])
+  }
+
+  func mentionFiles(_ query: String, project: String) async throws -> [RoamSearchFile] {
+    guard let result = try await call("mentionFiles", arguments: [query, project]) else { return [] }
+    return try JSONDecoder().decode([RoamSearchFile].self, from: JSONSerialization.data(withJSONObject: result))
+  }
+
+  func submit(_ text: String, to session: String, delivery: ConversationDelivery = .steer,
+              mentions: [ComposerMention] = []) async throws {
+    let encoded = try JSONEncoder().encode(mentions)
+    try await call("submit", arguments: [text, session, delivery.rawValue, String(decoding: encoded, as: UTF8.self)])
+  }
+
+  func takeQueueItem(_ message: RoamQueuedMessage, in session: String) async throws -> Bool {
+    guard let taken = try await call("takeQueueItem", arguments: [session, String(message.item), message.source.rawValue]) as? Bool else {
+      throw CocoaError(.coderInvalidValue)
+    }
+    return taken
   }
 
   func abort() async throws {
@@ -129,30 +245,15 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     try await call("scrollToBottom", arguments: [])
   }
 
-  private func call(_ method: String, arguments: [String]) async throws {
+  @discardableResult
+  private func call(_ method: String, arguments: [String]) async throws -> Any? {
     let arguments = try arguments.map { try String(decoding: JSONEncoder().encode($0), as: UTF8.self) }
-    do {
-      _ = try await webView.callAsyncJavaScript(
-        "return await window.roam.\(method)(\(arguments.joined(separator: ",")))",
-        arguments: [:],
-        in: nil,
-        contentWorld: .page
-      )
-    } catch {
-      print("Roam JavaScript action failed: \(error.localizedDescription)")
-      onMessage?(RoamEvent(
-        type: "error",
-        message: error.localizedDescription,
-        session: nil,
-        origin: nil,
-        sessions: nil,
-        working: nil,
-        atBottom: nil,
-        entries: nil,
-        theme: nil
-      ))
-      throw error
-    }
+    return try await webView.callAsyncJavaScript(
+      "return await window.roam.\(method)(\(arguments.joined(separator: ",")))",
+      arguments: [:],
+      in: nil,
+      contentWorld: .page
+    )
   }
 
   func userContentController(
@@ -162,6 +263,13 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     guard message.frameInfo.isMainFrame, let data = try? JSONSerialization.data(withJSONObject: message.body),
       let event = try? JSONDecoder().decode(RoamEvent.self, from: data)
     else { return }
+    #if os(iOS)
+      if event.type == "copy", interactive, let text = event.message {
+        UIPasteboard.general.string = text
+        return
+      }
+      if (event.type == "quote" || event.type == "steps" || event.type == "queue-action" || event.type == "session-mention"), !interactive { return }
+    #endif
     #if DEBUG && os(iOS)
       if event.type == "preview-pulse", webView.window == nil { return }
     #endif

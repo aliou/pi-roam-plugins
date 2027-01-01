@@ -64,6 +64,12 @@ importers:
       marked:
         specifier: ^18.0.1
         version: 18.3.0
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: 19.3.0
+        version: 19.3.0(react@19.3.0)
       tsx:
         specifier: ^4.21.0
         version: 4.23.18
@@ -71,6 +77,12 @@ importers:
       '@types/jsdom':
         specifier: ^28.0.1
         version: 28.0.3
+      '@types/react':
+        specifier: 19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: 19.2.3
+        version: 19.2.3(@types/react@19.2.14)
       jsdom:
         specifier: ^28.1.0
         version: 28.1.0

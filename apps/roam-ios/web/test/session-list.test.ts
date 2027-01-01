@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  BACKGROUND_CONTEXT as context,
+  MyMarks,
+  PI_WORKSPACE,
+  Workspace,
+  withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { ReadAt, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { makeSession, readProject } from "../src/project-overview.ts";
+import { mutateRow } from "../src/row-actions.ts";
+import { browseSessions, sessionAttention } from "../src/session-list.ts";
+
+const facts = (run: string, busy: number, read = 10) => ({
+  summary: { run, busy, answeredAt: 20, main: "1" },
+  marks: { [ReadAt.name]: read },
+});
+
+test("rows show pending requests ahead of run status and read marks", () => {
+  assert.equal(sessionAttention(facts("busy", 1), true), "needs-you");
+  assert.equal(sessionAttention(facts("busy", 1), false), "working");
+  assert.equal(sessionAttention(facts("failed", 0), false), "failed");
+});
+
+test("the server's stop status and abort reason are separate from failure and unread status", () => {
+  assert.equal(sessionAttention(facts("stopped", 0), false), "stopped");
+  const failed = facts("failed", 0);
+  assert.equal(
+    sessionAttention(
+      { ...failed, summary: { ...failed.summary, reason: "aborted" } },
+      false,
+    ),
+    "stopped",
+  );
+  assert.equal(sessionAttention(facts("idle", 0), false), "unread");
+  assert.equal(sessionAttention(facts("idle", 0, 20), false), "none");
+});
+
+test("an answer without a stored read mark is not unread", () => {
+  assert.equal(
+    sessionAttention({ summary: facts("idle", 0).summary, marks: {} }, false),
+    "none",
+  );
+});
+
+test("mixed Roam pins keep sessions of pinned projects out of Recents", async () => {
+  const ui = fileURLToPath(new URL("../../../../plugins/ui/", import.meta.url));
+  const server = await testServer(
+    { bases: "installed", plugins: [ui] },
+    context,
+  );
+  try {
+    const identity = await owner(server, context);
+    const client = await server.client(identity, context);
+    try {
+      const root = await client.get(
+        Workspace,
+        { workspace: PI_WORKSPACE },
+        context,
+      );
+      const maker = withTicks<typeof Workspace, ["make"]>(root, "make");
+      assert.ok(maker);
+      const { workspace } = await maker.makeWorkspace(
+        {
+          kind: Project.name,
+          name: "Project",
+          input: { folder: process.cwd() },
+        },
+        context,
+      );
+      const nested = await makeSession(client, workspace, context);
+      const personal = await makeSession(client, PI_WORKSPACE, context);
+      const ordinary = await makeSession(client, PI_WORKSPACE, context);
+      for (const id of [workspace, personal]) {
+        await mutateRow(client, id, "pin", "", context);
+      }
+      const state = await browseSessions(client).snapshot();
+      const project = state?.projects?.find(({ id }) => id === workspace);
+      assert.equal(project?.pinned, true);
+      assert.deepEqual(
+        project?.sessions.map(({ id }) => id),
+        [nested],
+      );
+      assert.deepEqual(
+        state?.pinned?.map(({ id }) => id),
+        [personal],
+      );
+      assert.deepEqual(
+        state?.sessions?.map(({ id }) => id),
+        [ordinary],
+      );
+      await mutateRow(client, workspace, "unpin", "", context);
+      await mutateRow(client, personal, "unpin", "", context);
+      const after = await browseSessions(client).snapshot();
+      assert.deepEqual(after?.pinned, []);
+      assert.equal(
+        after?.projects?.find(({ id }) => id === workspace)?.pinned,
+        false,
+      );
+      assert.ok(after?.sessions?.some(({ id }) => id === nested));
+    } finally {
+      await client.close(context);
+    }
+  } finally {
+    await server.close(context);
+  }
+});
+
+test("Roam places a session below the requested project and falls back to native session pins", async () => {
+  const server = await testServer({ bases: "installed" }, context);
+  try {
+    const identity = await owner(server, context);
+    const client = await server.client(identity, context);
+    try {
+      const root = await client.get(
+        Workspace,
+        { workspace: PI_WORKSPACE },
+        context,
+      );
+      const maker = withTicks<typeof Workspace, ["make"]>(root, "make");
+      assert.ok(maker);
+      const { workspace } = await maker.makeWorkspace(
+        {
+          kind: Project.name,
+          name: "Project",
+          input: { folder: process.cwd() },
+        },
+        context,
+      );
+      const overview = await readProject(client, workspace, context);
+      assert.equal(overview.state, "ready");
+      assert.equal(overview.canStart, true);
+      assert.ok(overview.location?.endsWith(process.cwd()));
+      assert.deepEqual(overview.documents, []);
+      const reader = await person(
+        server,
+        { name: "Reader", in: [workspace], role: "viewer" },
+        context,
+      );
+      const viewer = await server.client(reader, context);
+      try {
+        const view = await readProject(viewer, workspace, context);
+        assert.equal(view.state, "ready");
+        assert.equal(view.canStart, false);
+        await assert.rejects(
+          makeSession(viewer, workspace, context),
+          /can’t start/,
+        );
+      } finally {
+        await viewer.close(context);
+      }
+      const place = await client.get(Workspace, { workspace }, context);
+      const makeThing = withTicks<typeof Workspace, ["make"]>(place, "make");
+      assert.ok(makeThing);
+      await makeThing.makeThing(
+        { kind: DocumentKind.name, name: "Checklist", input: {} },
+        context,
+      );
+      await makeThing.makeThing(
+        { kind: BoardKind.name, name: "Sketch", input: {} },
+        context,
+      );
+      await makeThing.makeThing(
+        { kind: InstructionsKind.name, name: "Style guide", input: {} },
+        context,
+      );
+      const details = await readProject(client, workspace, context);
+      assert.deepEqual(
+        details.documents?.map(({ name }) => name),
+        ["Checklist", "Sketch"],
+      );
+      assert.equal(
+        details.settings?.find(({ id }) => id === "instructions")?.detail,
+        "1",
+      );
+      const session = await makeSession(client, workspace, context);
+      const created = await client.get(
+        Workspace,
+        { workspace: session },
+        context,
+      );
+      assert.equal(created.info.value.parent, workspace);
+      const marks = await client.get(MyMarks, {}, context);
+      await marks.set(
+        {
+          workspace: session,
+          row: session,
+          mark: "pi.coding.pinned",
+          value: true,
+        },
+        context,
+      );
+      const state = await browseSessions(client).snapshot();
+      assert.deepEqual(
+        state?.pinned?.map(({ id }) => id),
+        [session],
+      );
+      assert.equal(
+        state?.projects?.find(({ id }) => id === workspace)?.sessions[0]?.id,
+        session,
+      );
+      const archive = withTicks<typeof Workspace, ["move"]>(root, "move");
+      assert.ok(archive);
+      await archive.archiveWorkspace({ workspace, archived: true }, context);
+      const archived = await readProject(client, workspace, context);
+      assert.equal(archived.state, "archived");
+      await archive.removeWorkspace({ workspace }, context);
+      const removed = await readProject(client, workspace, context);
+      assert.equal(removed.state, "unavailable");
+    } finally {
+      await client.close(context);
+    }
+  } finally {
+    await server.close(context);
+  }
+});
+
+test("a project watch invalidates the snapshot, not an idle refresh", async () => {
+  function watched<T>(value: T) {
+    let notify = async () => {};
+    return {
+      value,
+      watch: async () => ({
+        start: (next: typeof notify) => {
+          notify = next;
+        },
+        stop: async () => {
+          notify = async () => {};
+        },
+      }),
+      change: () => notify(),
+    };
+  }
+  const project = {
+    workspace: "project",
+    name: "Project",
+    kind: "pi.coding.project",
+    presence: { kind: "present" },
+  };
+  const root = watched({ rows: [project] });
+  const member = {
+    workspace: "session",
+    name: "Session",
+    kind: SessionWorkspace.name,
+    presence: { kind: "present", touchedAt: 10, ...facts("idle", 0) },
+  };
+  const children = watched({ rows: [member] });
+  const client: unknown = {
+    get: async (contract: unknown, key: { workspace: string }) => {
+      if (contract !== Workspace) throw new Error("Unavailable");
+      return { children: key.workspace === PI_WORKSPACE ? root : children };
+    },
+  };
+  const browser = browseSessions(
+    client as Parameters<typeof browseSessions>[0],
+  );
+
+  const initial = await browser.snapshot();
+  assert.equal(initial?.projects?.[0]?.name, "Project");
+  const idle = await browser.snapshot();
+  assert.equal(idle, undefined);
+  member.presence.summary.answeredAt += 1;
+  await children.change();
+  const changed = await browser.snapshot();
+  assert.equal(changed?.projects?.length, 1);
+  const before = initial?.projects?.[0]?.sessions[0];
+  const after = changed?.projects?.[0]?.sessions[0];
+  assert.ok(before?.actionVersion && after?.actionVersion);
+  assert.equal(after.touchedAt, before.touchedAt);
+  assert.equal(after.attention, before.attention);
+  assert.notEqual(after.actionVersion, before.actionVersion);
+  const settled = await browser.snapshot();
+  assert.equal(settled, undefined);
+  root.value = { rows: [] };
+  await root.change();
+  const removed = await browser.snapshot();
+  assert.deepEqual(removed?.projects, []);
+  await children.change();
+  const afterRemoval = await browser.snapshot();
+  assert.equal(afterRemoval, undefined);
+});

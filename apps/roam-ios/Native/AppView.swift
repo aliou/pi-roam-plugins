@@ -6,7 +6,7 @@ struct AppView: View {
   @State private var originDraft = ""
   private var shellPreview: Bool {
     #if DEBUG
-      ProcessInfo.processInfo.arguments.contains("--shell-preview")
+      !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
     #else
       false
     #endif
