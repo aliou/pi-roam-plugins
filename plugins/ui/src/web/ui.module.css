@@ -89,6 +89,11 @@
   );
 }
 
+/* Elanor's prose flow puts a large gap before a nested quote; keep it tight. */
+.ui [data-transcript-markdown] blockquote > * + blockquote {
+  margin-block-start: var(--semantic-dimension-space-gap-x-small);
+}
+
 .ui [data-transcript-to-end] {
   --column: calc(
     var(--semantic-dimension-size-max-width-content-medium) +
