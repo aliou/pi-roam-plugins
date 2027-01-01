@@ -6,7 +6,7 @@ import { TitleSlot } from "../panes/title-slot.ts";
 import { useParts } from "../parts/use-parts.ts";
 import { SideMenu } from "../side-items/side-menu.tsx";
 import { SideStart } from "../side-items/side-start.tsx";
-import { useLocation } from "../usage/use-location.ts";
+import { LocationMark } from "../usage/location-mark.tsx";
 import styles from "./above-composer.module.css";
 
 const INFO = ["info"] as const;
@@ -14,14 +14,11 @@ const INFO = ["info"] as const;
 function SessionTitle({ session }: SessionPlaceProps) {
   const slot = useContext(TitleSlot);
   const hold = useWorkspace(session, INFO);
-  const location = useLocation({ session, conversation: undefined });
   if (hold.kind !== "ready" || !slot) return null;
   return createPortal(
     <div className={titleStyles.titleLine}>
       <h1>{hold.held.data.info.name}</h1>
-      {location?.host === undefined ? null : (
-        <span className={titleStyles.host}>{location.host}</span>
-      )}
+      <LocationMark session={session} />
     </div>,
     slot,
   );
