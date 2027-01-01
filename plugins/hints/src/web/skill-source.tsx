@@ -46,7 +46,7 @@ export function SkillSource(props: SourceProps<SkillSubject>) {
 }
 function TriggeredSource(props: SourceProps<SkillSubject>) {
   const match = Composer.useSuggestionMatch(TRIGGERS);
-  if (match === null)
+  if (match === null || props.query.includes(SKILL_TRIGGER.character))
     return <Nothing query={props.query} report={props.report} done />;
   if (props.where.session === undefined)
     return <StartPlace {...props} workspace={props.where.workspace} />;

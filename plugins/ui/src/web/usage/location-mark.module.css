@@ -1,25 +1,22 @@
 .mark {
-  position: relative;
   display: inline-flex;
   flex: none;
-  align-items: center;
-}
-
-.mark > button {
+  align-self: center;
+  margin-inline-start: 0.5rem;
   color: var(--semantic-color-text-secondary);
 }
 
-/* The hover card: hidden until the pointer or the focus rests on the mark. */
+/* The hover card lives in a portal at the document's root, placed under the icon: the title row
+   clips (`overflow: hidden`), so nothing inside it can show. */
 .card {
-  position: absolute;
-  z-index: 10;
-  inset-block-start: calc(100% + 0.375rem);
-  inset-inline-start: 50%;
+  position: fixed;
+  z-index: 100;
   translate: -50% 0;
-  display: none;
+  display: block;
   box-sizing: border-box;
   min-inline-size: max-content;
   max-inline-size: 24rem;
+  margin: 0;
   padding: var(--semantic-dimension-space-padding-small)
     var(--semantic-dimension-space-padding-medium);
   background: var(--semantic-color-background-surface);
@@ -31,11 +28,6 @@
   font-weight: var(--semantic-font-weight-ui-regular);
   line-height: 1.4;
   white-space: nowrap;
-}
-
-.mark:hover > .card,
-.mark:focus-within > .card {
-  display: block;
 }
 
 .card dt {
