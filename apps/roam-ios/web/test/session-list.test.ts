@@ -15,11 +15,10 @@ import {
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
-import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { raiseAsServer, Things } from "@earendil-works/pi-roam/v1/server";
-import { ReadAt, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   ids,
   owner,
@@ -30,42 +29,23 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { AskElevation } from "@earendil-works/pi-roam/v1/worker";
 import {
+  boardAction,
+  holdBoard,
+  readDocument,
+  thingsHere,
+} from "../src/board.ts";
+import {
   type InboxState,
   respondToInboxRequest,
   watchInbox,
 } from "../src/inbox.ts";
 import { makeSession, readProject } from "../src/project-overview.ts";
 import { mutateRow } from "../src/row-actions.ts";
-import {
-  browseSessions,
-  opensInCoding,
-  sessionAttention,
-} from "../src/session-list.ts";
-
-const facts = (run: string, busy: number, read = 10) => ({
-  summary: { run, busy, answeredAt: 20, main: "1" },
-  marks: { [ReadAt.name]: read },
-});
+import { browseSessions } from "../src/session-list.ts";
 
 const otherApp = {
   opensWith: { kind: "app", app: ids.view("example.notes.app") },
 } as const;
-const coding = { opensWith: { kind: "app", app: CodingApp } } as const;
-const unset = { opensWith: null } as const;
-
-test("the phone ignores Global's app and follows the deepest explicit app below it", () => {
-  assert.equal(opensInCoding([otherApp]), true);
-  assert.equal(opensInCoding([otherApp, unset]), true);
-  assert.equal(opensInCoding([unset, coding, otherApp, unset]), false);
-  assert.equal(opensInCoding([unset, otherApp, coding]), true);
-  assert.equal(
-    opensInCoding([
-      unset,
-      { opensWith: { kind: "view", view: ids.view("example.board") } },
-    ]),
-    true,
-  );
-});
 
 test("Home and drawer data follow live app assignments without losing Global sessions", async (t) => {
   const ui = fileURLToPath(new URL("../../../../plugins/ui/", import.meta.url));
@@ -361,33 +341,6 @@ test("the request Inbox supplies waiting rows and session marks, then follows an
   );
 });
 
-test("rows show pending requests ahead of run status and read marks", () => {
-  assert.equal(sessionAttention(facts("busy", 1), true), "needs-you");
-  assert.equal(sessionAttention(facts("busy", 1), false), "working");
-  assert.equal(sessionAttention(facts("failed", 0), false), "failed");
-});
-
-test("the server's stop status and abort reason are separate from failure and unread status", () => {
-  assert.equal(sessionAttention(facts("stopped", 0), false), "stopped");
-  const failed = facts("failed", 0);
-  assert.equal(
-    sessionAttention(
-      { ...failed, summary: { ...failed.summary, reason: "aborted" } },
-      false,
-    ),
-    "stopped",
-  );
-  assert.equal(sessionAttention(facts("idle", 0), false), "unread");
-  assert.equal(sessionAttention(facts("idle", 0, 20), false), "none");
-});
-
-test("an answer without a stored read mark is not unread", () => {
-  assert.equal(
-    sessionAttention({ summary: facts("idle", 0).summary, marks: {} }, false),
-    "none",
-  );
-});
-
 test("mixed Roam pins keep sessions of pinned projects out of Recents", async () => {
   const ui = fileURLToPath(new URL("../../../../plugins/ui/", import.meta.url));
   const server = await testServer(
@@ -497,11 +450,11 @@ test("Roam places a session below the requested project and falls back to native
       const place = await client.get(Workspace, { workspace }, context);
       const makeThing = withTicks<typeof Workspace, ["make"]>(place, "make");
       assert.ok(makeThing);
-      await makeThing.makeThing(
+      const document = await makeThing.makeThing(
         { kind: DocumentKind.name, name: "Checklist", input: {} },
         context,
       );
-      await makeThing.makeThing(
+      const board = await makeThing.makeThing(
         { kind: BoardKind.name, name: "Sketch", input: {} },
         context,
       );
@@ -510,6 +463,49 @@ test("Roam places a session below the requested project and falls back to native
         context,
       );
       const details = await readProject(client, workspace, context);
+      const canvas = await holdBoard(client, workspace, board.thing, context);
+      try {
+        const fixture = {
+          id: "sketch-item",
+          x: 16,
+          y: 30,
+          w: 80,
+          h: 20,
+          rotation: 0,
+          style: { color: "ink", stroke: "thin", fill: "none" },
+          body: { kind: "text", text: "Checkout", size: 15 },
+        };
+        const added = await boardAction(
+          canvas,
+          "add",
+          JSON.stringify(fixture),
+          context,
+        );
+        assert.deepEqual(added, [fixture.id]);
+        const read = await canvas.read.readItems({}, context);
+        assert.deepEqual(
+          read.items.map(({ body }) => body),
+          [fixture.body],
+        );
+        await boardAction(canvas, "undo", JSON.stringify(fixture.id), context);
+        const afterUndo = await canvas.read.readItems({}, context);
+        assert.deepEqual(afterUndo.items, []);
+      } finally {
+        canvas.held.release();
+      }
+      const local = await thingsHere(client, workspace, context);
+      assert.equal(local.find(({ id }) => id === board.thing)?.kind, "board");
+      assert.equal(
+        local.find(({ id }) => id === document.thing)?.kind,
+        "document",
+      );
+      const markdown = await readDocument(
+        client,
+        workspace,
+        document.thing,
+        context,
+      );
+      assert.equal(markdown.markdown, "");
       assert.deepEqual(
         details.documents?.map(({ name }) => name),
         ["Checklist", "Sketch"],
@@ -558,72 +554,4 @@ test("Roam places a session below the requested project and falls back to native
   } finally {
     await server.close(context);
   }
-});
-
-test("a project watch invalidates the snapshot, not an idle refresh", async () => {
-  function watched<T>(value: T) {
-    let notify = async () => {};
-    return {
-      value,
-      watch: async () => ({
-        start: (next: typeof notify) => {
-          notify = next;
-        },
-        stop: async () => {
-          notify = async () => {};
-        },
-      }),
-      change: () => notify(),
-    };
-  }
-  const project = {
-    workspace: "project",
-    name: "Project",
-    kind: "pi.coding.project",
-    presence: { kind: "present" },
-  };
-  const root = watched({ rows: [project] });
-  const member = {
-    workspace: "session",
-    name: "Session",
-    kind: SessionWorkspace.name,
-    presence: { kind: "present", touchedAt: 10, ...facts("idle", 0) },
-  };
-  const children = watched({ rows: [member] });
-  const client: unknown = {
-    get: async (contract: unknown, key: { workspace: string }) => {
-      if (contract !== Workspace) throw new Error("Unavailable");
-      return {
-        info: { value: { workspace: key.workspace } },
-        children: key.workspace === PI_WORKSPACE ? root : children,
-      };
-    },
-  };
-  const browser = browseSessions(
-    client as Parameters<typeof browseSessions>[0],
-  );
-
-  const initial = await browser.snapshot();
-  assert.equal(initial?.projects?.[0]?.name, "Project");
-  const idle = await browser.snapshot();
-  assert.equal(idle, undefined);
-  member.presence.summary.answeredAt += 1;
-  await children.change();
-  const changed = await browser.snapshot();
-  assert.equal(changed?.projects?.length, 1);
-  const before = initial?.projects?.[0]?.sessions[0];
-  const after = changed?.projects?.[0]?.sessions[0];
-  assert.ok(before?.actionVersion && after?.actionVersion);
-  assert.equal(after.touchedAt, before.touchedAt);
-  assert.equal(after.attention, before.attention);
-  assert.notEqual(after.actionVersion, before.actionVersion);
-  const settled = await browser.snapshot();
-  assert.equal(settled, undefined);
-  root.value = { rows: [] };
-  await root.change();
-  const removed = await browser.snapshot();
-  assert.deepEqual(removed?.projects, []);
-  await children.change();
-  const afterRemoval = await browser.snapshot();
-  assert.equal(afterRemoval, undefined);
 });

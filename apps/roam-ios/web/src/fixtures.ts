@@ -1,6 +1,26 @@
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import type { TranscriptEntry } from "./transcript.ts";
 
+export function paperShelf(): TranscriptEntry[] {
+  return [
+    { id: "shelf-user", role: "user", text: "Everywhere please" },
+    {
+      id: "shelf-run",
+      role: "tool",
+      text: "",
+      status: "Done",
+      title: "Edited 5 files, ran tests",
+      runLabel: "Edited 5 files, ran tests",
+      runDetail: "22 steps · 3m 10s",
+    },
+    {
+      id: "shelf-answer",
+      role: "assistant",
+      text: "Done. Every caller now takes the clock as an argument, and the test passed **50 runs out of 50**.\n- `client.ts` and `session.ts` accept a clock\n- The dev server is running so you can try it\n- “reviewer” is checking the import order",
+    },
+  ];
+}
+
 export function paperConversation(): TranscriptEntry[] {
   const timestamp = new Date(2026, 11, 30, 9, 38).getTime();
   const steps = [

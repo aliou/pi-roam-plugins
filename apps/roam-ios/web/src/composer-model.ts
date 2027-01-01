@@ -208,7 +208,7 @@ export function usageLabel(
       ? `${Math.round(Math.min(used / size, 1) * 100)}%`
       : undefined;
   const spend =
-    cost && cost > 0 && Number.isFinite(cost)
+    cost !== undefined && cost >= 0.005 && Number.isFinite(cost)
       ? cost.toLocaleString("en-US", { style: "currency", currency: "USD" })
       : undefined;
   return [percentage, spend].filter(Boolean).join(" · ") || undefined;

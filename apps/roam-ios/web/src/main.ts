@@ -24,6 +24,15 @@ import type {
   EntryRecord,
 } from "@earendil-works/pi-roam/v1/web";
 import {
+  boardAction,
+  holdBoard,
+  mayShareBoard,
+  readDocument,
+  thingsHere,
+} from "./board.ts";
+import { boardCanvas } from "./board-canvas.ts";
+import { changesBridge } from "./changes-bridge.ts";
+import {
   type ComposerModel,
   contextUsed,
   usageLabel,
@@ -39,6 +48,7 @@ import {
 } from "./conversation-input.ts";
 import { requireElement } from "./dom.ts";
 import type { RoamEvent } from "./events.ts";
+import { browseFiles, fileMarkdown, openFile } from "./files.ts";
 import { respondToInboxRequest, watchInbox } from "./inbox.ts";
 import { modelChoice, setConversationModel } from "./model-choice.ts";
 import { watchModels } from "./models.ts";
@@ -51,6 +61,11 @@ import { TranscriptView } from "./render.ts";
 import { mutateRow, readRowActions } from "./row-actions.ts";
 import { projectFiles, searchRoam } from "./search.ts";
 import { browseSessions } from "./session-list.ts";
+import {
+  type HelperDetail,
+  helperAction,
+  watchSubagents,
+} from "./subagents.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { watchTheme } from "./theme-preferences.ts";
 import { messagesOf } from "./transcript.ts";
@@ -58,6 +73,7 @@ import { messagesOf } from "./transcript.ts";
 type Client = ReturnType<typeof createHost>;
 
 type ActiveConversation = {
+  changes: ReturnType<typeof changesBridge>;
   modelState?: ComposerModel;
   contextUsed: () => number | undefined;
   releaseModel?: () => void;
@@ -102,8 +118,32 @@ let connectionGeneration = 0;
 let selectionGeneration = 0;
 let searchRequest: AbortController | undefined;
 let online = false;
+let releaseHelpers: (() => void) | undefined;
+let renderedHelper = "";
+let showingBoard:
+  | {
+      controller: AbortController;
+      ticket: string;
+      hold?: Awaited<ReturnType<typeof holdBoard>>;
+      close?: () => void;
+    }
+  | undefined;
+let boardView: ReturnType<typeof boardCanvas> | undefined;
 let preferences: ReturnType<typeof watchTheme> | undefined;
 let push: ReturnType<typeof watchPush> | undefined;
+
+function stopHelpers() {
+  releaseHelpers?.();
+  releaseHelpers = undefined;
+}
+
+function closeBoard() {
+  const active = showingBoard;
+  showingBoard = undefined;
+  active?.controller.abort();
+  active?.close?.();
+  active?.hold?.held.release();
+}
 
 function pushCommands() {
   if (!push) throw new Error("Notification settings are unavailable.");
@@ -204,6 +244,16 @@ const transcriptView = new TranscriptView(
         origin: sessionsOrigin,
       });
   },
+  (file, name) => {
+    if (active)
+      send({
+        type: "file-mention",
+        session: active.session,
+        conversation: String(active.key),
+        origin: sessionsOrigin,
+        file: { ...file, name, workspace: active.session, kind: "file" },
+      });
+  },
 );
 
 async function select(
@@ -270,11 +320,13 @@ async function select(
     return;
   }
   active?.close();
+  stopHelpers();
   currentSession = session;
   currentKey = key;
   const conversation: ActiveConversation = {
     session: session as SessionId,
     key,
+    changes: changesBridge(client, session as SessionId, key, context),
     contextUsed: () =>
       contextUsed((read.view.value as ConversationView | null)?.entries ?? []),
     entries: async () => {
@@ -330,6 +382,7 @@ async function select(
     updating: false,
   };
   active = conversation;
+  transcriptView.startAtEnd(anchor === undefined);
   conversation.releaseModel = watchComposerModel(
     client,
     { session: conversation.session, conversation: key },
@@ -449,11 +502,16 @@ async function submit(
     },
     context,
   );
-  if (generation !== connectionGeneration)
-    throw new Error("Connection changed");
-  const write = withTicks<typeof AgentConversation, ["send"]>(feed, "send");
-  if (!write) throw new Error("Conversation send permission is missing");
-  await sendInput(write, text, delivery, context, mentions);
+  try {
+    if (generation !== connectionGeneration)
+      throw new Error("Connection changed");
+    const write = withTicks<typeof AgentConversation, ["send"]>(feed, "send");
+    if (!write) throw new Error("Conversation send permission is missing");
+    if (active?.session === session) transcriptView.scrollToBottom();
+    await sendInput(write, text, delivery, context, mentions);
+  } finally {
+    feed.release();
+  }
 }
 
 function stopInbox() {
@@ -506,7 +564,9 @@ async function connect(
   if (refreshTimer) clearInterval(refreshTimer);
   const previousClient = client;
   client = undefined;
+  closeBoard();
   active?.close();
+  stopHelpers();
   active = undefined;
   parent = undefined;
   sessionBrowser = undefined;
@@ -531,6 +591,8 @@ async function connect(
     stopInbox();
     stopModels();
     stopStartModel();
+    stopHelpers();
+    closeBoard();
     push?.stop();
     push = undefined;
     online = false;
@@ -651,6 +713,199 @@ async function respondInInbox(
 }
 
 window.roam = {
+  thingsHere: async (workspace) => {
+    if (!client || !online) throw new Error("Roam is offline");
+    return await thingsHere(client, workspace as WorkspaceId, context);
+  },
+  documentText: async (workspace, id) => {
+    if (!client || !online) throw new Error("Roam is offline");
+    const text = await readDocument(
+      client,
+      workspace as WorkspaceId,
+      id,
+      context,
+    );
+    return text.markdown;
+  },
+  board: async (command, a, b, c) => {
+    if (command === "close") {
+      if (showingBoard?.ticket === a) closeBoard();
+      return;
+    }
+    if (!client || !online) throw new Error("Roam is offline");
+    if (command !== "open") {
+      if (showingBoard?.ticket !== a || !showingBoard.hold)
+        throw new Error("Board is closed");
+      const scoped = withAbortSignal(showingBoard.controller.signal, context);
+      return await boardAction(showingBoard.hold, command, b, scoped);
+    }
+    closeBoard();
+    const host = client;
+    const controller = new AbortController();
+    const board: NonNullable<typeof showingBoard> = { controller, ticket: c };
+    showingBoard = board;
+    const scoped = withAbortSignal(controller.signal, context);
+    const workspace = a as WorkspaceId;
+    try {
+      const hold = await holdBoard(host, workspace, b, scoped);
+      if (showingBoard !== board) {
+        hold.held.release();
+        return;
+      }
+      board.hold = hold;
+      const watch = await hold.read.items.watch(scoped);
+      if (showingBoard !== board) {
+        await watch.stop();
+        return;
+      }
+      board.close = () => {
+        void watch.stop();
+      };
+      const canSend = await mayShareBoard(host, workspace, scoped).catch(
+        () => false,
+      );
+      if (showingBoard !== board) return;
+      const publish = async () => {
+        if (showingBoard === board)
+          send({
+            type: "board-state",
+            detail: board.ticket,
+            origin: sessionsOrigin,
+            message: JSON.stringify({
+              items: watch.value.rows,
+              canDraw: !!hold.draw,
+              canSend,
+            }),
+          });
+      };
+      watch.start(publish);
+      await publish();
+    } catch (error) {
+      if (showingBoard === board) {
+        closeBoard();
+        throw error;
+      }
+    }
+  },
+  boardCanvas: (command, value, theme) => {
+    if (theme) applyTheme(JSON.parse(theme));
+    document.documentElement.style.colorScheme = "dark";
+    boardView ??= boardCanvas((kind, message) => {
+      if (kind === "board-text" || kind === "board-ink")
+        send({ type: kind, message });
+    });
+    if (command === "show") boardView.show(JSON.parse(value));
+    if (command === "mode") boardView.mode(value);
+    if (command === "region") return JSON.stringify(boardView.region());
+  },
+  watchHelpers: (session, mode, selected, request) => {
+    stopHelpers();
+    if (!client || !online || mode === "off" || active?.session !== session)
+      return;
+    const source = active;
+    const identity = { session, origin: sessionsOrigin, detail: request };
+    releaseHelpers = watchSubagents(
+      client,
+      source.session,
+      mode === "list",
+      selected,
+      context,
+      (helpers, stopHelpers, archiveHelpers, mainHelpers) => {
+        if (active === source)
+          send({
+            type: "subagents",
+            ...identity,
+            helpers,
+            stopHelpers,
+            archiveHelpers,
+            mainHelpers,
+          });
+      },
+      (detail) => {
+        if (active === source)
+          send({
+            type: "helper-detail",
+            ...identity,
+            helperDetail: JSON.stringify(detail),
+          });
+      },
+      () => {
+        if (active === source)
+          send({
+            type: "subagents",
+            ...identity,
+            message: "Could not read helpers.",
+          });
+      },
+      source.key,
+    );
+  },
+  helperAction: async (session, key, command, text) => {
+    if (!client || !online || active?.session !== session)
+      throw new Error("Conversation is unavailable");
+    await helperAction(client, active.session, key, command, text, context);
+  },
+  renderHelper: (json, theme) => {
+    if (theme) applyTheme(JSON.parse(theme));
+    document.documentElement.style.colorScheme = "dark";
+    const detail = JSON.parse(json) as HelperDetail;
+    if (renderedHelper !== detail.conversation) {
+      renderedHelper = detail.conversation;
+      transcriptView.startAtEnd();
+    }
+    transcriptView.render(detail.entries, detail.working);
+  },
+  fileMarkdown,
+  files: async (command, a, b, c) => {
+    const host = client;
+    if (!online || !host) return { kind: "away" };
+    try {
+      if (command !== "browse") {
+        const generation = connectionGeneration;
+        const result = await openFile(
+          host,
+          a as WorkspaceId,
+          b,
+          c,
+          command === "download",
+          context,
+        );
+        return generation === connectionGeneration
+          ? result
+          : { kind: "failed" };
+      }
+      const current = active;
+      if (!current) return { kind: "failed" };
+      const cached = await current.changes("cached", "");
+      const entries = b ? [] : await current.entries();
+      const result = await browseFiles(
+        host,
+        current.session,
+        current.key,
+        a,
+        b,
+        Number(c),
+        "files" in cached && "stack" in cached ? cached : { kind: "no-folder" },
+        entries,
+        context,
+      );
+      return active === current ? result : { kind: "failed" };
+    } catch {
+      return { kind: "failed" };
+    }
+  },
+  changes: async (session, key, command, value) => {
+    if (!online) return { kind: "away" };
+    const conversation = active;
+    if (
+      !conversation ||
+      conversation.session !== session ||
+      conversation.key !== key
+    )
+      return { kind: "failed" };
+    const result = await conversation.changes(command, value);
+    return active === conversation && online ? result : { kind: "failed" };
+  },
   answerInboxRequest: (id, text) =>
     respondInInbox(id, { kind: "answer", text }),
   declineInboxRequest: (id) => respondInInbox(id, { kind: "decline" }),
@@ -909,6 +1164,7 @@ window.roam = {
     ) {
       ++selectionGeneration;
       active?.close();
+      stopHelpers();
       active = undefined;
       currentSession = "";
       transcriptView.render([], false);

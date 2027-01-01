@@ -45,6 +45,12 @@ struct RoamEvent: Decodable {
   let type: String
   let message: String?
   let session: String?
+  var helpers: [RoamHelper]? = nil
+  var stopHelpers: Bool? = nil
+  var archiveHelpers: Bool? = nil
+  var mainHelpers: Bool? = nil
+  var helperDetail: String? = nil
+  var file: RoamFile? = nil
   var conversation: String? = nil
   var composerUsage: String? = nil
   var composerModel: String? = nil
@@ -78,6 +84,19 @@ struct RoamEvent: Decodable {
 final class AppModel {
   let notifications = Notifications()
   let models = ComposerModels()
+  var changes = ChangesReview()
+  var showingChanges = false
+  let subagents = SubagentsState()
+  var mentionedFile: RoamFile?
+  @ObservationIgnored private var reviewCache: [[String]: ChangesReview] = [:]
+
+  func moveReview(from old: [String], to current: [String]) {
+    showingChanges = ChangesPreview.enabled && old[2].isEmpty && !current[2].isEmpty
+    changes.presented = false
+    if old.prefix(2) != current.prefix(2) { reviewCache.removeAll() }
+    else { reviewCache[old] = changes }
+    changes = reviewCache.removeValue(forKey: current) ?? ChangesReview()
+  }
   var places = SessionPlaces()
   var startProject = ""
   var startMachine: String?
@@ -135,7 +154,6 @@ final class AppModel {
   private(set) var signOutUnconfirmed = false
   private var changingServer = false
   #if DEBUG
-    var previewPulse = ""
     var previewReady = false
 
     func attachPreview(to web: RoamWebController) {
@@ -160,7 +178,6 @@ final class AppModel {
         case "ready":
           previewReady = true
           notifications.previewConnected()
-        case "preview-pulse": previewPulse = event.message ?? ""
         case "selected":
           selectedConversation = event.conversation ?? ""
           selectedSession = event.session ?? ""
@@ -415,6 +432,20 @@ final class AppModel {
 
   func showConversation(_ session: String) async {
     await run { try await self.web?.showConversation(session) }
+    guard session == selectedSession else { return }
+    await refreshReview(awakeOnly: true)
+  }
+
+  private func refreshReview(awakeOnly: Bool) async {
+    let session = selectedSession
+    let conversation = selectedConversation
+    let review = changes
+    guard !session.isEmpty, let web else { return }
+    let read: ChangesReview.Read = { command, value in
+      return try await web.changes(session, conversation, command, value)
+    }
+    if !awakeOnly && review.presented && review.scope == "branch" { await review.load(showPatch: false, read) }
+    await review.load(showPatch: !awakeOnly && review.presented, awakeOnly: awakeOnly, read)
   }
 
   func moreInboxHistory() async {
@@ -453,9 +484,6 @@ final class AppModel {
   private func sendInboxAnswer(_ row: InboxRow, text: String) async throws -> Bool {
     #if DEBUG
       if InboxState.previewRequested {
-        if ProcessInfo.processInfo.arguments.contains("--inbox-fail-answer") {
-          throw NSError(domain: "Inbox", code: 1, userInfo: [NSLocalizedDescriptionKey: "The connection was lost."])
-        }
         var closed = row
         closed.outcome = "resolved"
         closed.youAnswered = true
@@ -738,6 +766,7 @@ final class AppModel {
   private func receive(_ event: RoamEvent) {
     switch event.type {
     case "connecting":
+      subagents.reset()
       clearSessionLists()
       models.resetConnection()
       status = "Connecting"
@@ -806,7 +835,11 @@ final class AppModel {
       #else
         models.conversation = event.modelState
       #endif
+      let ended = working && event.working == false
       working = event.working ?? false
+      if ended && !ChangesPreview.views {
+        Task { await refreshReview(awakeOnly: false) }
+      }
       queued = event.queued ?? []
       messages = event.entries ?? []
       if !atBottom { hasUnread = true }
@@ -819,8 +852,13 @@ final class AppModel {
         guard generation == authenticationGeneration, selectedSession == session else { return }
         await takeQueueItem(message, edit: edit)
       }
+    case "subagents", "helper-detail":
+      guard event.origin == origin, event.session == selectedSession else { return }
+      subagents.receive(event)
     case "session-mention":
       Task { await followMention(event) }
+    case "file-mention":
+      if event.session == selectedSession { mentionedFile = event.file }
     case "scroll":
       atBottom = event.atBottom ?? true
       if atBottom { hasUnread = false }
@@ -842,5 +880,18 @@ final class AppModel {
   func quote(_ text: String) {
     let quotation = text.split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n")
     draft = draft.isEmpty ? quotation + "\n\n" : draft + "\n\n" + quotation + "\n\n"
+  }
+
+  func fileViewer(_ file: RoamFile) -> FileViewer {
+    let session = selectedSession
+    let generation = authenticationGeneration
+    let quoteInSession: ((String) -> Void)? = session.isEmpty ? nil : { text in
+      guard self.selectedSession == session, self.authenticationGeneration == generation else { return }
+      self.quote(text)
+    }
+    return FileViewer(file: file, colors: (theme ?? .bundled)?.dark, read: { download in
+      guard self.authenticationGeneration == generation, let web = self.web else { return .init(kind: "failed") }
+      return try await web.files(download ? "download" : "open", file.workspace, file.machine, file.path)
+    }, markdown: { text in try await self.web?.fileMarkdown(text) ?? "" }, quote: quoteInSession)
   }
 }

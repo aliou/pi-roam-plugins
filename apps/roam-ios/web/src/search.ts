@@ -22,7 +22,13 @@ export type SearchResults = {
     text: string;
     time: number;
   }[];
-  files: { path: string; name: string; folder: string; machine?: string }[];
+  files: {
+    path: string;
+    name: string;
+    folder: string;
+    machine?: string;
+    workspace?: string;
+  }[];
   unavailable: string[];
 };
 
@@ -84,6 +90,7 @@ export async function projectFiles(
                   name,
                   folder: parts.join("/") || ".",
                   machine,
+                  workspace,
                 };
               });
           } finally {

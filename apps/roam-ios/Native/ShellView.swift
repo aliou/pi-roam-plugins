@@ -30,7 +30,7 @@ struct ShellView: View {
     #endif
     return .sessions
   }()
-  @State private var conversation = false
+  @State private var conversation = ChangesPreview.views
   @State private var searching = false
   @State private var searchedSessionTitle: String?
   @State private var searchProjectID: String?
@@ -58,6 +58,8 @@ struct ShellView: View {
   @ScaledMetric(relativeTo: .title3) private var emptyTitleSize = 20.0
   @ScaledMetric(relativeTo: .body) private var emptyBodySize = 16.0
   @State private var composerFocused = false
+  @State private var helperComposerFocused = false
+  @State private var openedThing: RoamThingTarget?
   @State private var projectComposerFocused = false
 
   private var canvas: Color { colors?[\.canvas] ?? Color(uiColor: .systemBackground) }
@@ -74,6 +76,12 @@ struct ShellView: View {
     disconnected ? (delayedRowsPreview ? previewRowConnection : "Connected") : model.status
   }
   private var shownSession: String { conversation ? model.selectedSession : "" }
+  private var helpersMode: String {
+    guard scenePhase == .active, !shownSession.isEmpty, rowConnection == "Connected",
+      !disconnected || SubagentsPreview.requested else { return "off" }
+    if model.subagents.showing { return "list" }
+    return transcriptInteractive && !keyboardVisible && !composerFocused ? "shelf" : "off"
+  }
   private var notificationSession: String? {
     guard (disconnected || (model.hasToken && model.status == "Connected")), transcriptInteractive, openProject == nil,
       !showingConversationSettings, !model.showingOutline, !model.changingOrigin,
@@ -192,6 +200,36 @@ struct ShellView: View {
   #endif
 
   var body: some View {
+    shellContent
+      .task(id: helpersObservationKey) {
+        await model.subagents.observe(web, session: shownSession, mode: helpersMode)
+      }
+      .sheet(isPresented: Binding(get: { model.subagents.showing }, set: { model.subagents.showing = $0 })) {
+        subagentsSheet
+      }
+      .sheet(item: $openedThing) { ThingViewer(target: $0, origin: model.origin, theme: model.theme, web: web) }
+      .sheet(item: Binding(get: { rowActions.thingsTarget }, set: { rowActions.thingsTarget = $0 })) { target in
+        RoamThingsSheet(workspace: target.id, origin: model.origin, theme: model.theme, web: web)
+      }
+      .onChange(of: model.subagents.showing) {
+        composerFocused = false
+        helperComposerFocused = false
+      }
+  }
+
+  private var helpersObservationKey: [String] {
+    [model.origin, shownSession, model.selectedConversation, helpersMode, model.subagents.selected?.id ?? ""]
+  }
+
+  private var subagentsSheet: some View {
+    SubagentsSheet(state: model.subagents, web: web, session: shownSession, theme: model.theme) {
+      conversationInput(focus: $helperComposerFocused)
+    } steps: { run, close in
+      runSteps(run, close: close)
+    }
+  }
+
+  private var shellContent: some View {
     NavigationStack { shell }
   }
 
@@ -233,7 +271,8 @@ struct ShellView: View {
             ProjectOverviewView(
               project: project, current: current, colors: colors, origin: model.origin,
               preview: disconnected, connection: model.status,
-              read: { try await projectOverview(project) }, back: { openProject = nil }
+              read: { try await projectOverview(project) }, back: { openProject = nil },
+              openThing: { openedThing = .init(workspace: project.id, row: $0) }
             ) {
               if disconnected, project.id == "webshop" {
                 sessionRows(pinnedSessions, pinned: true, detail: { _ in "Using bash · 9 rounds" })
@@ -292,6 +331,7 @@ struct ShellView: View {
       homeOffset = 0
     }
     .onChange(of: model.authenticationGeneration) {
+      model.subagents.reset()
       searching = false
       openProject = nil
       model.startProject = ""
@@ -310,12 +350,16 @@ struct ShellView: View {
       if phase == .background { model.flushInboxDecline() }
     }
     .onChange(of: shownSession) { _, session in
+      model.subagents.reset()
       if !disconnected { Task { await model.showConversation(session) } }
     }
     .onChange(of: notificationSession, initial: true) { _, session in
       model.notifications.showSession(session)
     }
-    .onDisappear { model.notifications.showSession(nil) }
+    .onDisappear {
+      model.notifications.showSession(nil)
+      Task { await model.subagents.observe(web, session: "", mode: "off") }
+    }
     .onChange(of: model.notifications.readyTapID, initial: true) { _, id in
       guard id != nil, let tap = model.notifications.takeTap() else { return }
       Task { await openNotification(tap) }
@@ -404,6 +448,18 @@ struct ShellView: View {
       await model.showStartModel(modelProject)
     }
     #if DEBUG
+      .task(id: model.previewReady) {
+        if model.previewReady, BoardPreview.requested {
+          openProject = projects.first { $0.id == "webshop" }
+          return
+        }
+        guard model.previewReady, ChangesPreview.views || SubagentsPreview.requested else { return }
+        conversation = true
+        if ChangesPreview.shelf && !ChangesPreview.running {
+          let preview = model.changes.preview
+          await model.changes.load(showPatch: false) { command, value in preview.response(command, value) }
+        }
+      }
       .task {
         if SessionPlacePreview.grows {
           startDrafts["\(model.origin)\n"] = SessionPlacePreview.draft
@@ -824,7 +880,7 @@ struct ShellView: View {
       ZStack(alignment: .bottom) {
         Color.black.opacity(0.65).ignoresSafeArea().onTapGesture { model.runSteps = nil }
           .accessibilityHidden(true)
-        runSteps(run)
+        runSteps(run) { model.runSteps = nil }
           .frame(maxWidth: .infinity)
           .background {
             UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
@@ -838,13 +894,13 @@ struct ShellView: View {
     }
   }
 
-  private func runSteps(_ run: RoamRunSteps) -> some View {
+  private func runSteps(_ run: RoamRunSteps, close: @escaping () -> Void) -> some View {
     VStack(spacing: 8) {
       Capsule().fill((colors?[\.secondary] ?? .secondary).opacity(0.55))
         .frame(width: 36, height: 5)
         .accessibilityHidden(true)
       HStack(spacing: 12) {
-        control("Close steps", icon: "xmark") { model.runSteps = nil }
+        control("Close steps", icon: "xmark", action: close)
         VStack(spacing: 2) {
           Text(run.title).font(.body.weight(.semibold)).accessibilityAddTraits(.isHeader)
           Text(run.detail).font(.footnote)
@@ -915,6 +971,10 @@ struct ShellView: View {
 
   private var conversationComposer: some View {
       VStack(spacing: 0) {
+        if !keyboardVisible && !composerFocused {
+          ConversationShelf(changes: model.changes.shelf, colors: colors, openChanges: { model.showingChanges = true },
+            helpers: model.subagents.label, openHelpers: { model.subagents.showing = true })
+        }
         rowNotice
         if let error = model.error {
           Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -934,9 +994,17 @@ struct ShellView: View {
             .padding(.vertical, 8)
             .accessibilityAddTraits(.updatesFrequently)
         }
+        conversationInput(focus: $composerFocused)
+      }
+      .padding(.bottom, keyboardVisible ? keyboardGap : -4)
+      .background(colors?[\.canvas] ?? Color(uiColor: .systemBackground))
+  }
+
+  private func conversationInput(focus: Binding<Bool>) -> some View {
+    VStack(spacing: 0) {
         ComposerModelNotice(issue: model.models.issues[conversationModelTarget], colors: colors)
         composer(text: Binding(get: { model.draft }, set: model.updateDraft), mentions: $model.draftMentions,
-          focus: $composerFocused, place: model.selectedSession, fieldID: "conversationDraft", boundsID: "conversationComposerBounds",
+          focus: focus, place: model.selectedSession, fieldID: "conversationDraft", boundsID: "conversationComposerBounds",
           target: conversationModelTarget, name: model.composerModel, usage: model.composerUsage) {
           ConversationSendButton(
             working: model.working,
@@ -951,8 +1019,6 @@ struct ShellView: View {
         .padding(.horizontal, 16)
         .padding(.top, 4)
       }
-      .padding(.bottom, keyboardVisible ? keyboardGap : -4)
-      .background(colors?[\.canvas] ?? Color(uiColor: .systemBackground))
   }
 
   private func composerTap() async {

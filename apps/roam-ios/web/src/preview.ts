@@ -1,9 +1,11 @@
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { requireElement } from "./dom.ts";
 import type { RoamEvent, SessionItem } from "./events.ts";
+import { fileMarkdown } from "./files.ts";
 import {
   conversationFixture,
   paperConversation,
+  paperShelf,
   workingFixture,
 } from "./fixtures.ts";
 import type { PreviewSession } from "./preview-contract.ts";
@@ -122,6 +124,7 @@ function select(id: string): void {
       : undefined);
   if (!selected) return;
   current = selected;
+  transcript.startAtEnd();
   entries = messagesOf(current.records).map((entry) =>
     !current.working && entry.status === "Running"
       ? { ...entry, status: "Stopped" }
@@ -146,7 +149,9 @@ function select(id: string): void {
           },
         ]
       : paperConversation();
-    current.working = true;
+    const views = document.documentElement.getAttribute("data-views-preview");
+    if (views === "shelf") entries = paperShelf();
+    current.working = views === null || views === "subagents";
   }
   if (mentionDesign && id === "conversation") {
     const text =
@@ -176,6 +181,7 @@ window.roamPreview = {
   showSession: select,
   submit: (text) => {
     if (!text.trim() || current.working) return;
+    transcript.scrollToBottom();
     draftCount++;
     entries = [
       ...entries,
@@ -210,6 +216,7 @@ if (window.webkit?.messageHandlers?.roam) {
   let created = 0;
   window.roam = {
     ...window.roam,
+    fileMarkdown,
     select: async (id) => select(id),
     openMention: async (id) => {
       const session = scenes.find((scene) => scene.id === id);
@@ -248,10 +255,6 @@ if (window.webkit?.messageHandlers?.roam) {
     defaultDetail: async () => detailDefault,
     setPreference: async (key, value) => {
       if (key !== "pi.transcript.detail") return;
-      if (document.documentElement.hasAttribute("data-fail-detail-write")) {
-        document.documentElement.removeAttribute("data-fail-detail-write");
-        throw new Error("Could not save your default");
-      }
       detailDefault = Number(value);
     },
     mentionFiles: async (query) =>
@@ -286,10 +289,7 @@ if (window.webkit?.messageHandlers?.roam) {
             rows: [{ name: "sample", path: "/home/preview/sample" }],
           }
         : { path, up: path.slice(0, path.lastIndexOf("/")) || null, rows: [] },
-    createProject: async () =>
-      document.documentElement.hasAttribute("data-fail-project-create")
-        ? { error: "The folder is no longer available." }
-        : { id: "preview-project" },
+    createProject: async () => ({ id: "preview-project" }),
     create: async (project = "") => {
       const id = `preview-created-${++created}`;
       scenes.push({ id, name: "New session", working: false, records: [] });
@@ -363,12 +363,5 @@ if (window.webkit?.messageHandlers?.roam) {
       if (session === current.id) select(session);
     };
   }
-  let pulse = 0;
-  window.setInterval(() => {
-    send({
-      type: "preview-pulse",
-      message: `${++pulse}:${Math.round(window.scrollY)}`,
-    });
-  }, 500);
 }
 send({ type: "ready" });

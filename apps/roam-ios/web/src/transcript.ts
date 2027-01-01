@@ -1,4 +1,14 @@
-import { checkValue, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+  arr,
+  checkValue,
+  int,
+  lit,
+  obj,
+  opt,
+  type SessionId,
+  type Static,
+  str,
+} from "@earendil-works/pi-roam/v1";
 import {
   INPUT_ENTRY,
   inputMentions,
@@ -8,13 +18,58 @@ import {
   SessionMention,
   type SessionSubject,
 } from "@earendil-works/pi-roam/v1/sessions";
-import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import { ReviewComments } from "@earendil-works/pi-roam/v1/vcs";
+import type {
+  ConversationView,
+  EntryRecord,
+} from "@earendil-works/pi-roam/v1/web";
+import { fileSubject } from "./files.ts";
+
+const reviewData = obj({
+  root: str(),
+  comments: arr(
+    obj({
+      comment: str(),
+      path: str(),
+      side: str(),
+      line: int(),
+      endLine: int(),
+      quote: arr(str()),
+      body: str(),
+      reply: opt(lit(true)),
+    }),
+  ),
+});
+
+function reviewText(data: unknown): string {
+  if (!data || typeof data !== "object" || !("drawn" in data)) return "";
+  if (checkValue(reviewData, data.drawn) !== undefined) return "";
+  const { comments } = data.drawn as Static<typeof reviewData>;
+  return comments
+    .map(({ path, line, endLine, quote, body }) => {
+      const lines = line === endLine ? String(line) : `${line}–${endLine}`;
+      return [
+        `${path}:${lines}`,
+        ...quote.map((text) => `> ${text}`),
+        "",
+        body,
+      ].join("\n");
+    })
+    .join("\n\n");
+}
 
 export type TranscriptEntry = {
   id: string;
   role: "user" | "assistant" | "reasoning" | "tool";
   text: string;
-  mentions?: { label: string; at: number; end: number; session?: SessionId }[];
+  mentions?: {
+    label: string;
+    at: number;
+    end: number;
+    session?: SessionId;
+    file?: { machine: string; path: string };
+  }[];
+  review?: boolean;
   title?: string;
   status?: string;
   timestamp?: number;
@@ -56,10 +111,24 @@ function fallback(id: string, title: string, value: unknown): TranscriptEntry {
   };
 }
 
-export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
+export function messagesOf(
+  entries: readonly EntryRecord[],
+  helper = false,
+): TranscriptEntry[] {
   const messages: TranscriptEntry[] = [];
   const tools = new Map<string, TranscriptEntry>();
   for (const entry of entries) {
+    if (entry.kind === ReviewComments.kind) {
+      const text = reviewText(entry.data);
+      if (text)
+        messages.push({
+          id: String(entry.id),
+          role: "user",
+          text,
+          review: true,
+        });
+      continue;
+    }
     if (!entry.model?.length) {
       messages.push(fallback(String(entry.id), "Plugin entry", entry));
       continue;
@@ -72,6 +141,7 @@ export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
             label,
             at,
             end,
+            file: fileSubject(type, subject),
             session:
               type === SessionMention.name &&
               checkValue(SessionMention.subject, subject) === undefined
@@ -135,6 +205,23 @@ export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
             runNote: message.content.some((part) => part.type === "toolCall"),
           });
       } else if (message.role === "toolResult") {
+        if (
+          helper &&
+          message.toolName === "reply" &&
+          !message.isError &&
+          message.details &&
+          typeof message.details === "object" &&
+          "reply" in message.details
+        ) {
+          const value: unknown = message.details.reply;
+          if (value !== undefined)
+            messages.push({
+              id: `${id}-reply`,
+              role: "assistant",
+              text: typeof value === "string" ? value : JSON.stringify(value),
+              timestamp: message.timestamp,
+            });
+        }
         const text =
           typeof message.content === "string"
             ? message.content
@@ -161,4 +248,13 @@ export function messagesOf(entries: readonly EntryRecord[]): TranscriptEntry[] {
     }
   }
   return messages;
+}
+export function conversationFailure(
+  view: ConversationView | null,
+): string | undefined {
+  const live = view?.docs["pi.live"] as
+    | { runFailure?: { reason?: unknown } }
+    | undefined;
+  const reason = live?.runFailure?.reason;
+  return typeof reason === "string" ? reason : undefined;
 }

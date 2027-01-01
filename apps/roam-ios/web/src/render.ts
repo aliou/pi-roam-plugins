@@ -19,7 +19,13 @@ export class TranscriptView {
     entries: readonly TranscriptEntry[],
   ) => void;
   private readonly onSessionMention?: (session: SessionId) => void;
+  private readonly onFileMention?: (
+    file: { machine: string; path: string },
+    label: string,
+  ) => void;
   private lastAtBottom = true;
+  private following = true;
+  private readonly resize?: ResizeObserver;
   private disposed = false;
   private clock?: number;
   private workingSince?: number;
@@ -37,9 +43,14 @@ export class TranscriptView {
       entries: readonly TranscriptEntry[],
     ) => void,
     onSessionMention?: (session: SessionId) => void,
+    onFileMention?: (
+      file: { machine: string; path: string },
+      label: string,
+    ) => void,
   ) {
     this.element = element;
     this.onSessionMention = onSessionMention;
+    this.onFileMention = onFileMention;
     this.onScroll = onScroll;
     this.onMessageAction = onMessageAction;
     this.onSteps = onSteps;
@@ -48,20 +59,40 @@ export class TranscriptView {
     this.window = window;
     this.sanitize = createDOMPurify(window);
     window.addEventListener("scroll", this.handleScroll, { passive: true });
+    window.addEventListener("resize", this.layout);
+    window.visualViewport?.addEventListener("resize", this.layout);
+    if (window.ResizeObserver) {
+      this.resize = new window.ResizeObserver(this.layout);
+      this.resize.observe(element);
+    }
   }
 
   isAtBottom(): boolean {
-    return (
-      this.window.scrollY + this.window.innerHeight >=
-      this.element.ownerDocument.body.scrollHeight - 80
-    );
+    const root = this.element.ownerDocument.scrollingElement;
+    if (!root) return true;
+    return root.scrollTop + root.clientHeight >= root.scrollHeight - 80;
   }
 
   scrollToBottom(): void {
-    this.window.scrollTo({
-      top: this.element.ownerDocument.body.scrollHeight,
-      behavior: "smooth",
-    });
+    this.following = true;
+    this.layout();
+  }
+
+  startAtEnd(following = true): void {
+    this.following = following;
+  }
+
+  private readonly layout = (): void => {
+    if (this.disposed) return;
+    const root = this.element.ownerDocument.scrollingElement;
+    if (this.following && root) root.scrollTop = root.scrollHeight;
+    this.reportScroll();
+  };
+
+  private scrollToNode(node: Element): void {
+    this.following = false;
+    node.scrollIntoView({ block: "center", behavior: "instant" });
+    this.reportScroll();
   }
 
   scrollToMessage(message: string): void {
@@ -71,7 +102,7 @@ export class TranscriptView {
         ...this.element.querySelectorAll<HTMLElement>("[data-run-entries]"),
       ].find((run) => run.dataset.runEntries?.split(" ").includes(message));
     if (!node) throw new Error("This message is no longer available.");
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    this.scrollToNode(node);
   }
 
   scrollToEntry(entry: string): boolean {
@@ -79,9 +110,7 @@ export class TranscriptView {
       id.startsWith(`message-${entry}-`),
     );
     if (!node) return false;
-    this.window.requestAnimationFrame(() =>
-      node.scrollIntoView({ block: "center" }),
-    );
+    this.scrollToNode(node);
     return true;
   }
 
@@ -109,10 +138,12 @@ export class TranscriptView {
     }
     this.window.clearInterval(this.clock);
     this.workingSince = working ? (this.workingSince ?? Date.now()) : undefined;
-    const follow = this.isAtBottom();
+    const root = this.element.ownerDocument.scrollingElement;
+    const offset = root?.scrollTop ?? 0;
     this.element.replaceChildren();
     if (entries.length === 0 && !footer && !failure && !working) {
       this.renderEmpty();
+      this.layout();
       return;
     }
     const lastUser = entries.findLastIndex(({ role }) => role === "user");
@@ -189,24 +220,30 @@ export class TranscriptView {
     if (working && lastActivity <= lastUser)
       this.element.append(this.renderActivity([], true));
     if (footer) this.element.append(footer);
-    if (follow)
-      this.window.requestAnimationFrame(() => {
-        if (!this.disposed) this.scrollToBottom();
-      });
+    if (!this.following && root) root.scrollTop = offset;
+    this.layout();
   }
 
   dispose(): void {
     this.disposed = true;
     this.window.clearInterval(this.clock);
     this.window.removeEventListener("scroll", this.handleScroll);
+    this.window.removeEventListener("resize", this.layout);
+    this.window.visualViewport?.removeEventListener("resize", this.layout);
+    this.resize?.disconnect();
   }
 
   private readonly handleScroll = (): void => {
+    this.following = this.isAtBottom();
+    this.reportScroll();
+  };
+
+  private reportScroll(): void {
     const atBottom = this.isAtBottom();
     if (atBottom === this.lastAtBottom) return;
     this.lastAtBottom = atBottom;
     this.onScroll(atBottom);
-  };
+  }
 
   private renderEmpty(): void {
     const empty = this.element.ownerDocument.createElement("section");
@@ -229,21 +266,32 @@ export class TranscriptView {
     container.id = `message-${entry.id}`;
     const text = this.element.ownerDocument.createElement("div");
     text.className = "text";
-    if (entry.mentions?.length) {
+    if (entry.review) {
+      text.style.whiteSpace = "pre-wrap";
+      text.textContent = entry.text;
+    } else if (entry.mentions?.length) {
       let offset = 0;
       for (const mention of entry.mentions) {
         text.append(entry.text.slice(offset, mention.at));
         const session = mention.session;
-        if (session && this.onSessionMention) {
+        const file = mention.file;
+        if (
+          (session && this.onSessionMention) ||
+          (file && this.onFileMention)
+        ) {
           const link = text.ownerDocument.createElement("a");
           link.href = "#";
           link.className = "session-mention";
           link.textContent = entry.text.slice(mention.at, mention.end);
-          link.setAttribute("aria-label", `Open session: ${mention.label}`);
+          link.setAttribute(
+            "aria-label",
+            `Open ${file ? "file" : "session"}: ${mention.label}`,
+          );
           link.addEventListener("click", (event) => {
             event.preventDefault();
-            if (this.window.getSelection()?.isCollapsed !== false)
-              this.onSessionMention?.(session);
+            if (this.window.getSelection()?.isCollapsed === false) return;
+            if (session) this.onSessionMention?.(session);
+            if (file) this.onFileMention?.(file, mention.label);
           });
           text.append(link);
         } else {

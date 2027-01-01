@@ -6,7 +6,7 @@ struct AppView: View {
   @State private var originDraft = ""
   private var shellPreview: Bool {
     #if DEBUG
-      Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow || !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
+      BoardPreview.requested || SubagentsPreview.requested || ChangesPreview.views || Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow || !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
     #else
       false
     #endif
@@ -14,7 +14,7 @@ struct AppView: View {
 
   private var scheme: ColorScheme? {
     #if DEBUG
-      if Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow { return .dark }
+      if BoardPreview.requested || SubagentsPreview.requested || ChangesPreview.views || Notifications.previewRequested || InboxState.previewRequested || ModelPickerPreview.flowRequested || SessionPlacePreview.flow { return .dark }
     #endif
     return model.theme?.scheme
   }
@@ -26,6 +26,7 @@ struct AppView: View {
       } else if model.hasToken {
         ShellView(model: model, web: web, disconnected: shellPreview)
           .sheet(isPresented: $model.changingOrigin) { NavigationStack { originEditor } }
+          .sheet(item: $model.mentionedFile) { model.fileViewer($0) }
       } else if model.origin.isEmpty || model.changingOrigin {
         NavigationStack { originEditor }
       } else if model.signingOut {
@@ -52,6 +53,9 @@ struct AppView: View {
       model.attach(to: web)
     }
     .preferredColorScheme(scheme)
+    .onChange(of: [model.origin, String(model.authenticationGeneration), model.selectedSession, model.selectedConversation]) { old, current in
+      model.moveReview(from: old, to: current)
+    }
     .alert("Roam error", isPresented: Binding(
       get: { model.error != nil },
       set: { if !$0 { model.error = nil } }

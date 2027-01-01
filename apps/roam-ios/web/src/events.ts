@@ -13,6 +13,7 @@ import type { ProjectOverview } from "./project-overview.ts";
 import type { PushPreferences, PushRegistration, PushState } from "./push.ts";
 import type { RowMutation, readRowActions } from "./row-actions.ts";
 import type { SearchResults } from "./search.ts";
+import type { Helper } from "./subagents.ts";
 import type { ShellTheme } from "./theme.ts";
 import type { TranscriptEntry } from "./transcript.ts";
 
@@ -56,6 +57,12 @@ export type RoamEvent = {
     | "preview-pulse"
     | "queue-action"
     | "session-mention"
+    | "file-mention"
+    | "subagents"
+    | "helper-detail"
+    | "board-state"
+    | "board-text"
+    | "board-ink"
     | "quote"
     | "copy"
     | "steps"
@@ -71,6 +78,18 @@ export type RoamEvent = {
   modelState?: ComposerModel;
   person?: string;
   message?: string;
+  helpers?: Helper[];
+  stopHelpers?: boolean;
+  archiveHelpers?: boolean;
+  mainHelpers?: boolean;
+  helperDetail?: string;
+  file?: {
+    path: string;
+    machine: string;
+    name: string;
+    workspace: string;
+    kind: "file";
+  };
   session?: string;
   conversation?: string;
   composerUsage?: string;
@@ -91,6 +110,41 @@ export type RoamEvent = {
 };
 
 export type RoamCommands = {
+  thingsHere?: (workspace: string) => Promise<unknown>;
+  documentText?: (workspace: string, id: string) => Promise<string>;
+  board?: (
+    command: string,
+    a: string,
+    b: string,
+    c: string,
+  ) => Promise<unknown>;
+  boardCanvas?: (command: string, value: string, theme: string) => unknown;
+  watchHelpers?: (
+    session: string,
+    mode: string,
+    selected: string,
+    request: string,
+  ) => void;
+  helperAction?: (
+    session: string,
+    key: string,
+    command: string,
+    text: string,
+  ) => Promise<void>;
+  renderHelper?: (json: string, theme: string) => void;
+  fileMarkdown?: (text: string) => string;
+  files?: (
+    command: string,
+    a: string,
+    b: string,
+    c: string,
+  ) => Promise<unknown>;
+  changes?: (
+    session: string,
+    conversation: string,
+    command: string,
+    value: string,
+  ) => Promise<unknown>;
   connect: (
     origin: string,
     token: string,

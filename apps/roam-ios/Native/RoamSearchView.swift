@@ -13,6 +13,7 @@ struct RoamSearchHit: Decodable, Identifiable {
 
 struct RoamSearchFile: Decodable, Identifiable {
   var machine: String? = nil
+  var workspace: String? = nil
   let path: String
   let name: String
   let folder: String
@@ -52,6 +53,7 @@ struct RoamSearchView: View {
   @State private var notice: String?
   @State private var allMessages = false
   @State private var opening = false
+  @State private var selectedFile: RoamFile?
   private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var sessions: [RoamSession] {
     var seen = Set<String>()
@@ -95,8 +97,9 @@ struct RoamSearchView: View {
               VStack(spacing: 0) {
                 ForEach(results.files) { file in
                   Button {
-                    UIPasteboard.general.string = file.path
-                    notice = "Copied file path."
+                    guard let machine = file.machine, let workspace = file.workspace else { return }
+                    focused = false
+                    selectedFile = RoamFile(path: file.path, name: file.name, kind: "file", machine: machine, workspace: workspace)
                   } label: {
                     HStack(spacing: 14) {
                       Image(systemName: "doc.text").foregroundStyle(secondary).frame(width: 20)
@@ -110,7 +113,8 @@ struct RoamSearchView: View {
                     .frame(minHeight: 58)
                     .contentShape(Rectangle())
                   }
-                  .accessibilityHint("Copies the file path")
+                  .disabled(file.machine == nil || file.workspace == nil)
+                  .accessibilityHint("Opens the file")
                   if results.files.last?.id != file.id { Divider().padding(.leading, 54) }
                 }
               }
@@ -159,6 +163,7 @@ struct RoamSearchView: View {
     .defaultFocus($focused, true)
     .task { focused = true }
     .task(id: term) { await update(term) }
+    .sheet(item: $selectedFile) { model.fileViewer($0) }
     .onDisappear { Task { await model.cancelSearch() } }
     .modifier(RoamRowPrompts(actions: rowActions, rename: rename, delete: { mutate(.delete, $0) }))
     .overlay(alignment: .bottom) { rowNotice() }

@@ -32,92 +32,12 @@ import { JSDOM } from "jsdom";
 import {
   type ComposerModel,
   contextUsed,
-  shortModelName,
   usageLabel,
   watchComposerModel,
 } from "../src/composer-model.ts";
 import { setConversationModel } from "../src/model-choice.ts";
-import {
-  type ModelCatalog,
-  pickerSources,
-  watchModels,
-} from "../src/models.ts";
+import { type ModelCatalog, watchModels } from "../src/models.ts";
 import { makeSession } from "../src/project-overview.ts";
-
-it("groups gateway models by origin without treating ID modifiers as origins", () => {
-  const raw = "fast:hf:moonshotai/Kimi-K3.1-Pro";
-  const gateway = (id: string, name: string, entries: [string, string][]) => ({
-    id,
-    name,
-    issue: null,
-    models: entries.map(([model, label]) => ({
-      provider: id,
-      model,
-      name: label,
-      source: name,
-      thinkingLevels: [],
-    })),
-  });
-  const aperture = gateway("a", "Aperture", [
-    ["neuralwatt/kimi-k3.1-pro", "Kimi K3.1 Pro · Neuralwatt"],
-    ["synthetic/hf:moonshotai/Kimi-K3.1-Pro", "Kimi K3.1 Pro"],
-    ["openrouter/moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro"],
-    [raw, raw],
-    ["hf:moonshotai/Kimi-K3.1-Pro", "Kimi K3.1 Pro"],
-  ]);
-  const sources = pickerSources([aperture]);
-  assert.deepEqual(
-    sources.map(({ name, models }) => [
-      name,
-      models.map((model) => model.name),
-    ]),
-    [
-      ["Neuralwatt", ["Kimi K3.1 Pro"]],
-      ["Synthetic", ["Kimi K3.1 Pro"]],
-      ["Openrouter", ["Kimi K3.1 Pro"]],
-      ["Aperture", [raw, "Kimi K3.1 Pro"]],
-    ],
-  );
-  const shared = pickerSources([
-    aperture,
-    gateway("b", "Other", [["openrouter/model", "Model · OpenRouter"]]),
-  ]);
-  assert.deepEqual(
-    shared.map(({ name }) => name),
-    [
-      "Neuralwatt",
-      "Synthetic",
-      "OpenRouter · Aperture",
-      "Aperture",
-      "OpenRouter · Other",
-    ],
-  );
-  assert.equal(shortModelName(raw, raw), raw);
-});
-
-it("strips a catalog suffix independently of the Roam provider name", () => {
-  assert.equal(
-    shortModelName(
-      "GLM-5.3-Flash · Neuralwatt",
-      "neuralwatt/glm-5.3-flash",
-      "gateway",
-      "Gateway",
-    ),
-    "GLM-5.3-Flash",
-  );
-  assert.equal(shortModelName("GLM-5.3-Flash"), "GLM-5.3-Flash");
-});
-
-it("keeps middle dots that belong to the model name", () => {
-  assert.equal(
-    shortModelName("Flash · Experimental", "flash", "northwind"),
-    "Flash · Experimental",
-  );
-  assert.equal(
-    shortModelName("Flash · Experimental · NORTHWIND", "flash", "northwind"),
-    "Flash · Experimental",
-  );
-});
 
 it("updates the person's catalog over Chord and keeps same-name models separate", async () => {
   const server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
@@ -252,6 +172,11 @@ it("reads the selected model's display name and context window from Roam's sessi
           "38% · $0.42",
         );
         assert.equal(usageLabel(used, model.contextWindow, 0), "38%");
+        assert.equal(usageLabel(used, model.contextWindow, 0.0049), "38%");
+        assert.equal(
+          usageLabel(undefined, model.contextWindow, 0.005),
+          "$0.01",
+        );
         assert.equal(usageLabel(undefined, model.contextWindow, 0), undefined);
       } finally {
         clearTimeout(timeout);

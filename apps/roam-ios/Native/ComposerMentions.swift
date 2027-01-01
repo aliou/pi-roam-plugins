@@ -34,6 +34,7 @@ struct ComposerMentions<ModelControl: View, Action: View>: View {
   let sessions: [RoamSession]
   let usage: String?
   let files: (String) async throws -> [RoamSearchFile]
+  var supportsMentions = true
   @ViewBuilder let modelControl: () -> ModelControl
   @ViewBuilder let action: () -> Action
   @State private var manuallyOpened = false
@@ -51,7 +52,7 @@ struct ComposerMentions<ModelControl: View, Action: View>: View {
     return String(word.dropFirst())
   }
 
-  private var presented: Bool { focus && (manuallyOpened || (trigger != nil && dismissedText != text)) }
+  private var presented: Bool { supportsMentions && focus && (manuallyOpened || (trigger != nil && dismissedText != text)) }
   private var query: String { trigger ?? "" }
   private var matches: [RoamSession] {
     Array(sessions.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }.prefix(8))
@@ -131,6 +132,7 @@ struct ComposerMentions<ModelControl: View, Action: View>: View {
         }
         .font(.system(size: 19, weight: .medium))
         .labelStyle(.iconOnly).buttonStyle(.plain).frame(width: 44, height: 44).contentShape(Rectangle())
+        .opacity(supportsMentions ? 1 : 0).disabled(!supportsMentions).accessibilityHidden(!supportsMentions)
         ZStack(alignment: .leading) {
           if text.isEmpty { Text("Message").foregroundStyle(colors?[\.secondary] ?? .secondary).allowsHitTesting(false) }
           ComposerTextView(text: $text, mentions: $mentions, selection: $selection, focus: $focus, fieldID: fieldID,

@@ -43,6 +43,7 @@ final class RoamRowActions {
   var archive: Archive?
   var undoFailed = false
   var notice: String?
+  var thingsTarget: Target?
   private(set) var busy: Set<String> = []
   private(set) var permissions: [String: RoamRowPermissions] = [:]
   private(set) var previewRemoved: Set<String> = []
@@ -62,6 +63,7 @@ final class RoamRowActions {
     notice = nil
     promptedRename = nil
     promptedDelete = nil
+    thingsTarget = nil
   }
 
   func prepare(_ target: Target, web: RoamWebController, preview: Bool, connection: String) async {
@@ -330,7 +332,7 @@ struct RoamRowMenu: View {
       }
       if !target.project {
         Section {
-          unavailable("Things in here", icon: "square.stack.3d.up")
+          Button("Things in here", systemImage: "square.stack.3d.up") { actions.thingsTarget = target }
           unavailable("Settings", icon: "gearshape")
           if facts.canStop { Button("Stop run", systemImage: "stop.circle") { run(.stop, target) } }
         }

@@ -124,6 +124,7 @@ it("searches the selected project's configured folder on Roam", async () => {
             name: "clock.test.ts",
             folder: ".",
             machine: found.files[0].machine,
+            workspace: project.workspace,
           },
         ]);
       } finally {

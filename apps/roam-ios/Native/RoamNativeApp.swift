@@ -8,7 +8,9 @@ struct RoamNativeApp: App {
   var body: some Scene {
     WindowGroup {
       #if DEBUG
-        if ModelPickerPreview.requested {
+        if FilesPreview.requested {
+          FilesPreview()
+        } else if ModelPickerPreview.requested {
           ModelPickerPreview()
         } else if SessionPlacePreview.first {
           WherePreview()

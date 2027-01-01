@@ -22,6 +22,8 @@ struct RoamProjectOverview: Decodable {
     var detail: String? = nil
     var caption: String? = nil
     var path: String? = nil
+    var kind: String? = nil
+    var localKind: String? { kind ?? (caption == "Board" ? "board" : caption == "Document" ? "document" : nil) }
   }
 
   let state: State
@@ -45,6 +47,7 @@ struct ProjectOverviewView<Rows: View, Composer: View>: View {
   let connection: String
   let read: () async throws -> RoamProjectOverview
   let back: () -> Void
+  var openThing: (RoamProjectOverview.Row) -> Void = { _ in }
   @ViewBuilder let rows: () -> Rows
   @ViewBuilder let composer: () -> Composer
   @State private var overview: RoamProjectOverview?
@@ -188,7 +191,10 @@ struct ProjectOverviewView<Rows: View, Composer: View>: View {
     VStack(spacing: 0) {
       ForEach(rows) { row in
         if row.id != rows.first?.id { Divider().padding(.leading, 54) }
-        if let url = url(for: row.path) {
+        if row.localKind == "board" || row.localKind == "document" {
+          Button { openThing(row) } label: { rowLabel(row, chevron: true) }
+            .buttonStyle(.plain).accessibilityIdentifier("projectThing-\(row.name)")
+        } else if let url = url(for: row.path) {
           Link(destination: url) { rowLabel(row, chevron: true) }.buttonStyle(.plain)
         } else {
           rowLabel(row, chevron: preview)
@@ -263,5 +269,313 @@ private struct ProjectFolderLabel: View {
       Text(parts.last.map(String.init) ?? folder).lineLimit(1).truncationMode(.head)
     }
     .font(.caption).lineLimit(1)
+  }
+}
+
+struct RoamThingTarget: Identifiable {
+  let workspace: String
+  let row: RoamProjectOverview.Row
+  var id: String { workspace + "/" + row.id }
+}
+
+struct RoamThingsSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  let workspace: String
+  let origin: String
+  let theme: ShellTheme?
+  let web: RoamWebController
+  @State private var rows: [RoamProjectOverview.Row]?
+  @State private var selected: RoamThingTarget?
+  @State private var failed = false
+  private var colors: ShellTheme.Colors? { (theme ?? .bundled)?.dark }
+
+  var body: some View {
+    RoamBottomSheet(colors: colors, title: "Things in here", handleID: "dismissThings", locked: false) {
+      VStack(spacing: 0) {
+        HStack {
+          Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44).shellControl(colors) }
+            .accessibilityLabel("Close Things in here")
+          Text("Things in here").font(.headline).frame(maxWidth: .infinity)
+          Color.clear.frame(width: 44, height: 44)
+        }.buttonStyle(.plain).padding(.horizontal, 16).frame(minHeight: 60)
+        ScrollView {
+          if failed { Text("Could not read things in here.") }
+          else if let rows {
+            if rows.isEmpty { Text("Nothing in here yet.").foregroundStyle(.secondary) }
+            ForEach(rows) { row in
+              if row.localKind == "board" || row.localKind == "document" {
+                Button { selected = .init(workspace: workspace, row: row) } label: { thingLabel(row) }
+              } else if let path = row.path, let base = URL(string: origin),
+                let url = URL(string: path, relativeTo: base)?.absoluteURL {
+                Link(destination: url) { thingLabel(row) }
+              }
+            }
+          } else { ProgressView() }
+        }.padding(.horizontal, 16).buttonStyle(.plain)
+      }.foregroundStyle(colors?[\.text] ?? .primary).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }.preferredColorScheme(.dark)
+      .sheet(item: $selected) { ThingViewer(target: $0, origin: origin, theme: theme, web: web) }
+      .task {
+        do { rows = try await web.thingsHere(workspace) }
+        catch { failed = !Task.isCancelled }
+      }
+  }
+
+  private func thingLabel(_ row: RoamProjectOverview.Row) -> some View {
+    HStack(spacing: 12) {
+      Image(systemName: row.icon).frame(width: 22).foregroundStyle(.secondary)
+      Text(row.name)
+      Spacer()
+      Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+    }.padding(.horizontal, 12).frame(minHeight: 52).contentShape(Rectangle())
+  }
+}
+
+struct ThingViewer: View {
+  let target: RoamThingTarget
+  let origin: String
+  let theme: ShellTheme?
+  let web: RoamWebController
+
+  var body: some View {
+    if target.row.localKind == "board" {
+      BoardSheet(target: target, origin: origin, theme: theme, web: web)
+    } else {
+      let file = RoamFile(path: target.row.name + ".md", name: target.row.name, kind: "file", machine: "", workspace: target.workspace)
+      FileViewer(file: file, colors: (theme ?? .bundled)?.dark, read: { _ in
+        let text = if BoardPreview.requested { "# Launch checklist\n\n- Review checkout\n- Test the error state" }
+          else { try await web.documentText(target.workspace, target.row.id) }
+        return .init(kind: "text", text: text, name: target.row.name)
+      }, markdown: web.fileMarkdown, quote: nil)
+    }
+  }
+}
+
+struct BoardSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  let target: RoamThingTarget
+  let origin: String
+  let theme: ShellTheme?
+  let web: RoamWebController
+  @State private var renderer = RoamWebController()
+  @State private var ready = false
+  @State private var ticket = UUID().uuidString
+  @State private var items: String?
+  @State private var canDraw = false
+  @State private var canSend = false
+  @State private var mode = "hand"
+  @State private var text = ""
+  @State private var location: [String: Double]?
+  @State private var showingText = false
+  @State private var busy = false
+  @State private var undo: [String] = []
+  @State private var notice: String?
+  @State private var sendID = UUID().uuidString
+  private var colors: ShellTheme.Colors? { (theme ?? .bundled)?.dark }
+
+  var body: some View {
+    RoamBottomSheet(colors: colors, title: "Board", handleID: "dismissBoard", locked: false) {
+      VStack(spacing: 0) {
+        header
+        ZStack {
+          (colors?[\.canvas] ?? Color(uiColor: .systemBackground))
+          RoamWebView(controller: renderer).accessibilityIdentifier("boardCanvas")
+          if items == nil && notice == nil { ProgressView() }
+        }
+        if let notice { Text(notice).font(.footnote).padding(6).accessibilityAddTraits(.updatesFrequently) }
+        toolbar
+      }.foregroundStyle(colors?[\.text] ?? .primary).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }.preferredColorScheme(.dark)
+      .task { await open() }
+      .task(id: [String(ready), items ?? ""]) {
+        guard ready, let items else { return }
+        _ = try? await renderer.boardCanvas("show", value: items, theme: theme)
+      }
+      .task(id: [String(ready), mode]) {
+        if ready { _ = try? await renderer.boardCanvas("mode", value: mode) }
+      }
+      .onDisappear {
+        let id = ticket
+        renderer.onReady = nil
+        renderer.onMessage = nil
+        web.onBoardState = nil
+        Task { _ = try? await web.board("close", id) }
+      }
+      .alert("Add text", isPresented: $showingText) {
+        TextField("Text", text: $text)
+        Button("Add") { addText() }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        Button("Cancel", role: .cancel) {}
+      }
+  }
+
+  private var header: some View {
+    HStack {
+      Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44).shellControl(colors) }
+        .accessibilityLabel("Close Board")
+      VStack(spacing: 2) {
+        Text(target.row.name).font(.headline).accessibilityAddTraits(.isHeader)
+        Text("Board").font(.caption).foregroundStyle(colors?[\.secondary] ?? .secondary)
+      }.frame(maxWidth: .infinity)
+      if let base = URL(string: origin), let path = target.row.path, let url = URL(string: path, relativeTo: base)?.absoluteURL {
+        ShareLink(item: url) {
+          Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44).shellControl(colors)
+        }.accessibilityLabel("Share board link")
+      } else { Color.clear.frame(width: 44, height: 44) }
+    }.buttonStyle(.plain).padding(.horizontal, 16).frame(minHeight: 60)
+  }
+
+  private var toolbar: some View {
+    HStack {
+      HStack(spacing: 0) {
+        tool("Hand", "hand.raised", key: "hand")
+        if canDraw {
+          tool("Pen", "pencil", key: "pen")
+          tool("Text", "textformat", key: "text")
+          Button { undoLast() } label: { toolGlyph("arrow.uturn.backward") }
+            .accessibilityLabel("Undo").disabled(undo.isEmpty || busy)
+        }
+      }.padding(.horizontal, 4).shellControl(colors)
+      Spacer()
+      if canSend {
+        ConversationSendButton(working: false, hasText: true, disabled: busy, ink: colors?[\.canvas] ?? .black,
+          fill: colors?[\.accent] ?? .accentColor, tap: sendBoard, queue: {})
+          .accessibilityHint("Send the visible board to Pi")
+      }
+    }.buttonStyle(.plain).padding(.horizontal, 16).padding(.vertical, 8)
+  }
+
+  private func tool(_ label: String, _ icon: String, key: String) -> some View {
+    Button { mode = key } label: {
+      toolGlyph(icon)
+        .foregroundStyle(mode == key ? colors?[\.accent] ?? .accentColor : colors?[\.text] ?? .primary)
+    }.accessibilityLabel(label).accessibilityAddTraits(mode == key ? .isSelected : [])
+  }
+
+  private func toolGlyph(_ icon: String) -> some View {
+    Image(systemName: icon).frame(width: 44, height: 44).contentShape(Rectangle())
+  }
+
+  private func open() async {
+    renderer.onReady = { ready = true }
+    renderer.onMessage = { event in
+      guard canDraw, let message = event.message, let object = decode(message) else { return }
+      if event.type == "board-ink" { add(object) }
+      if event.type == "board-text", let x = object["x"] as? Double, let y = object["y"] as? Double {
+        location = ["x": x, "y": y]
+        text = ""
+        showingText = true
+      }
+    }
+    renderer.loadHelper()
+    if BoardPreview.requested {
+      items = encode(BoardPreview.items)
+      canDraw = true
+      return
+    }
+    web.onBoardState = { event in
+      guard event.detail == ticket, event.origin == origin, let data = event.message,
+        let object = decode(data), let list = object["items"] else { return }
+      items = encode(list)
+      canDraw = object["canDraw"] as? Bool ?? false
+      canSend = object["canSend"] as? Bool ?? false
+      if !canDraw { mode = "hand" }
+    }
+    do { try await web.board("open", target.workspace, target.row.id, ticket) }
+    catch { if !Task.isCancelled { notice = "Could not open this board." } }
+  }
+
+  private func addText() {
+    guard let location, !text.isEmpty else { return }
+    add(["x": location["x"] ?? 0, "y": location["y"] ?? 0, "w": 180, "h": 90,
+      "body": ["kind": "text", "text": String(text.prefix(2000)), "size": 16]])
+  }
+
+  private func add(_ input: [String: Any]) {
+    guard canDraw, !busy else { return }
+    let id = UUID().uuidString
+    var item = input
+    item["id"] = id
+    item["rotation"] = 0
+    item["style"] = ["color": "ink", "stroke": "thin", "fill": "none"]
+    guard let json = encode(item) else { return }
+    act {
+      if BoardPreview.requested {
+        if let items, let rows = try JSONSerialization.jsonObject(with: Data(items.utf8)) as? [[String: Any]] {
+          self.items = encode(rows + [item])
+        }
+      } else {
+        let result = try await web.board("add", ticket, json) as? [String]
+        guard result?.contains(id) == true else { throw CocoaError(.coderInvalidValue) }
+      }
+      undo.append(id)
+    }
+  }
+
+  private func undoLast() {
+    guard canDraw, let id = undo.last, let json = encode(id, fragments: true) else { return }
+    act {
+      if BoardPreview.requested {
+        if let items, let rows = try JSONSerialization.jsonObject(with: Data(items.utf8)) as? [[String: Any]] {
+          self.items = encode(rows.filter { $0["id"] as? String != id })
+        }
+      } else { try await web.board("undo", ticket, json) }
+      undo.removeLast()
+    }
+  }
+
+  private func sendBoard() {
+    guard canSend else { return }
+    act {
+      guard let result = try await renderer.boardCanvas("region"), let region = decode(result),
+        let json = encode(["region": region, "requestId": sendID]) else { throw CocoaError(.coderInvalidValue) }
+      try await web.board("send", ticket, json)
+      sendID = UUID().uuidString
+      notice = "Sent to Pi."
+    }
+  }
+
+  private func act(_ perform: @escaping () async throws -> Void) {
+    guard !busy else { return }
+    busy = true
+    notice = nil
+    Task {
+      defer { busy = false }
+      do { try await perform() }
+      catch { notice = "Could not update this board." }
+    }
+  }
+
+  private func encode(_ value: Any, fragments: Bool = false) -> String? {
+    (try? JSONSerialization.data(withJSONObject: value, options: fragments ? .fragmentsAllowed : [])).map { String(decoding: $0, as: UTF8.self) }
+  }
+
+  private func decode(_ value: String) -> [String: Any]? {
+    (try? JSONSerialization.jsonObject(with: Data(value.utf8))) as? [String: Any]
+  }
+}
+
+enum BoardPreview {
+  static var requested: Bool {
+    #if DEBUG
+      ProcessInfo.processInfo.arguments.contains("--board-preview")
+    #else
+      false
+    #endif
+  }
+
+  static var items: [[String: Any]] {
+    func item(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ color: String, _ body: [String: Any]) -> [String: Any] {
+      ["x": x, "y": y, "w": w, "h": h, "rotation": 0, "style": ["color": color, "stroke": "medium", "fill": "none"], "body": body]
+    }
+    let boxes = [(40, 90, "Cart"), (230, 90, "Address"), (40, 260, "Done"), (230, 260, "Pay")]
+    return boxes.flatMap { x, y, label in
+      [item(x, y, 130, 70, "blue", ["kind": "rect"]), item(x + (130 - label.count * 8) / 2, y + 26, 116, 22, "ink", ["kind": "text", "text": label, "size": 16])]
+    } + [
+      item(170, 125, 60, 1, "gray", ["kind": "line", "x1": 0, "y1": 0, "x2": 1, "y2": 0, "arrow": "end"]),
+      item(295, 160, 1, 100, "gray", ["kind": "line", "x1": 0, "y1": 0, "x2": 0, "y2": 1, "arrow": "end"]),
+      item(170, 295, 60, 1, "gray", ["kind": "line", "x1": 1, "y1": 0, "x2": 0, "y2": 0, "arrow": "end"]),
+      item(187, 225, 196, 132, "red", ["kind": "ellipse"]),
+      item(191, 373, 195, 22, "red", ["kind": "text", "text": "needs an error state", "size": 16])
+    ]
   }
 }

@@ -103,14 +103,15 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
   #if DEBUG
     func loadPreview() {
       guard let url = Bundle.main.resourceURL else { return }
-      let visual = ProcessInfo.processInfo.arguments.contains("--design-preview")
+      let visual = SubagentsPreview.requested || ChangesPreview.views || ProcessInfo.processInfo.arguments.contains("--design-preview")
       let creation = ProcessInfo.processInfo.arguments.contains("--creation-preview")
       let queue = visual && ProcessInfo.processInfo.arguments.contains("--queue-preview")
       let slowInput = ProcessInfo.processInfo.arguments.contains("--slow-input-preview")
       let failedDetail = ProcessInfo.processInfo.arguments.contains("--fail-detail-write")
       let mentions = ProcessInfo.processInfo.arguments.contains("--mention-preview")
       let failedProject = ProcessInfo.processInfo.arguments.contains("--fail-project-create")
-      let flags = [visual ? "data-design-preview" : "", creation ? "data-creation-preview" : "", queue ? "data-queue-preview" : "", slowInput ? "data-slow-input-preview" : "", failedDetail ? "data-fail-detail-write" : "", mentions ? "data-mention-preview" : ""]
+      let view = SubagentsPreview.requested ? "data-views-preview=\"subagents\"" : ChangesPreview.views ? "data-views-preview=\"\(ChangesPreview.running ? "running" : ChangesPreview.shelf ? "shelf" : "review")\"" : ""
+      let flags = [visual ? "data-design-preview" : "", creation ? "data-creation-preview" : "", queue ? "data-queue-preview" : "", slowInput ? "data-slow-input-preview" : "", failedDetail ? "data-fail-detail-write" : "", mentions ? "data-mention-preview" : "", view]
         .filter { !$0.isEmpty }.joined(separator: " ")
       let htmlTag = "<html lang=\"en\" \(flags)>"
       loadDocument(script: "preview", base: url, htmlTag: failedProject ? "<html lang=\"en\" \(flags) data-fail-project-create>" : htmlTag)
@@ -253,7 +254,7 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
   }
 
   func watchModels(_ target: ModelTarget, request: String, recent: [ModelReference]) async throws {
-    try await webView.callAsyncJavaScript(
+    _ = try await webView.callAsyncJavaScript(
       "window.roam.watchModels(workspace, agents, request, recent)",
       arguments: ["workspace": target.workspace, "agents": target.agents, "request": request,
         "recent": recent.map { ["provider": $0.provider, "model": $0.model] }], in: nil, contentWorld: .page)
@@ -326,6 +327,60 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     try await call("scrollToBottom", arguments: [])
   }
 
+  func changes(_ session: String, _ conversation: String, _ command: String, _ value: String) async throws -> ChangesResponse {
+    let response = try await call("changes", arguments: [session, conversation, command, value])
+    return try JSONDecoder().decode(ChangesResponse.self, from: JSONSerialization.data(withJSONObject: response ?? NSNull(), options: .fragmentsAllowed))
+  }
+
+  func files(_ command: String, _ a: String, _ b: String, _ c: String) async throws -> RoamFilesResponse {
+    let response = try await call("files", arguments: [command, a, b, c])
+    return try JSONDecoder().decode(RoamFilesResponse.self, from: JSONSerialization.data(withJSONObject: response ?? NSNull(), options: .fragmentsAllowed))
+  }
+
+  func fileMarkdown(_ text: String) async throws -> String {
+    try await call("fileMarkdown", arguments: [text]) as? String ?? ""
+  }
+
+  func watchHelpers(session: String, mode: String, selected: String, request: String) async throws {
+    try await call("watchHelpers", arguments: [session, mode, selected, request])
+  }
+
+  func helperAction(session: String, key: String, command: String, text: String = "") async throws {
+    try await call("helperAction", arguments: [session, key, command, text])
+  }
+
+  func loadHelper() {
+    if let base = Bundle.main.resourceURL { loadDocument(script: "app", base: base) }
+  }
+
+  func renderHelper(_ json: String, theme: ShellTheme?) async throws {
+    let style = try theme.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) } ?? ""
+    try await call("renderHelper", arguments: [json, style])
+  }
+
+  var onBoardState: ((RoamEvent) -> Void)?
+
+  func thingsHere(_ workspace: String) async throws -> [RoamProjectOverview.Row] {
+    let response = try await call("thingsHere", arguments: [workspace])
+    let data = try JSONSerialization.data(withJSONObject: response ?? [])
+    return try JSONDecoder().decode([RoamProjectOverview.Row].self, from: data)
+  }
+
+  func documentText(_ workspace: String, _ id: String) async throws -> String {
+    try await call("documentText", arguments: [workspace, id]) as? String ?? ""
+  }
+
+  @discardableResult
+  func board(_ command: String, _ a: String, _ b: String = "", _ c: String = "") async throws -> Any? {
+    try await call("board", arguments: [command, a, b, c])
+  }
+
+  @discardableResult
+  func boardCanvas(_ command: String, value: String = "", theme: ShellTheme? = nil) async throws -> String? {
+    let style = try theme.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) } ?? ""
+    return try await call("boardCanvas", arguments: [command, value, style]) as? String
+  }
+
   @discardableResult
   private func call(_ method: String, arguments: [String]) async throws -> Any? {
     let arguments = try arguments.map { try String(decoding: JSONEncoder().encode($0), as: UTF8.self) }
@@ -355,6 +410,7 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
       if event.type == "preview-pulse", webView.window == nil { return }
     #endif
     if event.type == "ready" { onReady?() }
+    if event.type == "board-state" { onBoardState?(event); return }
     onMessage?(event)
   }
 }
