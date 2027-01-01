@@ -44,11 +44,27 @@ describe("one main pane with the views at its side", () => {
     const arrangement = arrange(
       panes,
       activated,
-      files.pane,
+      steps.pane,
       files.pane,
       "open",
     );
     assert.equal(arrangement?.shown, steps);
+  });
+
+  it("shows the pane a split open made active, not an older group's", () => {
+    const tree = openPane(
+      openPane(paneTree([chat.pane]), steps.pane, chat.pane),
+      files.pane,
+      steps.pane,
+    );
+    const arrangement = arrange(
+      panes,
+      activatePane(tree, files.pane),
+      files.pane,
+      steps.pane,
+      "open",
+    );
+    assert.equal(arrangement?.shown, files);
   });
 
   it("keeps showing what the open answered when nothing else moves", () => {

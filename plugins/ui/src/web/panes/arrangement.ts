@@ -31,7 +31,7 @@ export function arrange<P extends Placed>(
     .filter((pane) => pane !== null);
   const candidates =
     intent === "open"
-      ? [...active, focused, previous, views.at(-1)?.pane]
+      ? [focused, ...[...active].toReversed(), previous, views.at(-1)?.pane]
       : intent === "focus"
         ? [focused, previous, ...active, views.at(-1)?.pane]
         : [previous, focused, ...active, views.at(-1)?.pane];
