@@ -38,15 +38,38 @@ describe("one main pane with the views at its side", () => {
     assert.equal(arrangement?.shown, files);
   });
 
-  it("shows a view activated by the add menu before the route catches up", () => {
+  it("shows the view the add menu opened, whatever the focus was", () => {
     const shared = paneTree([chat.pane, files.pane, steps.pane]);
     const activated = activatePane(shared, steps.pane);
-    const arrangement = arrange(panes, activated, files.pane, files.pane);
+    const arrangement = arrange(
+      panes,
+      activated,
+      files.pane,
+      files.pane,
+      "open",
+    );
     assert.equal(arrangement?.shown, steps);
   });
 
+  it("keeps showing what the open answered when nothing else moves", () => {
+    const shared = paneTree([chat.pane, files.pane, steps.pane]);
+    const activated = activatePane(shared, steps.pane);
+    const once = arrange(panes, activated, files.pane, files.pane, "open");
+    const twice = arrange(
+      panes,
+      activated,
+      files.pane,
+      once?.shown?.pane,
+      undefined,
+    );
+    assert.equal(twice?.shown, once?.shown);
+  });
+
   it("shows the focused view", () => {
-    assert.equal(arrange(panes, beside, files.pane, steps.pane)?.shown, files);
+    assert.equal(
+      arrange(panes, beside, files.pane, steps.pane, "focus")?.shown,
+      files,
+    );
   });
 
   it("keeps the last view while the chat has the focus", () => {

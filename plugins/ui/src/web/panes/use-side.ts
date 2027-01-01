@@ -1,7 +1,8 @@
 import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import type {
-  PaneId,
-  PaneLayoutProps,
+import {
+  groupsOf,
+  type PaneId,
+  type PaneLayoutProps,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { useEffect, useRef, useState } from "react";
 import { arrange } from "./arrangement.ts";
@@ -33,9 +34,25 @@ export function useSide({
   const [wanted, setWanted] = usePageSlot(SideOpen);
   const [openEmpty, setOpenEmpty] = useState<boolean>();
   const [previous, setPrevious] = useState<PaneId>();
-  const arrangement = arrange(panes, tree, focused, previous);
+  const lastActive = useRef<string | undefined>(undefined);
+  const lastFocused = useRef<PaneId | undefined>(undefined);
+  const active = groupsOf(tree)
+    .map((group) => group.active)
+    .filter((pane) => pane !== null)
+    .join("|");
+  const intent =
+    lastActive.current === undefined
+      ? undefined
+      : active !== lastActive.current
+        ? ("open" as const)
+        : focused !== lastFocused.current && focused !== undefined
+          ? ("focus" as const)
+          : undefined;
+  const arrangement = arrange(panes, tree, focused, previous, intent);
   const shown = arrangement?.shown?.pane;
   if (shown !== previous) setPrevious(shown);
+  lastActive.current = active;
+  lastFocused.current = focused;
   const main = arrangement?.main.pane;
   const views = arrangement?.views.length ?? 0;
   const focusedView = focused === main ? undefined : focused;
