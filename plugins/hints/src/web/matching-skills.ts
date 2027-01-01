@@ -16,7 +16,7 @@ export function matchingSkills(
     const byDescription = rankLabel(query, skill.description);
     const score = Math.max(
       rankLabel(query, skill.name),
-      byDescription >= DESCRIPTION_MIN ? byDescription : 0,
+      byDescription >= DESCRIPTION_MIN ? byDescription / 2 : 0,
     );
     if (score <= 0) continue;
     found.push({

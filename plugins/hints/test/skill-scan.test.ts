@@ -288,6 +288,17 @@ describe("ranking a query against the skills", () => {
     assert.equal(items[0]?.hint, "[personal] Cut a release: bump the version.");
   });
 
+  it("ranks a part of a name above the start of a description", () => {
+    const items = matchingSkills(
+      [skill("biome", "Writes lint plugins."), skill("rewriting", "d")],
+      "writ",
+    );
+    assert.deepEqual(
+      items.map(({ label }) => label),
+      ["rewriting", "biome"],
+    );
+  });
+
   it("leaves out a description that only holds the query's letters in order", () => {
     assert.deepEqual(
       matchingSkills([skill("ship", "Cut a release")], "crl"),
