@@ -4,6 +4,7 @@ import type {
   QueuedMessage,
   QueueSource,
 } from "./conversation-input.ts";
+import type { InboxRow, InboxState } from "./inbox.ts";
 import type { ProjectOverview } from "./project-overview.ts";
 import type { PushPreferences, PushRegistration, PushState } from "./push.ts";
 import type { RowMutation, readRowActions } from "./row-actions.ts";
@@ -29,6 +30,8 @@ export type ProjectItem = {
   sessions: SessionItem[];
 };
 
+export type InboxReply = "sent" | "closed" | { error: string };
+
 export type RoamEvent = {
   type:
     | "error"
@@ -42,6 +45,7 @@ export type RoamEvent = {
     | "transcript"
     | "theme"
     | "push"
+    | "inbox"
     | "preview-pulse"
     | "queue-action"
     | "session-mention"
@@ -51,6 +55,7 @@ export type RoamEvent = {
     | "scroll";
   theme?: ShellTheme;
   push?: PushState;
+  inbox?: InboxState;
   message?: string;
   session?: string;
   conversation?: string;
@@ -77,6 +82,11 @@ export type RoamCommands = {
     session: string,
     device?: string,
   ) => Promise<void>;
+  refreshInbox?: () => Promise<void>;
+  answerInboxRequest?: (id: string, text: string) => Promise<InboxReply>;
+  declineInboxRequest?: (id: string) => Promise<InboxReply>;
+  waitingInboxRequest?: (id: string) => Promise<InboxRow | null>;
+  moreInboxHistory?: () => Promise<void>;
   registerDevice?: (registration: PushRegistration) => Promise<unknown>;
   setPushPreferences?: (preferences: PushPreferences) => Promise<unknown>;
   unregisterDevice?: () => Promise<unknown>;

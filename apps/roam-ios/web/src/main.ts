@@ -37,6 +37,7 @@ import {
 } from "./conversation-input.ts";
 import { requireElement } from "./dom.ts";
 import type { RoamEvent } from "./events.ts";
+import { respondToInboxRequest, watchInbox } from "./inbox.ts";
 import { makeSession, readProject } from "./project-overview.ts";
 import { watchPush } from "./push.ts";
 import { queueView } from "./queue-view.ts";
@@ -82,6 +83,7 @@ function loadParent(client: Client, parentId: WorkspaceId) {
 
 let parent: Parent | undefined;
 let sessionBrowser: ReturnType<typeof browseSessions> | undefined;
+let inbox: ReturnType<typeof watchInbox> | undefined;
 let refreshingSessions: typeof sessionBrowser;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let previousSessions = "";
@@ -434,6 +436,13 @@ async function submit(
   await sendInput(write, text, delivery, context, mentions);
 }
 
+function stopInbox() {
+  void inbox?.stop().catch(() => undefined);
+  inbox = undefined;
+}
+
+window.addEventListener("pagehide", stopInbox);
+
 async function connect(
   origin: string,
   token: string,
@@ -441,6 +450,7 @@ async function connect(
   device: string,
   key = ROOT_MAIN,
 ): Promise<void> {
+  stopInbox();
   push?.stop();
   push = undefined;
   const generation = ++connectionGeneration;
@@ -472,6 +482,7 @@ async function connect(
   });
   socket.addEventListener("close", () => {
     if (generation !== connectionGeneration) return;
+    stopInbox();
     push?.stop();
     push = undefined;
     online = false;
@@ -509,7 +520,17 @@ async function connect(
   push = watchPush(client, device, (state) => {
     send({ type: "push", origin: secureOrigin, push: state });
   });
-  sessionBrowser = browseSessions(client);
+  let waiting = new Set<string>();
+  const browser = browseSessions(client, (session) => waiting.has(session));
+  sessionBrowser = browser;
+  inbox = watchInbox(client, (state) => {
+    if (generation !== connectionGeneration) return;
+    waiting = new Set(
+      state.waiting.flatMap((row) => (row.session ? [row.session] : [])),
+    );
+    void browser.invalidate();
+    send({ type: "inbox", origin: secureOrigin, inbox: state });
+  });
   const themePreferences = watchTheme(client, (theme) => {
     if (generation !== connectionGeneration) return;
     applyTheme(theme);
@@ -550,7 +571,39 @@ async function connect(
   }, 500);
 }
 
+async function respondInInbox(
+  id: string,
+  response: Parameters<typeof respondToInboxRequest>[2],
+) {
+  if (!online || !client)
+    return { error: "Inbox is offline. Reconnect and try again." };
+  const current = inbox;
+  try {
+    return await respondToInboxRequest(client, id, response);
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error ? error.message : "Could not reach the request.",
+    };
+  } finally {
+    await current?.refresh();
+  }
+}
+
 window.roam = {
+  answerInboxRequest: (id, text) =>
+    respondInInbox(id, { kind: "answer", text }),
+  declineInboxRequest: (id) => respondInInbox(id, { kind: "decline" }),
+  waitingInboxRequest: async (id) => {
+    const row = await inbox?.waitingRequest(id);
+    return row ?? null;
+  },
+  moreInboxHistory: async () => {
+    await inbox?.moreHistory();
+  },
+  refreshInbox: async () => {
+    await inbox?.refresh();
+  },
   registerDevice: async (registration) => pushCommands().register(registration),
   setPushPreferences: async (preferences) =>
     pushCommands().setPreferences(preferences),

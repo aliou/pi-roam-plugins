@@ -227,7 +227,7 @@ struct RoamRowInteraction: ViewModifier {
   }
 }
 
-private struct RowSwipe: UIGestureRecognizerRepresentable {
+struct RowSwipe: UIGestureRecognizerRepresentable {
   let enabled: Bool
   let reveal: (Bool) -> Void
 

@@ -19,7 +19,12 @@ import {
 
 it("strips a catalog suffix independently of the Roam provider name", () => {
   assert.equal(
-    shortModelName("GLM-5.3-Flash · Neuralwatt", "neuralwatt"),
+    shortModelName(
+      "GLM-5.3-Flash · Neuralwatt",
+      "neuralwatt/glm-5.3-flash",
+      "gateway",
+      "Gateway",
+    ),
     "GLM-5.3-Flash",
   );
   assert.equal(shortModelName("GLM-5.3-Flash"), "GLM-5.3-Flash");
@@ -27,11 +32,11 @@ it("strips a catalog suffix independently of the Roam provider name", () => {
 
 it("keeps middle dots that belong to the model name", () => {
   assert.equal(
-    shortModelName("Flash · Experimental", "northwind"),
+    shortModelName("Flash · Experimental", "flash", "northwind"),
     "Flash · Experimental",
   );
   assert.equal(
-    shortModelName("Flash · Experimental · NORTHWIND", "northwind"),
+    shortModelName("Flash · Experimental · NORTHWIND", "flash", "northwind"),
     "Flash · Experimental",
   );
 });

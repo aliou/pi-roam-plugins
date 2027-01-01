@@ -4,7 +4,6 @@ import {
   checkValue,
   isChordError,
   PI_WORKSPACE,
-  RequestInbox,
   SelectionList,
   sessionOf,
   Workspace,
@@ -50,7 +49,10 @@ export function sessionAttention(
   return "none";
 }
 
-export function browseSessions(client: Client) {
+export function browseSessions(
+  client: Client,
+  needsAnswer = (_session: string) => false,
+) {
   let dirty = true;
   const invalidate = async () => {
     dirty = true;
@@ -85,54 +87,17 @@ export function browseSessions(client: Client) {
       return;
     return selection("pi.coding.pinned-sessions").catch(() => undefined);
   });
-  const inbox = client
-    .get(RequestInbox, {}, context)
-    .then(async (held) => {
-      const watch = await held.revision.watch(context);
-      watch.start(invalidate);
-      return held;
-    })
-    .catch(() => undefined);
   const children = new Map<WorkspaceId, ReturnType<typeof workspace>>();
-  let requests = new Set<string>();
-  let revision: unknown = Symbol();
   let seen = new Map<string, SessionSummary["answeredAt"]>();
 
   async function snapshot(): Promise<RoamEvent | undefined> {
     if (!dirty) return;
     dirty = false;
-    const [main, recent, pinned, requestInbox] = await Promise.all([
-      root,
-      recents,
-      pins,
-      inbox,
-    ]);
+    const [main, recent, pinned] = await Promise.all([root, recents, pins]);
     while (pinned?.list.value.moreAfter) {
       const length = pinned.list.value.rows.length;
       await pinned.more(context);
       if (pinned.list.value.rows.length <= length) break;
-    }
-    if (requestInbox && requestInbox.revision.value !== revision) {
-      const observed = requestInbox.revision.value;
-      const pending = new Set<string>();
-      try {
-        let page = await requestInbox.actionablePage({ limit: 100 }, context);
-        for (;;) {
-          for (const row of page.rows) {
-            if (row.canAnswer && row.outcome === null && row.conversation)
-              pending.add(row.conversation.session);
-          }
-          if (page.next === undefined) break;
-          page = await requestInbox.actionablePage(
-            { limit: 100, after: page.next },
-            context,
-          );
-        }
-        requests = pending;
-      } catch {
-        requests = new Set();
-      }
-      revision = observed;
     }
     const rows = main.held.children.value.rows;
     const pinnedProjects = new Map(
@@ -187,7 +152,7 @@ export function browseSessions(client: Client) {
         name,
         working: summary?.run === "busy",
         touchedAt: facts.touchedAt,
-        attention: sessionAttention(facts, requests.has(session)),
+        attention: sessionAttention(facts, needsAnswer(session)),
         project,
         actionVersion: JSON.stringify([
           summary?.answeredAt,

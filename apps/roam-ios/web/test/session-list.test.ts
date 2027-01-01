@@ -1,19 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as context,
   MyMarks,
   PI_WORKSPACE,
+  Question,
+  Request,
+  SessionRequestWrites,
+  sessionOf,
   Workspace,
+  withAbortSignal,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { raiseAsServer, Things } from "@earendil-works/pi-roam/v1/server";
 import { ReadAt, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
+import {
+  ids,
+  owner,
+  person,
+  ROOT_CONVERSATION,
+  testServer,
+} from "@earendil-works/pi-roam/v1/testing";
+import { AskElevation } from "@earendil-works/pi-roam/v1/worker";
+import {
+  type InboxState,
+  respondToInboxRequest,
+  watchInbox,
+} from "../src/inbox.ts";
 import { makeSession, readProject } from "../src/project-overview.ts";
 import { mutateRow } from "../src/row-actions.ts";
 import { browseSessions, sessionAttention } from "../src/session-list.ts";
@@ -21,6 +40,229 @@ import { browseSessions, sessionAttention } from "../src/session-list.ts";
 const facts = (run: string, busy: number, read = 10) => ({
   summary: { run, busy, answeredAt: 20, main: "1" },
   marks: { [ReadAt.name]: read },
+});
+
+test("the Inbox reads beyond the first page of waiting and history", {
+  timeout: 20_000,
+}, async (t) => {
+  const server = await testServer({ bases: "installed" }, context);
+  t.after(() => server.close(context));
+  const identity = await owner(server, context);
+  const client = await server.client(identity, context);
+  const workspace = await makeSession(client, PI_WORKSPACE, context);
+  const raise = (label: string) =>
+    server.host.root(async (ctx) => {
+      const things = await ctx.get(Things, {});
+      return raiseAsServer(
+        things,
+        Question,
+        {
+          workspace,
+          input: { question: label },
+          why: "Review the changes.",
+          by: { kind: "plugin", plugin: ids.plugin("test.inbox") },
+        },
+        ctx,
+      );
+    }, context);
+  for (let i = 0; i < 101; i++) {
+    await raise(`Waiting ${i}`);
+    const { request } = await raise(`History ${i}`);
+    const held = await client.get(Request, { request }, context);
+    const respond = withTicks(held, "respond");
+    assert.ok(respond);
+    await respond.decline({}, context);
+    held.release();
+  }
+  let state: InboxState | undefined;
+  const inbox = watchInbox(client, (next) => {
+    state = next;
+  });
+  t.after(async () => {
+    await inbox.stop();
+    await client.close(context);
+  });
+  await inbox.refresh();
+  assert.equal(state?.status, "ready");
+  assert.equal(state.waiting.length, 101);
+  assert.equal(state.history.length, 25);
+  assert.equal(state.moreHistory, true);
+  await inbox.moreHistory();
+  assert.equal(state.history.length, 101);
+  assert.equal(state.waiting.at(-1)?.text, "Waiting 0");
+  assert.equal(state.waiting.at(-1)?.session, undefined);
+  assert.equal(state.history.at(-1)?.text, "History 0");
+});
+
+test("the request Inbox supplies waiting rows and session marks, then follows answers from another client", {
+  timeout: 20_000,
+}, async (t) => {
+  const server = await testServer({ bases: "installed" }, context);
+  t.after(() => server.close(context));
+  const identity = await owner(server, context);
+  const client = await server.client(identity, context);
+  const other = await server.client(identity, context);
+  const workspace = await makeSession(client, PI_WORKSPACE, context);
+  const session = sessionOf(workspace);
+  const raise = (
+    invocation: string,
+    type: string,
+    input: { question?: string; choices?: string[] },
+  ) =>
+    server.host.root(
+      async (ctx) => {
+        const writes = await ctx.get(SessionRequestWrites, { session });
+        return writes.raise(
+          {
+            type,
+            input,
+            why: "Review the changes.",
+            invocation,
+            origin: {
+              conversation: ROOT_CONVERSATION,
+              toolCall: `ask-${invocation}`,
+            },
+          },
+          ctx,
+        );
+      },
+      context,
+      { principal: { kind: "worker", session } },
+    );
+  const choices = await raise("1", Question.name, {
+    question: "Which label?",
+    choices: ["Save", "Done"],
+  });
+  const written = await raise("2", Question.name, {
+    question: "What changed?",
+  });
+  const access = await raise("3", AskElevation.name, {});
+
+  let state: InboxState | undefined;
+  const browser = browseSessions(
+    client,
+    (id) => state?.waiting.some((row) => row.session === id) === true,
+  );
+  const inbox = watchInbox(client, (next) => {
+    state = next;
+    void browser.invalidate();
+  });
+  t.after(async () => {
+    await inbox.stop();
+    await Promise.all([client.close(context), other.close(context)]);
+  });
+
+  await inbox.refresh();
+  assert.equal(state?.status, "ready");
+  assert.equal(state.waiting.length, 3);
+  const choice = state.waiting.find((row) => row.id === choices.request);
+  assert.equal(choice?.session, session);
+  assert.equal(choice?.conversation, ROOT_CONVERSATION);
+  assert.equal(
+    choice?.webPath,
+    `/at/w/${encodeURIComponent(workspace)}/-/~inbox/${encodeURIComponent(choices.request)}?app=pi.coding.app`,
+  );
+  assert.equal(choice?.text, "Which label?");
+  assert.deepEqual(choice?.choices, ["Save", "Done"]);
+  assert.equal(choice?.written, false);
+  assert.equal(choice?.canAnswer, true);
+  assert.equal(
+    state.waiting.find((row) => row.id === written.request)?.written,
+    true,
+  );
+  const writtenLimit = state.waiting.find(
+    (row) => row.id === written.request,
+  )?.answerLimit;
+  assert.equal(writtenLimit, 4000);
+  const role = state.waiting.find((row) => row.id === access.request);
+  assert.equal(role?.kind, AskElevation.name);
+  assert.equal(role?.canAnswer, false);
+  const before = await browser.snapshot();
+  assert.equal(
+    before?.sessions?.find((row) => row.id === session)?.attention,
+    "needs-you",
+  );
+
+  const cancelled = withAbortSignal(AbortSignal.abort(), context);
+  await assert.rejects(() =>
+    respondToInboxRequest(
+      client,
+      access.request,
+      { kind: "decline" },
+      cancelled,
+    ),
+  );
+  const accessHold = await other.get(
+    Request,
+    { request: access.request },
+    context,
+  );
+  const view = withTicks(accessHold, "view");
+  assert.ok(view);
+  const stillOpen = await view.read({}, context);
+  assert.equal(stillOpen.outcome, null);
+  const pendingRequest = await inbox.waitingRequest(access.request);
+  assert.notEqual(pendingRequest, null);
+
+  await assert.rejects(() =>
+    respondToInboxRequest(client, choices.request, {
+      kind: "answer",
+      text: "Not offered",
+    }),
+  );
+  await assert.rejects(() =>
+    respondToInboxRequest(client, written.request, {
+      kind: "answer",
+      text: "x".repeat(writtenLimit + 1),
+    }),
+  );
+  const reply = await respondToInboxRequest(other, choices.request, {
+    kind: "answer",
+    text: "Save",
+  });
+  assert.equal(reply, "sent");
+  const stale = await respondToInboxRequest(client, choices.request, {
+    kind: "answer",
+    text: "Done",
+  });
+  assert.equal(stale, "closed");
+  const settledRequest = await inbox.waitingRequest(choices.request);
+  assert.equal(settledRequest, null);
+  const typed = await respondToInboxRequest(client, written.request, {
+    kind: "answer",
+    text: "The label changed.",
+  });
+  assert.equal(typed, "sent");
+  const declined = await respondToInboxRequest(client, access.request, {
+    kind: "decline",
+  });
+  assert.equal(declined, "sent");
+  const duplicate = await respondToInboxRequest(client, access.request, {
+    kind: "decline",
+  });
+  assert.equal(duplicate, "closed");
+  for (let tries = 0; state.history.length < 3 && tries < 100; tries++)
+    await delay(20);
+  assert.deepEqual(state.waiting, []);
+  assert.equal(state.history.length, 3);
+  const resolved = state.history.find((row) => row.id === choices.request);
+  assert.equal(resolved?.answerText, "Save");
+  assert.equal(resolved?.youAnswered, true);
+  assert.equal(resolved?.outcome, "resolved");
+  assert.ok(resolved.closedAt && resolved.closedAt >= resolved.raisedAt);
+  assert.equal(
+    state.history.find((row) => row.id === access.request)?.youDeclined,
+    true,
+  );
+  assert.equal(
+    state.history.find((row) => row.id === written.request)?.answerText,
+    "The label changed.",
+  );
+  const after = await browser.snapshot();
+  assert.equal(
+    after?.sessions?.find((row) => row.id === session)?.attention,
+    "none",
+  );
 });
 
 test("rows show pending requests ahead of run status and read marks", () => {

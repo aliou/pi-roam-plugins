@@ -15,11 +15,16 @@ const MODEL = ["model"] as const;
 
 export function shortModelName(
   name: string,
+  model = "",
   ...providerNames: string[]
 ): string {
   const at = name.lastIndexOf(" · ");
   const suffix = name.slice(at + 3).toLowerCase();
-  return at > 0 && providerNames.some((part) => part.toLowerCase() === suffix)
+  const slash = model.indexOf("/");
+  const namespace = slash > 0 ? model.slice(0, slash).toLowerCase() : undefined;
+  return at > 0 &&
+    (namespace === suffix ||
+      providerNames.some((part) => part.toLowerCase() === suffix))
     ? name.slice(0, at)
     : name;
 }
@@ -37,6 +42,7 @@ function ModelReader({ place, report }: { place: Place; report: Report }) {
     listed && provider
       ? shortModelName(
           listed.name,
+          listed.model,
           provider.provider,
           provider.name,
           provider.providerName,

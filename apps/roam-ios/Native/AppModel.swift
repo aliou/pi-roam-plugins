@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 struct RoamSession: Codable, Hashable, Identifiable {
   let id: String
@@ -56,6 +57,7 @@ struct RoamEvent: Decodable {
   let entries: [RoamTranscriptEntry]?
   let theme: ShellTheme?
   var push: PushState? = nil
+  var inbox: InboxState? = nil
   var detail: String? = nil
   var queued: [RoamQueuedMessage]? = nil
   var queueItem: Int? = nil
@@ -85,6 +87,8 @@ final class AppModel {
       restoreDraft()
     }
   }
+  var inbox = InboxState(status: .loading)
+  let inboxInteraction = InboxInteraction()
   var sessions: [RoamSession] = []
   var pinned: [RoamSession] = []
   var projects: [RoamProject] = []
@@ -122,6 +126,11 @@ final class AppModel {
 
     func attachPreview(to web: RoamWebController) {
       if Notifications.previewRequested { notifications.loadPreview() }
+      inbox = InboxState.previewRequested ? .preview : InboxState(status: .offline)
+      if let row = inbox.waiting.first(where: { $0.id == InboxState.previewSheet }) {
+        if row.written == true { inboxInteraction.drafts[row.id] = "300 seconds for now. Raise it to an hour once the move has settled." }
+        inboxInteraction.open(row)
+      }
       self.web = web
       web.onQuoteSelection = { [weak self] text in self?.quote(text) }
       web.onMessage = { [weak self] event in
@@ -367,6 +376,136 @@ final class AppModel {
     await run { try await self.web?.showConversation(session) }
   }
 
+  func moreInboxHistory() async {
+    guard hasToken, !signingOut, !changingServer, let web else { return }
+    try? await web.moreInboxHistory()
+  }
+
+  func refreshInbox() async {
+    guard hasToken, !signingOut, !changingServer, let web else { return }
+    try? await web.refreshInbox()
+  }
+
+  func answerInbox(_ row: InboxRow, text: String) async {
+    let interaction = inboxInteraction
+    guard interaction.selected?.id == row.id, !interaction.sending, !interaction.settledElsewhere, row.canAnswer else { return }
+    let generation = authenticationGeneration
+    interaction.sending = true
+    interaction.issue = nil
+    if row.choices != nil { interaction.selectedChoice = text }
+    defer { if generation == authenticationGeneration { interaction.sending = false } }
+    do {
+      let sent = try await sendInboxAnswer(row, text: text)
+      guard generation == authenticationGeneration, interaction.selected?.id == row.id else { return }
+      if sent {
+        interaction.drafts.removeValue(forKey: row.id)
+        interaction.selected = nil
+      } else {
+        interaction.markSettled(inbox.history.first(where: { $0.id == row.id }))
+      }
+    } catch {
+      guard generation == authenticationGeneration, interaction.selected?.id == row.id else { return }
+      interaction.issue = "Answer not sent. \(error.localizedDescription)"
+    }
+  }
+
+  private func sendInboxAnswer(_ row: InboxRow, text: String) async throws -> Bool {
+    #if DEBUG
+      if InboxState.previewRequested {
+        if ProcessInfo.processInfo.arguments.contains("--inbox-fail-answer") {
+          throw NSError(domain: "Inbox", code: 1, userInfo: [NSLocalizedDescriptionKey: "The connection was lost."])
+        }
+        var closed = row
+        closed.outcome = "resolved"
+        closed.youAnswered = true
+        closed.answerText = text
+        closed.previewTime = "now"
+        inbox.waiting.removeAll { $0.id == row.id }
+        inbox.history.insert(closed, at: 0)
+        return true
+      }
+    #endif
+    guard hasToken, !signingOut, !changingServer, status == "Connected", let web else { throw URLError(.notConnectedToInternet) }
+    return try await web.answerInboxRequest(row.id, text: text)
+  }
+
+  func scheduleInboxDecline(_ row: InboxRow) {
+    let interaction = inboxInteraction
+    guard row.canDecline == true, interaction.pendingDecline == nil, !signingOut, !changingServer else { return }
+    let pending = InboxInteraction.Decline(row: row)
+    interaction.pendingDecline = pending
+    interaction.selected = nil
+    interaction.declineTimer = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(5)) } catch { return }
+      guard let self, inboxInteraction.pendingDecline?.token == pending.token else { return }
+      flushInboxDecline()
+    }
+  }
+
+  func undoInboxDecline() {
+    guard inboxInteraction.pendingDecline?.phase == .undo else { return }
+    inboxInteraction.declineTimer?.cancel()
+    inboxInteraction.pendingDecline = nil
+  }
+
+  func flushInboxDecline(retry: Bool = false) {
+    let interaction = inboxInteraction
+    guard let pending = interaction.pendingDecline, !signingOut, !changingServer,
+      pending.phase == .undo || (retry && pending.phase == .retry) else { return }
+    interaction.declineTimer?.cancel()
+    interaction.pendingDecline?.phase = .sending
+    let generation = authenticationGeneration
+    Task {
+      let background = UIApplication.shared.beginBackgroundTask(withName: "Decline inbox request")
+      defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
+      do {
+        try await sendInboxDecline(pending.row)
+        guard generation == authenticationGeneration, interaction.pendingDecline?.token == pending.token else { return }
+        interaction.pendingDecline = nil
+      } catch {
+        guard generation == authenticationGeneration, interaction.pendingDecline?.token == pending.token else { return }
+        interaction.pendingDecline?.phase = .retry
+        interaction.pendingDecline?.notice = status == "Connected"
+          ? "Decline not confirmed. \(error.localizedDescription)"
+          : "Inbox is offline. The decline is still waiting to send."
+      }
+    }
+  }
+
+  private func sendInboxDecline(_ row: InboxRow) async throws {
+    #if DEBUG
+      if InboxState.previewRequested {
+        var closed = row
+        closed.outcome = "declined"
+        closed.youDeclined = true
+        closed.canDecline = false
+        closed.previewTime = "now"
+        inbox.waiting.removeAll { $0.id == row.id }
+        inbox.history.insert(closed, at: 0)
+        return
+      }
+    #endif
+    guard hasToken, !signingOut, !changingServer, status == "Connected", let web else { throw URLError(.notConnectedToInternet) }
+    try await web.declineInboxRequest(row.id)
+  }
+
+  func openInboxSession(_ row: InboxRow) async -> String? {
+    guard let session = row.session else { return nil }
+    clearMentionTrail()
+    return await openMention(session, conversation: row.conversation ?? "")
+  }
+
+  func notificationRequest(_ tap: PushTap) async -> InboxRow? {
+    guard let id = tap.payload.request, notifications.allows(tap) else { return nil }
+    #if DEBUG
+      if InboxState.previewRequested { return inbox.waiting.first(where: { $0.id == id }) }
+    #endif
+    let active = authenticationGeneration
+    guard let web, let row = try? await web.waitingInboxRequest(id),
+      active == authenticationGeneration, notifications.allows(tap) else { return nil }
+    return row
+  }
+
   func openNotification(_ tap: PushTap) async -> Bool {
     let active = authenticationGeneration
     guard notifications.allows(tap), let web else { return false }
@@ -445,6 +584,7 @@ final class AppModel {
   }
 
   private func switchOrigin(to normalized: String) {
+    inboxInteraction.reset()
     clearSessionLists()
     origin = normalized
     theme = ShellTheme.saved(for: origin)
@@ -475,6 +615,8 @@ final class AppModel {
 
   func signOut() {
     guard !signingOut, !changingServer else { return }
+    inboxInteraction.reset()
+    inbox = InboxState(status: .loading)
     authenticationGeneration += 1
     signingOut = true
     let ending = token
@@ -513,6 +655,7 @@ final class AppModel {
   }
 
   private func clearSessionLists() {
+    inbox = InboxState(status: .loading)
     notifications.reset()
     sessions = []
     pinned = []
@@ -560,6 +703,7 @@ final class AppModel {
       status = "Connected"
       error = nil
       if hasToken, event.origin == origin { notifications.setConnected() }
+      if hasToken, event.origin == origin, inboxInteraction.pendingDecline?.phase == .retry { flushInboxDecline(retry: true) }
     case "theme":
       guard hasToken, event.origin == origin, let theme = event.theme else { return }
       self.theme = theme
@@ -569,7 +713,12 @@ final class AppModel {
       notifications.update(state, web: web)
     case "socket-open":
       status = "WebSocket open"
+    case "inbox":
+      guard hasToken, !signingOut, !changingServer, event.origin == origin, let inbox = event.inbox else { return }
+      self.inbox = inbox
+      inboxInteraction.reconcile(inbox)
     case "reconnecting":
+      inbox.status = .offline
       notifications.reset()
       status = "Reconnecting…"
     case "sessions":
@@ -612,6 +761,7 @@ final class AppModel {
         runSteps = RoamRunSteps(title: event.message ?? "Run steps", detail: event.detail ?? "", entries: entries)
       }
     case "error":
+      if inbox.status == .loading { inbox.status = .offline }
       error = event.message ?? "Unknown Roam error"
       status = "Connection error"
     default:

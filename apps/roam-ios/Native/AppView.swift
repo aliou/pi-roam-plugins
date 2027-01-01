@@ -6,7 +6,7 @@ struct AppView: View {
   @State private var originDraft = ""
   private var shellPreview: Bool {
     #if DEBUG
-      Notifications.previewRequested || !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
+      Notifications.previewRequested || InboxState.previewRequested || !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
     #else
       false
     #endif
@@ -14,7 +14,7 @@ struct AppView: View {
 
   private var scheme: ColorScheme? {
     #if DEBUG
-      if Notifications.previewRequested { return .dark }
+      if Notifications.previewRequested || InboxState.previewRequested { return .dark }
     #endif
     return model.theme?.scheme
   }

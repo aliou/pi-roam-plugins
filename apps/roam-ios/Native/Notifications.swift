@@ -150,7 +150,6 @@ final class Notifications {
   private var acceptsTokens = false
   private var leaving = false
   private var preview = false
-  private var previewFailure = false
   private(set) var visibleSession: String?
   private var origin: String?
   private var source: String?
@@ -365,7 +364,7 @@ final class Notifications {
     let failure = "Couldn’t save the change. Showing the last settings from your Pi."
     notice = nil
     if preview {
-      if previewFailure { notice = failure } else { state.device = device }
+      state.device = device
       return
     }
     let active = generation
@@ -398,42 +397,23 @@ final class Notifications {
 
   #if DEBUG
     static var previewRequested: Bool { ProcessInfo.processInfo.arguments.contains("--notifications-preview") }
-    static var systemPreviewRequested: Bool {
-      #if targetEnvironment(simulator)
-        previewRequested && ProcessInfo.processInfo.arguments.contains("--notification-system-preview")
-      #else
-        false
-      #endif
-    }
     var warmTapFixture: String? { preview ? previewArgument("--notification-tap-warm") : nil }
-
-    func allowSimulatorAlerts() async {
-      guard preview, Self.systemPreviewRequested else { return }
-      _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-    }
 
     func loadPreview() {
       preview = true
       source = "preview-pi"
       NotificationsDelegate.receiver = self
-      let arguments = ProcessInfo.processInfo.arguments
-      denied = arguments.contains("--notifications-refused")
-      previewFailure = arguments.contains("--notifications-failed-change")
-      state = PushState(served: true, configured: true, device: denied ? nil : PushDevice(
+      state = PushState(served: true, configured: true, device: PushDevice(
         name: "This iPhone", level: .most,
         events: ["done": true, "needs-you": true, "blocked": true, "stopped": false], previews: true
       ))
-      if let cold = previewArgument("--notification-tap-cold") { receivePreviewTap(cold) }
     }
 
     func previewConnected() { if preview { setConnected() } }
 
     func receivePreviewTap(_ fixture: String) {
       let payload = switch fixture {
-      case "empty": ["session": "", "event": "test", "source": "preview-pi"]
       case "other": ["session": "conversation", "event": "done", "source": "another-pi"]
-      case "legacy": ["session": "conversation", "event": "done"]
-      case "malformed": ["session": "conversation", "event": "done", "source": "invalid source"]
       default: ["session": fixture, "event": "done", "source": "preview-pi"]
       }
       if let parsed = PushPayload(["roam": payload]) { receive(PushTap(payload: parsed)) }

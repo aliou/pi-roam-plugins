@@ -1,5 +1,25 @@
 import SwiftUI
 
+enum RoamRowTime {
+  static func short(_ timestamp: Double) -> String {
+    let date = Date(timeIntervalSince1970: timestamp / 1000)
+    let elapsed = max(0, -date.timeIntervalSinceNow)
+    if elapsed < 60 { return "now" }
+    if elapsed < 3_600 { return "\(Int(elapsed / 60))m" }
+    if elapsed < 86_400 { return "\(Int(elapsed / 3_600))h" }
+    if elapsed < 604_800 { return date.formatted(.dateTime.weekday(.abbreviated)) }
+    return date.formatted(.dateTime.month(.abbreviated).day())
+  }
+
+  static func history(_ timestamp: Double) -> String {
+    let date = Date(timeIntervalSince1970: timestamp / 1000)
+    if Calendar.current.isDateInYesterday(date) { return "yesterday" }
+    if Calendar.current.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+    if -date.timeIntervalSinceNow < 604_800 { return date.formatted(.dateTime.weekday(.wide)) }
+    return date.formatted(date: .abbreviated, time: .omitted)
+  }
+}
+
 struct SessionRow: View {
   let session: RoamSession
   let selected: Bool
@@ -30,14 +50,7 @@ struct SessionRow: View {
   }
 
   private var time: String {
-    if let time = session.shortTime { return time }
-    let date = Date(timeIntervalSince1970: session.touchedAt / 1000)
-    let elapsed = max(0, -date.timeIntervalSinceNow)
-    if elapsed < 60 { return "now" }
-    if elapsed < 3_600 { return "\(Int(elapsed / 60))m" }
-    if elapsed < 86_400 { return "\(Int(elapsed / 3_600))h" }
-    if elapsed < 604_800 { return date.formatted(.dateTime.weekday(.abbreviated)) }
-    return date.formatted(.dateTime.month(.abbreviated).day())
+    session.shortTime ?? RoamRowTime.short(session.touchedAt)
   }
 
   var body: some View {

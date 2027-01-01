@@ -9,7 +9,6 @@ struct ConversationSettings: View {
   let useForAll: (Int) async throws -> Void
   @State private var saving = false
   @State private var failure = false
-  @GestureState private var dragOffset: CGFloat = 0
   @ScaledMetric(relativeTo: .footnote) private var detailSize = 14.0
   @ScaledMetric(relativeTo: .body) private var sheetHeight = 420.0
   private let choices = [
@@ -20,40 +19,9 @@ struct ConversationSettings: View {
   ]
 
   var body: some View {
-    GeometryReader { area in
-      ZStack(alignment: .bottom) {
-        Color.black.opacity(0.35).ignoresSafeArea()
-          .onTapGesture { if !saving { dismiss() } }
-          .accessibilityHidden(true)
-        VStack(spacing: 0) {
-          Capsule().fill((colors?[\.secondary] ?? .secondary).opacity(0.55))
-            .frame(width: 36, height: 5)
-            .frame(maxWidth: .infinity, minHeight: 16)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(coordinateSpace: .global).updating($dragOffset) { value, offset, _ in
-              if !saving { offset = max(0, value.translation.height) }
-            }.onEnded { value in
-              if !saving, value.translation.height > 55 { dismiss() }
-            })
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Dismiss conversation settings")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if !saving { dismiss() } }
-            .accessibilityIdentifier("conversationSettingsHandle")
-          settings
-        }
-          .frame(height: min(sheetHeight, area.size.height))
-          .background {
-            UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38)
-              .fill(colors?[\.surface] ?? Color(uiColor: .secondarySystemBackground))
-              .ignoresSafeArea(edges: .bottom)
-          }
-          .offset(y: dragOffset)
-          .animation(.easeOut(duration: 0.18), value: dragOffset == 0)
-      }
+    RoamBottomSheet(colors: colors, title: "conversation settings", handleID: "conversationSettingsHandle", locked: saving, height: sheetHeight) {
+      settings
     }
-    .presentationBackground(.clear)
-    .accessibilityAction(.escape) { if !saving { dismiss() } }
   }
 
   private var settings: some View {

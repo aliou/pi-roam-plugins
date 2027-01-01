@@ -23,7 +23,13 @@ struct ShellView: View {
   let web: RoamWebController
   let disconnected: Bool
   @State private var outlineTarget: String?
-  @State private var tab = ShellTab.sessions
+  @State private var inboxSessionToOpen: InboxRow?
+  @State private var tab: ShellTab = {
+    #if DEBUG
+      if InboxState.previewRequested { return .inbox }
+    #endif
+    return .sessions
+  }()
   @State private var conversation = false
   @State private var searching = false
   @State private var searchedSessionTitle: String?
@@ -191,12 +197,18 @@ struct ShellView: View {
               Group {
                 switch tab {
                 case .sessions: sessions
-                case .inbox: inbox
+                case .inbox: InboxView(state: model.inbox, colors: colors, refresh: model.refreshInbox,
+                  moreHistory: model.moreInboxHistory, sessions: inboxSessions, open: model.inboxInteraction.open,
+                  decline: model.scheduleInboxDecline, pending: model.inboxInteraction.pendingDecline)
                 case .artifacts: artifacts
                 case .settings: ShellSettings(model: model, colors: colors, disconnected: disconnected)
                 }
               }
               .frame(maxWidth: .infinity, maxHeight: .infinity)
+              if let pending = model.inboxInteraction.pendingDecline {
+                InboxDeclineNotice(pending: pending, colors: colors, undo: model.undoInboxDecline,
+                  retry: { model.flushInboxDecline(retry: true) })
+              }
               if tab == .sessions {
                 rowNotice
                 startComposer().padding(.bottom, keyboardGap).offset(y: composerFocused ? 0 : -7)
@@ -269,6 +281,12 @@ struct ShellView: View {
       homeOffset = 0
     }
     .onChange(of: model.authenticationGeneration) { searching = false; openProject = nil; rowActions.reset(); model.clearMentionTrail() }
+    .onChange(of: tab == .inbox && !conversation && openProject == nil) { wasVisible, visible in
+      if wasVisible && !visible { model.flushInboxDecline() }
+    }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { model.flushInboxDecline() }
+    }
     .onChange(of: shownSession) { _, session in
       if !disconnected { Task { await model.showConversation(session) } }
     }
@@ -349,6 +367,21 @@ struct ShellView: View {
       let saved = UserDefaults.standard.integer(forKey: key)
       conversationDetail = (1...4).contains(saved) ? saved : fallback
       try? await web.setDetail(conversationDetail)
+    }
+    .fullScreenCover(isPresented: Binding(get: { model.inboxInteraction.selected != nil }, set: { showing in
+      if !showing { model.inboxInteraction.selected = nil }
+    }), onDismiss: {
+      guard let row = inboxSessionToOpen else { return }
+      inboxSessionToOpen = nil
+      openInboxSession(row)
+    }) {
+      if let row = model.inboxInteraction.selected {
+        InboxRequestSheet(row: row, interaction: model.inboxInteraction, colors: colors, sessions: inboxSessions,
+          answer: { text in Task { await model.answerInbox(row, text: text) } }, openSession: {
+            inboxSessionToOpen = row
+            model.inboxInteraction.selected = nil
+          }, decline: { model.scheduleInboxDecline(row) }, webURL: inboxWebURL(row))
+      }
     }
     .fullScreenCover(isPresented: $showingConversationSettings) {
       ConversationSettings(colors: colors, level: conversationDetail, defaultLevel: defaultDetail, change: { value in
@@ -501,7 +534,7 @@ struct ShellView: View {
         Image(systemName: item.icon).font(.system(size: 19, weight: .medium))
           .frame(width: 24, height: 24)
           .overlay(alignment: .topTrailing) {
-            if item == .inbox && recentSessions.contains(where: { $0.attention == "needs-you" }) {
+            if item == .inbox && !model.inbox.waiting.isEmpty {
               Rectangle().fill(colors?[\.warning] ?? .orange).frame(width: 8, height: 8)
                 .offset(x: 5)
                 .accessibilityHidden(true)
@@ -519,6 +552,7 @@ struct ShellView: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(item.rawValue)
+    .accessibilityValue(item == .inbox && !model.inbox.waiting.isEmpty ? "\(model.inbox.waiting.count) waiting" : "")
     .accessibilityAddTraits(tab == item ? .isSelected : [])
     .accessibilityIdentifier("tab-\(item.rawValue)")
   }
@@ -556,26 +590,6 @@ struct ShellView: View {
       }
     }
     .disabled(model.creatingSession || (!disconnected && !model.hasToken))
-  }
-
-  private var inbox: some View {
-    ScrollView {
-      VStack(spacing: 12) {
-        Text("Requests aren’t in the app yet").font(.system(size: emptyTitleSize, weight: .semibold))
-        if let url = URL(string: disconnected ? "https://pi.example" : model.origin), url.host != nil {
-          Link(destination: url) {
-            Text("Open Pi in browser")
-              .padding(.horizontal, 12)
-              .frame(minHeight: 44)
-              .background(colors?[\.raised] ?? .secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-          }
-          .disabled(disconnected)
-        }
-      }
-      .multilineTextAlignment(.center)
-      .padding(24)
-      .frame(maxWidth: .infinity)
-    }
   }
 
   private var artifacts: some View {
@@ -895,7 +909,7 @@ struct ShellView: View {
 
   private var conversationHeader: some View {
     HStack(spacing: 8) {
-      control(model.canReturnFromMention ? "Back to conversation" : "Back to \(openProject?.name ?? "Sessions")", icon: "chevron.left") {
+      control(model.canReturnFromMention ? "Back to conversation" : "Back to \(openProject?.name ?? tab.rawValue)", icon: "chevron.left") {
         composerFocused = false
         if model.canReturnFromMention { Task { await model.returnFromMention() } }
         else { conversation = false }
@@ -1003,7 +1017,7 @@ struct ShellView: View {
             Text(project.name).font(.body)
               .foregroundStyle(colors?[\.text] ?? .primary).lineLimit(1)
             Spacer()
-            if isPinned(project) { Image(systemName: "pin").accessibilityHidden(true) }
+            if isPinned(project) { Image(systemName: "pin.fill").accessibilityHidden(true) }
             if let count = project.count {
               Text(count, format: .number).font(.body).accessibilityLabel("\(count) sessions")
             }
@@ -1123,7 +1137,39 @@ struct ShellView: View {
     }
   }
 
+  private var inboxSessions: [RoamSession] { model.pinned + model.sessions + model.projects.flatMap(\.sessions) }
+
+  private func inboxWebURL(_ row: InboxRow) -> URL? {
+    guard !disconnected, let origin = URL(string: model.origin), origin.host != nil else { return nil }
+    return URL(string: row.webPath ?? "/-/~inbox?app=pi.coding.app", relativeTo: origin)?.absoluteURL
+  }
+
+  private func openInboxSession(_ row: InboxRow) {
+    let navigation = sessionNavigation
+    Task {
+      guard let title = await model.openInboxSession(row), tab == .inbox,
+        sessionNavigation == navigation else { return }
+      sessionNavigation += 1
+      searchedSessionTitle = title
+      searchProjectID = nil
+      conversation = true
+    }
+  }
+
   private func openNotification(_ tap: PushTap) async {
+    if let row = await model.notificationRequest(tap) {
+      sessionNavigation += 1
+      searchedSessionTitle = nil
+      searchProjectID = nil
+      searching = false
+      showingConversationSettings = false
+      model.showingSessions = false
+      openProject = nil
+      tab = .inbox
+      conversation = false
+      model.inboxInteraction.open(row)
+      return
+    }
     guard await model.openNotification(tap) else { return }
     let session = tap.payload.session
     sessionNavigation += 1

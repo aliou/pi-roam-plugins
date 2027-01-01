@@ -145,6 +145,39 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     try await call("connect", arguments: [origin, token, session, device])
   }
 
+  func moreInboxHistory() async throws {
+    try await call("moreInboxHistory", arguments: [])
+  }
+
+  func refreshInbox() async throws {
+    try await call("refreshInbox", arguments: [])
+  }
+
+  func answerInboxRequest(_ id: String, text: String) async throws -> Bool {
+    try await inboxReply("answerInboxRequest", arguments: [id, text])
+  }
+
+  func declineInboxRequest(_ id: String) async throws {
+    _ = try await inboxReply("declineInboxRequest", arguments: [id])
+  }
+
+  private func inboxReply(_ method: String, arguments: [String]) async throws -> Bool {
+    let value = try await call(method, arguments: arguments)
+    switch value as? String {
+    case "sent": return true
+    case "closed": return false
+    default:
+      guard let message = (value as? [String: String])?["error"] else { throw URLError(.cannotParseResponse) }
+      throw NSError(domain: "Inbox", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+  }
+
+  func waitingInboxRequest(_ id: String) async throws -> InboxRow? {
+    guard let value = try await call("waitingInboxRequest", arguments: [id]), !(value is NSNull) else { return nil }
+    let data = try JSONSerialization.data(withJSONObject: value)
+    return try JSONDecoder().decode(InboxRow.self, from: data)
+  }
+
   @discardableResult
   func pushCommand(_ method: String, payload: [String: Any]? = nil) async throws -> Any? {
     if let payload {
