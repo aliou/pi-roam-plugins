@@ -1,5 +1,6 @@
 import {
   idOf,
+  type Reference,
   type SessionId,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -7,7 +8,6 @@ import {
   type MachineId,
   ThisDevice,
 } from "@earendil-works/pi-roam/v1/environments";
-import { Files } from "@earendil-works/pi-roam/v1/files";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   inEffectOf,
@@ -15,7 +15,6 @@ import {
   useErrorText,
   useHeld,
   useMessages,
-  useMessageText,
   useThing,
   useThings,
 } from "@earendil-works/pi-roam/v1/web";
@@ -27,19 +26,14 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import {
   COMPLETION_FILE_READ,
+  type CompletionProblem,
   HintsKind,
+  type SkillHint,
+  SkillScan,
   type SkillSubject,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
-import {
-  matchingSkills,
-  type ScanProblem,
-  type SkillFiles,
-  type SkillHint,
-  scanSkills,
-} from "./skill-scan.ts";
-
-const HOME_READ = ["home"] as const;
+import { matchingSkills } from "./matching-skills.ts";
 
 export function SkillSource(props: SourceProps<SkillSubject>) {
   if (!props.base || props.purpose === "open")
@@ -144,26 +138,17 @@ function MachineSkills({
   readonly query: string;
   readonly report: SourceProps<SkillSubject>["report"];
 }) {
-  const text = useMessageText();
-  const home = useHeld(Files, { workspace, machine }, HOME_READ);
+  const scan = useHeld(SkillScan, { workspace, machine }, []);
   const completionFile = useCompletionFile(workspace);
-  if (home.kind === "loading" || completionFile === undefined)
+  if (scan.kind === "loading" || completionFile === undefined)
     return <Nothing query={query} report={report} done={false} />;
-  if (home.kind === "unavailable")
-    return <Nothing query={query} report={report} done error={home.why} />;
-  if (home.kind === "failed")
-    return <Nothing query={query} report={report} done error={home.error} />;
-  const folder = home.held.data.home;
-  if (folder.kind !== "found") {
-    const error =
-      folder.message === undefined ? folder.details : text(folder.message);
-    return <Nothing query={query} report={report} done error={error} />;
-  }
+  if (scan.kind === "unavailable")
+    return <Nothing query={query} report={report} done error={scan.why} />;
+  if (scan.kind === "failed")
+    return <Nothing query={query} report={report} done error={scan.error} />;
   return (
     <Scanned
-      files={home.held.plain}
-      machine={machine}
-      home={folder.home}
+      skillScan={scan.held.plain}
       completionFile={completionFile}
       query={query}
       report={report}
@@ -192,19 +177,14 @@ const PROBLEM_KEYS = {
   json: "completionJson",
   skillsRoots: "completionRoots",
   pinned: "completionPinned",
-  tooLarge: "completionTooLarge",
-} as const satisfies Record<ScanProblem, string>;
+} as const satisfies Record<CompletionProblem, string>;
 function Scanned({
-  files,
-  machine,
-  home,
+  skillScan,
   completionFile,
   query,
   report,
 }: {
-  readonly files: SkillFiles;
-  readonly machine: MachineId;
-  readonly home: string;
+  readonly skillScan: Pick<Reference<typeof SkillScan>, "scan">;
   readonly completionFile: string;
   readonly query: string;
   readonly report: SourceProps<SkillSubject>["report"];
@@ -216,7 +196,7 @@ function Scanned({
     let live = true;
     setState({ kind: "reading" });
     void overlap((ctx) =>
-      scanSkills(files, machine, home, completionFile, ctx),
+      skillScan.scan({ "completion-file": completionFile }, ctx),
     ).then((result) => {
       if (!live) return;
       if (result.kind !== "done") {
@@ -233,7 +213,7 @@ function Scanned({
     return () => {
       live = false;
     };
-  }, [files, machine, home, completionFile, overlap, t]);
+  }, [skillScan, completionFile, overlap, t]);
   useEffect(() => {
     if (state.kind === "reading") {
       report({ query, items: [], done: false });

@@ -18,9 +18,9 @@ export const messages = hintsPlugin.messages({
     skillMention: "skill",
     unavailable: "This conversation's agent can't read this skill here.",
     notRead: "The agent couldn't read this skill.",
+    unreachable: "This machine can't be reached.",
     completionJson: "The completion file is not valid JSON.",
     completionRoots: "skillsRoots must be an array of { path, label } objects.",
     completionPinned: "pinned must be an array of skill folder paths.",
-    completionTooLarge: "The completion file is too large to read.",
   },
 });

@@ -8,7 +8,7 @@ import {
   str,
   unknown,
 } from "@earendil-works/pi-roam/v1";
-import { DEFAULT_COMPLETION_FILE } from "./contract.ts";
+import { type CompletionProblem, DEFAULT_COMPLETION_FILE } from "./contract.ts";
 
 const AnyObject = map(unknown());
 const SkillsRoot = obj({
@@ -24,8 +24,6 @@ export type CompletionConfig = {
   readonly roots: readonly SkillsRoot[];
   readonly pinned: readonly string[];
 };
-
-export type CompletionProblem = "json" | "skillsRoots" | "pinned";
 
 export type ParsedCompletion =
   | { readonly kind: "config"; readonly config: CompletionConfig }

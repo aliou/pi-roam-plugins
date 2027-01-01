@@ -1,12 +1,18 @@
 import {
   admin,
+  arr,
   editor,
+  lit,
   method,
   obj,
+  oneOf,
   opt,
+  Server,
   type Static,
   str,
+  union,
   viewer,
+  WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
@@ -24,6 +30,33 @@ export const SkillHintMention = defineMentionType(
   hintsPlugin.id("skill"),
   SkillSubject,
 );
+export const SkillHint = obj({
+  name: str(),
+  description: str(),
+  machine: MachineId,
+  path: str(),
+  source: str(),
+});
+export type SkillHint = Static<typeof SkillHint>;
+
+export const CompletionProblem = oneOf("json", "skillsRoots", "pinned");
+export type CompletionProblem = Static<typeof CompletionProblem>;
+
+export const ScannedSkills = union([
+  obj({ kind: lit("skills"), skills: arr(SkillHint) }),
+  obj({ kind: lit("invalid"), why: CompletionProblem }),
+]);
+export type ScannedSkills = Static<typeof ScannedSkills>;
+
+export const SkillScan = hintsPlugin.remote("skill-scan", {
+  version: 1,
+  params: { workspace: WorkspaceId, machine: MachineId },
+  hostAddress: () => Server(),
+  methods: {
+    scan: method(obj({ "completion-file": str() }), ScannedSkills),
+  },
+});
+
 export const COMPLETION_FILE_READ = ["completion-file"] as const;
 
 export const HintsKind = hintsPlugin.thing("hints", {

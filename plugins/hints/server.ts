@@ -2,6 +2,7 @@ import { defineFacet, str } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { hintsPlugin } from "./plugin.ts";
 import { HintsKind } from "./src/contract.ts";
+import { serveSkillScan } from "./src/server/skills/serve-skill-scan.ts";
 
 const CompletionFile = hintsPlugin.thingValue(HintsKind, "completion-file", {
   version: 1,
@@ -26,4 +27,5 @@ export default defineFacet((host) => {
       await CompletionFile.start(thing, input["completion-file"] ?? "", ctx);
     },
   });
+  serveSkillScan(host);
 });
