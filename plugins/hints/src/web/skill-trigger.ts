@@ -1,4 +1,4 @@
 export const SKILL_TRIGGER = {
-  character: "?",
+  character: "??",
   position: "word-start",
 } as const;
