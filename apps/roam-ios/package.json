@@ -11,6 +11,7 @@
     "test:dom": "node --import tsx --test web/test/dom.test.ts"
   },
   "dependencies": {
+    "@aliou/pi-roam-push": "workspace:*",
     "@aliou/pi-roam-senzu": "workspace:*",
     "@earendil-works/chord": "1.12.0",
     "@earendil-works/pi-roam": "1.12.0",

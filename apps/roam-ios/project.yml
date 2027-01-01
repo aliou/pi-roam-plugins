@@ -27,15 +27,18 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ROAMOrigin: ${ROAM_ORIGIN}
+        ROAMAPNsEnvironment: $(ROAM_APNS_ENVIRONMENT)
     entitlements:
       path: Native/RoamNative.entitlements
-      properties: {}
+      properties:
+        aps-environment: $(ROAM_APNS_ENVIRONMENT)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ${ROAM_BUNDLE_ID}
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ROAM_DISPLAY_NAME: Roam
+        ROAM_APNS_ENVIRONMENT: development
       configs:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: ${ROAM_BUNDLE_ID}.dev

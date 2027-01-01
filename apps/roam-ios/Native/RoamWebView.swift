@@ -141,8 +141,18 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     webView.loadHTMLString(document, baseURL: base)
   }
 
-  func start(origin: String, token: String, session: String) async throws {
-    try await call("connect", arguments: [origin, token, session])
+  func start(origin: String, token: String, session: String, device: String) async throws {
+    try await call("connect", arguments: [origin, token, session, device])
+  }
+
+  @discardableResult
+  func pushCommand(_ method: String, payload: [String: Any]? = nil) async throws -> Any? {
+    if let payload {
+      return try await webView.callAsyncJavaScript(
+        "return await window.roam.\(method)(payload)", arguments: ["payload": payload], in: nil, contentWorld: .page
+      )
+    }
+    return try await call(method, arguments: [])
   }
 
   func select(_ session: String) async throws {

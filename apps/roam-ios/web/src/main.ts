@@ -38,6 +38,7 @@ import {
 import { requireElement } from "./dom.ts";
 import type { RoamEvent } from "./events.ts";
 import { makeSession, readProject } from "./project-overview.ts";
+import { watchPush } from "./push.ts";
 import { queueView } from "./queue-view.ts";
 import { TranscriptView } from "./render.ts";
 import { mutateRow, readRowActions } from "./row-actions.ts";
@@ -91,6 +92,12 @@ let selectionGeneration = 0;
 let searchRequest: AbortController | undefined;
 let online = false;
 let preferences: ReturnType<typeof watchTheme> | undefined;
+let push: ReturnType<typeof watchPush> | undefined;
+
+function pushCommands() {
+  if (!push) throw new Error("Notification settings are unavailable.");
+  return push;
+}
 
 function send(value: RoamEvent): void {
   const handler = window.webkit?.messageHandlers?.roam;
@@ -431,8 +438,11 @@ async function connect(
   origin: string,
   token: string,
   session: string,
+  device: string,
   key = ROOT_MAIN,
 ): Promise<void> {
+  push?.stop();
+  push = undefined;
   const generation = ++connectionGeneration;
   online = false;
   searchRequest?.abort();
@@ -462,14 +472,20 @@ async function connect(
   });
   socket.addEventListener("close", () => {
     if (generation !== connectionGeneration) return;
+    push?.stop();
+    push = undefined;
     online = false;
     searchRequest?.abort();
     send({ type: "reconnecting" });
     setTimeout(() => {
       if (generation === connectionGeneration) {
-        void connect(secureOrigin, token, currentSession, currentKey).catch(
-          reportError,
-        );
+        void connect(
+          secureOrigin,
+          token,
+          currentSession,
+          device,
+          currentKey,
+        ).catch(reportError);
       }
     }, 3_000);
   });
@@ -485,7 +501,14 @@ async function connect(
     context,
   );
   await client.load([], context);
-  if (generation !== connectionGeneration) return;
+  if (
+    generation !== connectionGeneration ||
+    socket.readyState >= WebSocket.CLOSING
+  )
+    return;
+  push = watchPush(client, device, (state) => {
+    send({ type: "push", origin: secureOrigin, push: state });
+  });
   sessionBrowser = browseSessions(client);
   const themePreferences = watchTheme(client, (theme) => {
     if (generation !== connectionGeneration) return;
@@ -528,6 +551,11 @@ async function connect(
 }
 
 window.roam = {
+  registerDevice: async (registration) => pushCommands().register(registration),
+  setPushPreferences: async (preferences) =>
+    pushCommands().setPreferences(preferences),
+  unregisterDevice: async () => pushCommands().unregister(),
+  testPush: async () => pushCommands().test(),
   conversationPath: async () => {
     if (!active) throw new Error("Select a conversation first.");
     const conversation = active;
@@ -570,8 +598,8 @@ window.roam = {
     );
   },
   setDetail: (value) => transcriptView.setDetail(Number(value)),
-  connect: (origin, token, session) =>
-    connect(origin, token, session).catch((error) => {
+  connect: (origin, token, session, device = "") =>
+    connect(origin, token, session, device).catch((error) => {
       reportError(error);
       throw error;
     }),

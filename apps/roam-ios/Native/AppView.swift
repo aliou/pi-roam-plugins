@@ -6,10 +6,17 @@ struct AppView: View {
   @State private var originDraft = ""
   private var shellPreview: Bool {
     #if DEBUG
-      !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
+      Notifications.previewRequested || !Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["--shell-preview", "--design-preview", "--creation-preview"])
     #else
       false
     #endif
+  }
+
+  private var scheme: ColorScheme? {
+    #if DEBUG
+      if Notifications.previewRequested { return .dark }
+    #endif
+    return model.theme?.scheme
   }
 
   var body: some View {
@@ -44,7 +51,7 @@ struct AppView: View {
       #endif
       model.attach(to: web)
     }
-    .preferredColorScheme(model.theme?.scheme)
+    .preferredColorScheme(scheme)
     .alert("Roam error", isPresented: Binding(
       get: { model.error != nil },
       set: { if !$0 { model.error = nil } }

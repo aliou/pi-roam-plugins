@@ -67,6 +67,12 @@ struct ShellView: View {
     disconnected ? (delayedRowsPreview ? previewRowConnection : "Connected") : model.status
   }
   private var shownSession: String { conversation ? model.selectedSession : "" }
+  private var notificationSession: String? {
+    guard (disconnected || (model.hasToken && model.status == "Connected")), transcriptInteractive, openProject == nil,
+      !showingConversationSettings, !model.showingOutline, !model.changingOrigin,
+      model.runSteps == nil else { return nil }
+    return shownSession.isEmpty ? nil : shownSession
+  }
   private var canOpenSession: Bool {
     #if DEBUG
       return !disconnected || model.previewReady
@@ -266,6 +272,26 @@ struct ShellView: View {
     .onChange(of: shownSession) { _, session in
       if !disconnected { Task { await model.showConversation(session) } }
     }
+    .onChange(of: notificationSession, initial: true) { _, session in
+      model.notifications.showSession(session)
+    }
+    .onDisappear { model.notifications.showSession(nil) }
+    .onChange(of: model.notifications.readyTapID, initial: true) { _, id in
+      guard id != nil, let tap = model.notifications.takeTap() else { return }
+      Task { await openNotification(tap) }
+    }
+    #if DEBUG
+      .overlay(alignment: .bottomTrailing) {
+        if disconnected, let fixture = model.notifications.warmTapFixture {
+          Button("Tap test alert") { model.notifications.receivePreviewTap(fixture) }
+            .padding().background(.regularMaterial)
+        }
+        if disconnected, Notifications.systemPreviewRequested, !conversation {
+          Button("Allow simulator alerts") { Task { await model.notifications.allowSimulatorAlerts() } }
+            .padding().background(.regularMaterial)
+        }
+      }
+    #endif
     .onChange(of: model.queueEditCount) {
       if transcriptInteractive { composerFocused = true }
     }
@@ -1095,6 +1121,19 @@ struct ShellView: View {
         }
       }
     }
+  }
+
+  private func openNotification(_ tap: PushTap) async {
+    guard await model.openNotification(tap) else { return }
+    let session = tap.payload.session
+    sessionNavigation += 1
+    searchedSessionTitle = nil
+    searchProjectID = nil
+    searching = false
+    showingConversationSettings = false
+    openProject = nil
+    tab = session.isEmpty ? .inbox : .sessions
+    conversation = !session.isEmpty
   }
 
   private var selectedName: String {

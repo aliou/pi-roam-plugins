@@ -55,6 +55,7 @@ struct RoamEvent: Decodable {
   let atBottom: Bool?
   let entries: [RoamTranscriptEntry]?
   let theme: ShellTheme?
+  var push: PushState? = nil
   var detail: String? = nil
   var queued: [RoamQueuedMessage]? = nil
   var queueItem: Int? = nil
@@ -65,6 +66,8 @@ struct RoamEvent: Decodable {
 @MainActor
 @Observable
 final class AppModel {
+  let notifications = Notifications()
+  private(set) var notificationNavigation = 0
   var origin: String
   var theme: ShellTheme?
   var selectedConversation = ""
@@ -112,17 +115,21 @@ final class AppModel {
   var changingOrigin = false
   var signingOut = false
   private(set) var signOutUnconfirmed = false
+  private var changingServer = false
   #if DEBUG
     var previewPulse = ""
     var previewReady = false
 
     func attachPreview(to web: RoamWebController) {
+      if Notifications.previewRequested { notifications.loadPreview() }
       self.web = web
       web.onQuoteSelection = { [weak self] text in self?.quote(text) }
       web.onMessage = { [weak self] event in
         guard let self else { return }
         switch event.type {
-        case "ready": previewReady = true
+        case "ready":
+          previewReady = true
+          notifications.previewConnected()
         case "preview-pulse": previewPulse = event.message ?? ""
         case "selected": selectedSession = event.session ?? ""
         case "sessions": sessions = event.sessions ?? []
@@ -178,6 +185,7 @@ final class AppModel {
   }
 
   func attach(to web: RoamWebController) {
+    notifications.attach(origin: hasToken ? origin : nil)
     self.web = web
     web.onQuoteSelection = { [weak self] text in self?.quote(text) }
     web.onReady = { [weak self] in
@@ -350,12 +358,37 @@ final class AppModel {
   }
 
   func reconnect() {
+    guard !signingOut, !changingServer else { return }
     clearSessionLists()
     web?.load(origin: origin)
   }
 
   func showConversation(_ session: String) async {
     await run { try await self.web?.showConversation(session) }
+  }
+
+  func openNotification(_ tap: PushTap) async -> Bool {
+    let active = authenticationGeneration
+    guard notifications.allows(tap), let web else { return false }
+    let session = tap.payload.session
+    if !session.isEmpty {
+      do {
+        _ = try await web.openMention(session, conversation: "")
+      } catch {
+        if active == authenticationGeneration, notifications.allows(tap) {
+          self.error = "This session is no longer available or you don’t have access."
+        }
+        return false
+      }
+    }
+    guard active == authenticationGeneration, notifications.allows(tap) else { return false }
+    clearMentionTrail()
+    changingOrigin = false
+    showingSessions = false
+    showingOutline = false
+    runSteps = nil
+    notificationNavigation += 1
+    return true
   }
 
   func setPreference(_ key: String, _ value: String) async {
@@ -393,6 +426,7 @@ final class AppModel {
   }
 
   func updateOrigin(_ value: String) {
+    guard !changingServer, !signingOut else { return }
     let oldOrigin = origin
     guard let normalized = AppModel.normalizedOrigin(value) else {
       error = "Enter a valid HTTP or HTTPS Pi address."
@@ -402,6 +436,15 @@ final class AppModel {
       changingOrigin = false
       return
     }
+    changingServer = true
+    Task {
+      await notifications.prepareToLeave()
+      switchOrigin(to: normalized)
+      changingServer = false
+    }
+  }
+
+  private func switchOrigin(to normalized: String) {
     clearSessionLists()
     origin = normalized
     theme = ShellTheme.saved(for: origin)
@@ -416,7 +459,7 @@ final class AppModel {
   }
 
   func authenticated(_ token: String, for origin: String, generation: Int) {
-    guard self.origin == origin, authenticationGeneration == generation, !signingOut else { return }
+    guard self.origin == origin, authenticationGeneration == generation, !signingOut, !changingServer else { return }
     guard !hasToken || self.token != token else { return }
     self.token = token
     hasToken = true
@@ -431,20 +474,26 @@ final class AppModel {
   }
 
   func signOut() {
+    guard !signingOut, !changingServer else { return }
     authenticationGeneration += 1
     signingOut = true
     let ending = token
+    Task {
+      await notifications.prepareToLeave()
+      finishSignOut()
+      if let ending { signOutUnconfirmed = await !AuthenticationStore.end(ending, at: origin) }
+      await AuthenticationView.clearSavedSession(origin: origin)
+      signingOut = false
+    }
+  }
+
+  private func finishSignOut() {
     store.remove(origin: origin)
     token = nil
     hasToken = false
     clearSessionLists()
     error = nil
     web?.load(origin: origin)
-    Task {
-      if let ending { signOutUnconfirmed = await !AuthenticationStore.end(ending, at: origin) }
-      await AuthenticationView.clearSavedSession(origin: origin)
-      signingOut = false
-    }
   }
 
   private func restoreDraft() {
@@ -464,6 +513,7 @@ final class AppModel {
   }
 
   private func clearSessionLists() {
+    notifications.reset()
     sessions = []
     pinned = []
     projects = []
@@ -472,10 +522,15 @@ final class AppModel {
   }
 
   private func connect() async {
+    guard !signingOut, !changingServer else { return }
     clearSessionLists()
     error = nil
     guard let token, hasToken else { return }
-    await run { try await self.web?.start(origin: self.origin, token: token, session: self.selectedSession) }
+    notifications.attach(origin: origin)
+    await run {
+      try await self.web?.start(origin: self.origin, token: token, session: self.selectedSession,
+                                device: self.notifications.installationID ?? "")
+    }
   }
 
   private func run(_ operation: @escaping () async throws -> Void) async {
@@ -504,13 +559,18 @@ final class AppModel {
     case "connected":
       status = "Connected"
       error = nil
+      if hasToken, event.origin == origin { notifications.setConnected() }
     case "theme":
       guard hasToken, event.origin == origin, let theme = event.theme else { return }
       self.theme = theme
       theme.save(for: origin)
+    case "push":
+      guard hasToken, event.origin == origin, let state = event.push, let web else { return }
+      notifications.update(state, web: web)
     case "socket-open":
       status = "WebSocket open"
     case "reconnecting":
+      notifications.reset()
       status = "Reconnecting…"
     case "sessions":
       guard hasToken, event.origin == origin else { return }

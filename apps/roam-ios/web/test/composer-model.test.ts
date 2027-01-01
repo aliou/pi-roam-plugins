@@ -17,10 +17,21 @@ import {
   watchComposerModel,
 } from "../src/composer-model.ts";
 
-it("only strips a matching provider suffix from the model label", () => {
-  assert.equal(shortModelName("Flash · Northwind", "Northwind"), "Flash");
+it("strips a catalog suffix independently of the Roam provider name", () => {
   assert.equal(
-    shortModelName("Flash · Experimental", "Northwind"),
+    shortModelName("GLM-5.3-Flash · Neuralwatt", "neuralwatt"),
+    "GLM-5.3-Flash",
+  );
+  assert.equal(shortModelName("GLM-5.3-Flash"), "GLM-5.3-Flash");
+});
+
+it("keeps middle dots that belong to the model name", () => {
+  assert.equal(
+    shortModelName("Flash · Experimental", "northwind"),
+    "Flash · Experimental",
+  );
+  assert.equal(
+    shortModelName("Flash · Experimental · NORTHWIND", "northwind"),
     "Flash · Experimental",
   );
 });

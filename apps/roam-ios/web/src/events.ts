@@ -1,9 +1,11 @@
+import type { TestResult } from "@aliou/pi-roam-push/contract";
 import type {
   Delivery,
   QueuedMessage,
   QueueSource,
 } from "./conversation-input.ts";
 import type { ProjectOverview } from "./project-overview.ts";
+import type { PushPreferences, PushRegistration, PushState } from "./push.ts";
 import type { RowMutation, readRowActions } from "./row-actions.ts";
 import type { SearchResults } from "./search.ts";
 import type { ShellTheme } from "./theme.ts";
@@ -39,6 +41,7 @@ export type RoamEvent = {
     | "sessions"
     | "transcript"
     | "theme"
+    | "push"
     | "preview-pulse"
     | "queue-action"
     | "session-mention"
@@ -47,6 +50,7 @@ export type RoamEvent = {
     | "steps"
     | "scroll";
   theme?: ShellTheme;
+  push?: PushState;
   message?: string;
   session?: string;
   conversation?: string;
@@ -67,7 +71,16 @@ export type RoamEvent = {
 };
 
 export type RoamCommands = {
-  connect: (origin: string, token: string, session: string) => Promise<void>;
+  connect: (
+    origin: string,
+    token: string,
+    session: string,
+    device?: string,
+  ) => Promise<void>;
+  registerDevice?: (registration: PushRegistration) => Promise<unknown>;
+  setPushPreferences?: (preferences: PushPreferences) => Promise<unknown>;
+  unregisterDevice?: () => Promise<unknown>;
+  testPush?: () => Promise<TestResult>;
   select: (session: string) => Promise<void>;
   openMention: (session: string, conversation: string) => Promise<string>;
   openSearchMessage: (

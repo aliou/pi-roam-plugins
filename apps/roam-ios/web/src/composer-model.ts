@@ -17,12 +17,11 @@ export function shortModelName(
   name: string,
   ...providerNames: string[]
 ): string {
-  for (const provider of providerNames) {
-    const suffix = ` · ${provider}`;
-    if (provider && name.length > suffix.length && name.endsWith(suffix))
-      return name.slice(0, -suffix.length);
-  }
-  return name;
+  const at = name.lastIndexOf(" · ");
+  const suffix = name.slice(at + 3).toLowerCase();
+  return at > 0 && providerNames.some((part) => part.toLowerCase() === suffix)
+    ? name.slice(0, at)
+    : name;
 }
 
 function ModelReader({ place, report }: { place: Place; report: Report }) {
@@ -36,7 +35,12 @@ function ModelReader({ place, report }: { place: Place; report: Report }) {
   const listed = provider?.models.find(({ model }) => model === chosen?.model);
   const name =
     listed && provider
-      ? shortModelName(listed.name, provider.name, provider.providerName)
+      ? shortModelName(
+          listed.name,
+          provider.provider,
+          provider.name,
+          provider.providerName,
+        )
       : chosen?.model;
   const contextWindow = listed?.contextWindow;
   useEffect(() => {

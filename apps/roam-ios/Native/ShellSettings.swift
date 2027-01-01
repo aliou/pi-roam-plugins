@@ -4,6 +4,7 @@ struct ShellSettings: View {
   @Bindable var model: AppModel
   let colors: ShellTheme.Colors?
   let disconnected: Bool
+  @State private var showingNotifications = false
   @ScaledMetric(relativeTo: .body) private var labelSize = 17.0
   @ScaledMetric(relativeTo: .body) private var valueSize = 16.0
 
@@ -23,12 +24,23 @@ struct ShellSettings: View {
       .padding(.horizontal, 16)
     }
     .buttonStyle(.plain)
+    .navigationDestination(isPresented: $showingNotifications) {
+      NotificationSettings(notifications: model.notifications, colors: colors)
+    }
+    .onChange(of: model.notificationNavigation) { showingNotifications = false }
   }
 
   @ViewBuilder
   private var settingsGroups: some View {
         appearanceSettings
         group("This iPhone") {
+          if model.notifications.state.visible {
+            Button { showingNotifications = true } label: {
+              settingsRow("Notifications", icon: "bell", value: model.notifications.state.device?.level.title ?? "Off")
+            }
+            .accessibilityIdentifier("notificationsSettings")
+            Divider().padding(.leading, 50)
+          }
           Button { model.changingOrigin = true } label: {
             settingsRow("Pi server", icon: "link", value: disconnected ? "pi.example" : URL(string: model.origin)?.host ?? model.origin)
           }
@@ -79,8 +91,13 @@ struct ShellSettings: View {
         settingsRow("Everything else", icon: "globe", detail: "Opens Roam on the web")
       }
       group("This iPhone") {
-        settingsRow("Notifications", icon: "bell", value: "Most")
-        Divider().padding(.leading, 50)
+        if model.notifications.state.visible {
+          Button { showingNotifications = true } label: {
+            settingsRow("Notifications", icon: "bell", value: model.notifications.state.device?.level.title ?? "Off")
+          }
+          .accessibilityIdentifier("notificationsSettings")
+          Divider().padding(.leading, 50)
+        }
         settingsRow("Pi server", icon: "link", value: "studio.example")
         Divider().padding(.leading, 50)
         settingsRow("Sign out", icon: "rectangle.portrait.and.arrow.right", destructive: true)
