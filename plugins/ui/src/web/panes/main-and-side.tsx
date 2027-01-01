@@ -14,6 +14,7 @@ import { Divider } from "../components/divider.tsx";
 import { PaneBody } from "../components/pane-body.tsx";
 import { SideSlots } from "../side-items/side-places.ts";
 import { SideStartPlace } from "../side-items/side-start.tsx";
+import { DebugBoundary } from "./debug-boundary.tsx";
 import styles from "./main-and-side.module.css";
 import { MAX_SHARE, MIN_SHARE } from "./page-slots.ts";
 import { pressToFocus } from "./press-to-focus.ts";
@@ -48,70 +49,76 @@ export function MainAndSide(props: PaneLayoutProps) {
   const { main, views, shown } = arrangement;
   const slots = { start, menu, open };
   return (
-    <div
-      className={styles.root}
-      data-ad-ui=""
-      data-side={open ? "open" : "closed"}
-      ref={root}
-      style={{ "--side-share": `${share}%` } as CSSProperties}
-    >
-      <TitleBarItem id={uiPlugin.id("toggle-side")}>
-        <IconButton
-          aria-expanded={open}
-          aria-label={open ? t("hideSide") : t("showSide")}
-          data-ad-toggle-side=""
-          hierarchy="tertiary"
-          onClick={toggle}
-        >
-          <DockToRightIcon className={styles.sideIcon} />
-        </IconButton>
-      </TitleBarItem>
-      <div className={styles.main}>
-        <header className={styles.title} data-ad-title="" ref={setTitleSlot} />
-        <TitleSlot value={titleSlot}>
-          <SideSlots value={slots}>
-            <PaneBody
-              onPointerDown={pressToFocus(main.pane, props)}
-              pane={main}
-              scope={scopeOf(main.pane)}
-              shown
-              visible
-            />
-          </SideSlots>
-        </TitleSlot>
+    <DebugBoundary>
+      <div
+        className={styles.root}
+        data-ad-ui=""
+        data-side={open ? "open" : "closed"}
+        ref={root}
+        style={{ "--side-share": `${share}%` } as CSSProperties}
+      >
+        <TitleBarItem id={uiPlugin.id("toggle-side")}>
+          <IconButton
+            aria-expanded={open}
+            aria-label={open ? t("hideSide") : t("showSide")}
+            data-ad-toggle-side=""
+            hierarchy="tertiary"
+            onClick={toggle}
+          >
+            <DockToRightIcon className={styles.sideIcon} />
+          </IconButton>
+        </TitleBarItem>
+        <div className={styles.main}>
+          <header
+            className={styles.title}
+            data-ad-title=""
+            ref={setTitleSlot}
+          />
+          <TitleSlot value={titleSlot}>
+            <SideSlots value={slots}>
+              <PaneBody
+                onPointerDown={pressToFocus(main.pane, props)}
+                pane={main}
+                scope={scopeOf(main.pane)}
+                shown
+                visible
+              />
+            </SideSlots>
+          </TitleSlot>
+        </div>
+        <aside className={styles.side}>
+          <Divider
+            label={t("resizeSide")}
+            max={MAX_SHARE}
+            min={MIN_SHARE}
+            onDrag={drag}
+            onDrop={drop}
+            onStep={step}
+            value={share}
+          />
+          <SideTabs
+            {...props}
+            menu={setMenu}
+            onClose={close}
+            onShow={show}
+            shown={shown}
+            views={views}
+          />
+          {showsStart ? <SideStartPlace ref={setStart} /> : null}
+          {views.map((view) =>
+            view === shown || view.keepMounted ? (
+              <PaneBody
+                key={view.pane}
+                onPointerDown={pressToFocus(view.pane, props)}
+                pane={view}
+                scope={scopeOf(view.pane)}
+                shown={view === shown}
+                visible={open && view === shown}
+              />
+            ) : null,
+          )}
+        </aside>
       </div>
-      <aside className={styles.side}>
-        <Divider
-          label={t("resizeSide")}
-          max={MAX_SHARE}
-          min={MIN_SHARE}
-          onDrag={drag}
-          onDrop={drop}
-          onStep={step}
-          value={share}
-        />
-        <SideTabs
-          {...props}
-          menu={setMenu}
-          onClose={close}
-          onShow={show}
-          shown={shown}
-          views={views}
-        />
-        {showsStart ? <SideStartPlace ref={setStart} /> : null}
-        {views.map((view) =>
-          view === shown || view.keepMounted ? (
-            <PaneBody
-              key={view.pane}
-              onPointerDown={pressToFocus(view.pane, props)}
-              pane={view}
-              scope={scopeOf(view.pane)}
-              shown={view === shown}
-              visible={open && view === shown}
-            />
-          ) : null,
-        )}
-      </aside>
-    </div>
+    </DebugBoundary>
   );
 }
