@@ -13,6 +13,7 @@ import { HintsMake, HintsSettings } from "./src/web/hints-settings.tsx";
 import { SkillChip } from "./src/web/skill-chip.tsx";
 import { openSkill } from "./src/web/skill-open.ts";
 import { SkillSource } from "./src/web/skill-source.tsx";
+import { SKILL_TRIGGER } from "./src/web/skill-trigger.ts";
 
 export default defineFacet((_host, self) => {
   thingPage(self, HintsKind, {
@@ -35,7 +36,7 @@ export default defineFacet((_host, self) => {
   composerPart(self, {
     slot: "suggestions",
     part: hintsPlugin.id("skills"),
-    trigger: { character: "?", position: "word-start" },
+    trigger: SKILL_TRIGGER,
     completes: { kind: "mentions", types: [SkillHintMention.name] },
   });
   self.contribute(Translations, messages.translations);

@@ -1,3 +1,4 @@
+import { Composer } from "@earendil-works/elanor-react";
 import {
   idOf,
   type Reference,
@@ -34,9 +35,18 @@ import {
 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { matchingSkills } from "./matching-skills.ts";
+import { SKILL_TRIGGER } from "./skill-trigger.ts";
+
+const TRIGGERS = [SKILL_TRIGGER];
 
 export function SkillSource(props: SourceProps<SkillSubject>) {
   if (!props.base || props.purpose === "open")
+    return <Nothing query={props.query} report={props.report} done />;
+  return <TriggeredSource {...props} />;
+}
+function TriggeredSource(props: SourceProps<SkillSubject>) {
+  const match = Composer.useSuggestionMatch(TRIGGERS);
+  if (match === null)
     return <Nothing query={props.query} report={props.report} done />;
   if (props.where.session === undefined)
     return <StartPlace {...props} workspace={props.where.workspace} />;
