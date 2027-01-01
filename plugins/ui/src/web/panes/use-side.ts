@@ -7,6 +7,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { arrange } from "./arrangement.ts";
 import { SideOpen } from "./page-slots.ts";
+import { traceArrange } from "./trace.ts";
 
 function useOpensForViews(
   count: number,
@@ -49,6 +50,14 @@ export function useSide({
           ? ("focus" as const)
           : undefined;
   const arrangement = arrange(panes, tree, focused, previous, intent);
+  traceArrange(
+    panes,
+    tree,
+    focused,
+    previous,
+    intent,
+    arrangement?.shown?.pane,
+  );
   const shown = arrangement?.shown?.pane;
   if (shown !== previous) setPrevious(shown);
   lastActive.current = active;
