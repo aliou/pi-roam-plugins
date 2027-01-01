@@ -11,9 +11,7 @@ import {
   type WorkspaceId,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import type { ForwardId } from "@earendil-works/pi-roam/v1/ports";
 import {
   AgentConversation,
   ROOT_MAIN,
@@ -24,14 +22,7 @@ import type {
   ConversationView,
   EntryRecord,
 } from "@earendil-works/pi-roam/v1/web";
-import {
-  boardAction,
-  holdBoard,
-  mayShareBoard,
-  readDocument,
-  thingsHere,
-} from "./board.ts";
-import { boardCanvas } from "./board-canvas.ts";
+import { boardCommands } from "./board-commands.ts";
 import { changesBridge } from "./changes-bridge.ts";
 import {
   type ComposerModel,
@@ -49,32 +40,13 @@ import {
 } from "./conversation-input.ts";
 import { requireElement } from "./dom.ts";
 import type { RoamEvent } from "./events.ts";
-import {
-  browseFiles,
-  browseMachineHome,
-  fileMarkdown,
-  openFile,
-} from "./files.ts";
+import { browseFiles, fileMarkdown, openFile } from "./files.ts";
 import { respondToInboxRequest, watchInbox } from "./inbox.ts";
-import {
-  changeMachinePort,
-  conversationPorts,
-  readMachinePorts,
-  readMachines,
-} from "./machine-settings.ts";
 import { modelChoice, setConversationModel } from "./model-choice.ts";
 import { watchModels } from "./models.ts";
 import { startLocation, watchPlaces } from "./places.ts";
-import { pluginAction, readPluginSettings } from "./plugin-settings.ts";
 import { createProject, projectFolders } from "./project-create.ts";
 import { makeSession, readProject } from "./project-overview.ts";
-import {
-  providerBrowser,
-  readProviderSettings,
-  removeProvider,
-  submitProviderKey,
-  writeDefaultModel,
-} from "./provider-settings.ts";
 import { watchPush } from "./push.ts";
 import { queueView } from "./queue-view.ts";
 import { TranscriptView } from "./render.ts";
@@ -84,9 +56,9 @@ import { browseSessions } from "./session-list.ts";
 import {
   DETAIL_KEY,
   readDefaultDetail,
-  readSettings,
   writeDefaultDetail,
 } from "./settings.ts";
+import { settingsCommands } from "./settings-commands.ts";
 import {
   type HelperDetail,
   helperAction,
@@ -94,7 +66,7 @@ import {
 } from "./subagents.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { watchTheme } from "./theme-preferences.ts";
-import { messagesOf } from "./transcript.ts";
+import { conversationFailure, messagesOf } from "./transcript.ts";
 
 type Client = ReturnType<typeof createHost>;
 
@@ -146,29 +118,12 @@ let searchRequest: AbortController | undefined;
 let online = false;
 let releaseHelpers: (() => void) | undefined;
 let renderedHelper = "";
-let showingBoard:
-  | {
-      controller: AbortController;
-      ticket: string;
-      hold?: Awaited<ReturnType<typeof holdBoard>>;
-      close?: () => void;
-    }
-  | undefined;
-let boardView: ReturnType<typeof boardCanvas> | undefined;
 let preferences: ReturnType<typeof watchTheme> | undefined;
 let push: ReturnType<typeof watchPush> | undefined;
 
 function stopHelpers() {
   releaseHelpers?.();
   releaseHelpers = undefined;
-}
-
-function closeBoard() {
-  const active = showingBoard;
-  showingBoard = undefined;
-  active?.controller.abort();
-  active?.close?.();
-  active?.hold?.held.release();
 }
 
 function pushCommands() {
@@ -369,14 +324,8 @@ async function select(
       ].sort((a, b) => a.id - b.id);
     },
     working: () => workingOf(read.view.value as ConversationView | null),
-    failure: () => {
-      const view = read.view.value as ConversationView | null;
-      const live = view?.docs["pi.live"] as
-        | { runFailure?: { reason?: unknown } }
-        | undefined;
-      const reason = live?.runFailure?.reason;
-      return typeof reason === "string" ? reason : undefined;
-    },
+    failure: () =>
+      conversationFailure(read.view.value as ConversationView | null),
     queued: () => {
       const me = identity?.me.value;
       const back = returned?.messages() ?? [];
@@ -738,92 +687,14 @@ async function respondInInbox(
   }
 }
 
+const { closeBoard, commands: boards } = boardCommands(
+  () => (online ? client : undefined),
+  () => sessionsOrigin,
+  send,
+);
+
 window.roam = {
-  thingsHere: async (workspace) => {
-    if (!client || !online) throw new Error("Roam is offline");
-    return await thingsHere(client, workspace as WorkspaceId, context);
-  },
-  documentText: async (workspace, id) => {
-    if (!client || !online) throw new Error("Roam is offline");
-    const text = await readDocument(
-      client,
-      workspace as WorkspaceId,
-      id,
-      context,
-    );
-    return text.markdown;
-  },
-  board: async (command, a, b, c) => {
-    if (command === "close") {
-      if (showingBoard?.ticket === a) closeBoard();
-      return;
-    }
-    if (!client || !online) throw new Error("Roam is offline");
-    if (command !== "open") {
-      if (showingBoard?.ticket !== a || !showingBoard.hold)
-        throw new Error("Board is closed");
-      const scoped = withAbortSignal(showingBoard.controller.signal, context);
-      return await boardAction(showingBoard.hold, command, b, scoped);
-    }
-    closeBoard();
-    const host = client;
-    const controller = new AbortController();
-    const board: NonNullable<typeof showingBoard> = { controller, ticket: c };
-    showingBoard = board;
-    const scoped = withAbortSignal(controller.signal, context);
-    const workspace = a as WorkspaceId;
-    try {
-      const hold = await holdBoard(host, workspace, b, scoped);
-      if (showingBoard !== board) {
-        hold.held.release();
-        return;
-      }
-      board.hold = hold;
-      const watch = await hold.read.items.watch(scoped);
-      if (showingBoard !== board) {
-        await watch.stop();
-        return;
-      }
-      board.close = () => {
-        void watch.stop();
-      };
-      const canSend = await mayShareBoard(host, workspace, scoped).catch(
-        () => false,
-      );
-      if (showingBoard !== board) return;
-      const publish = async () => {
-        if (showingBoard === board)
-          send({
-            type: "board-state",
-            detail: board.ticket,
-            origin: sessionsOrigin,
-            message: JSON.stringify({
-              items: watch.value.rows,
-              canDraw: !!hold.draw,
-              canSend,
-            }),
-          });
-      };
-      watch.start(publish);
-      await publish();
-    } catch (error) {
-      if (showingBoard === board) {
-        closeBoard();
-        throw error;
-      }
-    }
-  },
-  boardCanvas: (command, value, theme) => {
-    if (theme) applyTheme(JSON.parse(theme));
-    document.documentElement.style.colorScheme = "dark";
-    boardView ??= boardCanvas((kind, message) => {
-      if (kind === "board-text" || kind === "board-ink")
-        send({ type: kind, message });
-    });
-    if (command === "show") boardView.show(JSON.parse(value));
-    if (command === "mode") boardView.mode(value);
-    if (command === "region") return JSON.stringify(boardView.region());
-  },
+  ...boards,
   watchHelpers: (session, mode, selected, request) => {
     stopHelpers();
     if (!client || !online || mode === "off" || active?.session !== session)
@@ -879,7 +750,12 @@ window.roam = {
       renderedHelper = detail.conversation;
       transcriptView.startAtEnd();
     }
-    transcriptView.render(detail.entries, detail.working);
+    transcriptView.render(
+      detail.entries,
+      detail.working,
+      undefined,
+      detail.failure,
+    );
   },
   fileMarkdown,
   files: async (command, a, b, c) => {
@@ -1141,118 +1017,10 @@ window.roam = {
     return results;
   },
   cancelSearch: () => searchRequest?.abort(),
-  pluginSettings: async (command, a, b) => {
-    const host = client;
-    const generation = connectionGeneration;
-    if (!online || !host) return null;
-    try {
-      const result =
-        command === "list"
-          ? await readPluginSettings(host, context)
-          : await pluginAction(host, command, a, b, context);
-      return generation === connectionGeneration ? result : null;
-    } catch {
-      return null;
-    }
-  },
-  machineSettings: async (
-    command: string,
-    workspace: string,
-    machine: string,
-    a: string,
-    b: string,
-    c: string,
-  ) => {
-    const host = client;
-    const generation = connectionGeneration;
-    if (!online || !host) return null;
-    const at = (workspace || PI_WORKSPACE) as WorkspaceId;
-    const id = machine as MachineId;
-    try {
-      if (command === "change") {
-        await changeMachinePort(host, at, id, a as ForwardId, b, context);
-        return generation === connectionGeneration;
-      }
-      const result =
-        command === "list"
-          ? await readMachines(host, context)
-          : command === "ports"
-            ? await readMachinePorts(host, at, id, context)
-            : command === "conversation" && active
-              ? await conversationPorts(
-                  host,
-                  active.session,
-                  active.key,
-                  context,
-                )
-              : command === "files"
-                ? await browseMachineHome(
-                    host,
-                    at,
-                    id,
-                    a,
-                    b,
-                    Number(c),
-                    context,
-                  )
-                : null;
-      return generation === connectionGeneration ? result : null;
-    } catch {
-      return null;
-    }
-  },
-  providerSettings: async () => {
-    if (!online || !client) throw new Error("Connect to Roam first");
-    const generation = connectionGeneration;
-    const result = await readProviderSettings(client, context);
-    if (generation !== connectionGeneration)
-      throw new Error("Connection changed");
-    return result;
-  },
-  providerAction: async (action, value) => {
-    if (!online || !client) throw new Error("Connect to Roam first");
-    if (action === "default") await writeDefaultModel(client, value, context);
-    else if (action === "remove") await removeProvider(client, value, context);
-  },
-  providerBrowser: async (action, type, id, name, ticket, callback, origin) => {
-    if (!online || !client) return null;
-    try {
-      return await providerBrowser(
-        client,
-        action,
-        type,
-        id,
-        name,
-        ticket,
-        callback,
-        new URL(origin).origin,
-        context,
-      );
-    } catch {
-      return null;
-    }
-  },
-  submitProviderKey: async (type, id, key, name, api, baseUrl) => {
-    if (!online || !client) return false;
-    return submitProviderKey(
-      client,
-      type,
-      id,
-      key,
-      name,
-      api,
-      baseUrl,
-      context,
-    );
-  },
-  settings: async () => {
-    if (!online || !client) throw new Error("Connect to Roam first");
-    const generation = connectionGeneration;
-    const result = await readSettings(client, context);
-    if (generation !== connectionGeneration)
-      throw new Error("Connection changed");
-    return result;
-  },
+  ...settingsCommands(
+    () => ({ client, online, generation: connectionGeneration }),
+    () => active,
+  ),
   projectOverview: async (project) => {
     if (!online || !client || !parent) return { state: "offline" };
     const generation = connectionGeneration;
