@@ -4,6 +4,8 @@ import {
   type PaneNode,
 } from "@earendil-works/pi-roam/v1/web/layout";
 
+export const TRACE_BUILD = "f8431f1-trace2";
+
 export function traceArrange(
   panes: readonly { readonly pane: PaneId }[],
   tree: PaneNode,
@@ -18,6 +20,8 @@ export function traceArrange(
     pending: g.pending === null ? null : String(g.pending),
   }));
   const line = JSON.stringify({
+    build: TRACE_BUILD,
+    at: Date.now(),
     intent: intent ?? null,
     focused: focused === undefined ? null : String(focused),
     previous: previous === undefined ? null : String(previous),
