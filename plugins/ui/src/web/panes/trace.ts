@@ -17,15 +17,14 @@ export function traceArrange(
     active: g.active === null ? null : String(g.active),
     pending: g.pending === null ? null : String(g.pending),
   }));
-  console.error(
-    "AD-TRACE",
-    JSON.stringify({
-      intent: intent ?? null,
-      focused: focused === undefined ? null : String(focused),
-      previous: previous === undefined ? null : String(previous),
-      shown: shown === undefined ? null : String(shown),
-      panes: panes.map((p) => String(p.pane)),
-      groups,
-    }),
-  );
+  const line = JSON.stringify({
+    intent: intent ?? null,
+    focused: focused === undefined ? null : String(focused),
+    previous: previous === undefined ? null : String(previous),
+    shown: shown === undefined ? null : String(shown),
+    panes: panes.map((p) => String(p.pane)),
+    groups,
+  });
+  if (intent === undefined && shown === previous) return;
+  reportError(new Error(`AD-TRACE ${line}`));
 }
