@@ -8,6 +8,8 @@ Run from the repository root inside `nix develop`. Build before typechecking: pa
 
 `pnpm build`, `pnpm typecheck`, `pnpm test`, `pnpm lint`.
 
+For `apps/roam-ios`, use FlowDeck on the target iPhone simulator. The shell suite covers one main path per area and protects drafts, queued messages, credentials, and notification routing. Use the web integration tests for Roam contract behavior; Paper previews are not live checks.
+
 ## Invariants
 
 - Every `plugins/*` package is a Roam plugin, not a Pi coding-agent extension: no Pi coding-agent discovery metadata or installation instructions.
@@ -26,3 +28,6 @@ Run from the repository root inside `nix develop`. Build before typechecking: pa
 - Before adding a part to `ad.ui` or changing `UiParts`, read `docs/slots.md`.
 - When `ad.ui` gains something that phones don't get, or a phone gap is closed, update `docs/phone.md`.
 - When changing how the plugins are installed or how dependencies resolve, update `docs/setup.md`.
+- For iPhone client UI work, read `docs/design.md` and use the `using-paper` skill. If an approved change affects Paper or code outside the task, record the update that remains.
+- For the iPhone client, read `docs/mobile-client.md` before changing its Chord/auth/WebKit interfaces or adding plugin-specific views.
+- For push notification setup and the device contract, read `docs/notifications.md`.
