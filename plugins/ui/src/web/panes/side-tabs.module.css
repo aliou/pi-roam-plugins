@@ -24,6 +24,13 @@
   gap: 0.125rem;
 }
 
+/* The band's end keeps the free space at its inline end (the layout's `.end` margin), which pushes the tab
+   menu (`⋯`) to the band's right end — the window's edge, beside the title bar's side toggle, as the side
+   tab bar spans the whole side. Keep the tab menu right after the tabs instead. */
+.bar [data-pane-tabs] > [data-pane-group-end] {
+  margin-inline-end: var(--semantic-dimension-space-padding-x-small);
+}
+
 .bar [data-pane-tab] {
   min-inline-size: 0;
   max-inline-size: 14rem;
