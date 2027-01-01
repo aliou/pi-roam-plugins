@@ -30,7 +30,7 @@ function fields(lines: readonly string[]): ReadonlyMap<string, string> {
     if (match === null) continue;
     const key = match[1] ?? "";
     const raw = (match[2] ?? "").trim();
-    if (raw === "|" || raw === ">") {
+    if (/^[|>][+-]?$/.test(raw)) {
       const collected: string[] = [];
       for (index++; index < lines.length; index++) {
         const line = lines[index] ?? "";
@@ -40,7 +40,7 @@ function fields(lines: readonly string[]): ReadonlyMap<string, string> {
         }
         collected.push(line.trim());
       }
-      fields.set(key, collected.join(raw === ">" ? " " : "\n").trim());
+      fields.set(key, collected.join(raw.startsWith(">") ? " " : "\n").trim());
     } else {
       fields.set(key, unquote(raw));
     }

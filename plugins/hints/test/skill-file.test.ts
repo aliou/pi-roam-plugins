@@ -46,6 +46,11 @@ describe("a skill file's frontmatter", () => {
     assert.equal(skillFile(text).description, "Keep notes in one place.");
   });
 
+  it("joins a folded description that strips its last line break", () => {
+    const text = "---\ndescription: >-\n  Keep notes\n  in one place.\n---";
+    assert.equal(skillFile(text).description, "Keep notes in one place.");
+  });
+
   it("keeps a literal description's lines", () => {
     const text = [
       "---",
