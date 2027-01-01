@@ -7,7 +7,18 @@ struct RoamNativeApp: App {
 
   var body: some Scene {
     WindowGroup {
-      AppView(model: model)
+      #if DEBUG
+        if ModelPickerPreview.requested {
+          ModelPickerPreview()
+        } else if SessionPlacePreview.first {
+          WherePreview()
+            .preferredColorScheme(.dark)
+        } else {
+          AppView(model: model)
+        }
+      #else
+        AppView(model: model)
+      #endif
     }
   }
 }

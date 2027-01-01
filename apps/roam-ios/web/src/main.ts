@@ -24,9 +24,11 @@ import type {
   EntryRecord,
 } from "@earendil-works/pi-roam/v1/web";
 import {
+  type ComposerModel,
   contextUsed,
   usageLabel,
   watchComposerModel,
+  watchStartModel,
 } from "./composer-model.ts";
 import {
   type Delivery,
@@ -38,6 +40,10 @@ import {
 import { requireElement } from "./dom.ts";
 import type { RoamEvent } from "./events.ts";
 import { respondToInboxRequest, watchInbox } from "./inbox.ts";
+import { modelChoice, setConversationModel } from "./model-choice.ts";
+import { watchModels } from "./models.ts";
+import { startLocation, watchPlaces } from "./places.ts";
+import { createProject, projectFolders } from "./project-create.ts";
 import { makeSession, readProject } from "./project-overview.ts";
 import { watchPush } from "./push.ts";
 import { queueView } from "./queue-view.ts";
@@ -52,8 +58,7 @@ import { messagesOf } from "./transcript.ts";
 type Client = ReturnType<typeof createHost>;
 
 type ActiveConversation = {
-  modelName?: string;
-  contextWindow?: number;
+  modelState?: ComposerModel;
   contextUsed: () => number | undefined;
   releaseModel?: () => void;
   cost?: () => number | undefined;
@@ -84,6 +89,10 @@ function loadParent(client: Client, parentId: WorkspaceId) {
 let parent: Parent | undefined;
 let sessionBrowser: ReturnType<typeof browseSessions> | undefined;
 let inbox: ReturnType<typeof watchInbox> | undefined;
+let releaseModels: (() => void) | undefined;
+let modelRequest = "";
+let releaseStartModel: (() => void) | undefined;
+let releasePlaces: (() => void) | undefined;
 let refreshingSessions: typeof sessionBrowser;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let previousSessions = "";
@@ -128,13 +137,14 @@ async function refreshTranscript(): Promise<void> {
     if (active !== conversation) return;
     const composerUsage = usageLabel(
       conversation.contextUsed(),
-      conversation.contextWindow,
+      conversation.modelState?.contextWindow ?? undefined,
       conversation.cost?.(),
     );
     const transcript = {
       entries: messagesOf(items),
       composerUsage,
-      composerModel: conversation.modelName,
+      composerModel: conversation.modelState?.name ?? undefined,
+      modelState: conversation.modelState,
       working: conversation.working(),
       failure: conversation.failure(),
       queued: conversation.queued(),
@@ -145,6 +155,7 @@ async function refreshTranscript(): Promise<void> {
       send({
         type: "transcript",
         session: conversation.session,
+        conversation: String(conversation.key),
         origin: sessionsOrigin,
         ...transcript,
       });
@@ -324,8 +335,7 @@ async function select(
     { session: conversation.session, conversation: key },
     (model) => {
       if (active !== conversation) return;
-      conversation.modelName = model?.name;
-      conversation.contextWindow = model?.contextWindow;
+      conversation.modelState = model;
     },
   );
   void watchComposerCost(client, conversation).catch(() => undefined);
@@ -403,11 +413,21 @@ async function refreshSessions(): Promise<void> {
   }
 }
 
-async function create(project: string): Promise<string> {
+async function create(
+  project: string,
+  choice = "",
+  machine = "",
+): Promise<string> {
   if (!online || !parent || !client) throw new Error("Connect to Roam first");
   const generation = connectionGeneration;
   const workspace = project ? (project as WorkspaceId) : PI_WORKSPACE;
-  const session = await makeSession(client, workspace, context);
+  const session = await makeSession(
+    client,
+    workspace,
+    context,
+    modelChoice(choice),
+    startLocation(project, machine),
+  );
   if (generation !== connectionGeneration)
     throw new Error("Connection changed");
   return session;
@@ -441,7 +461,31 @@ function stopInbox() {
   inbox = undefined;
 }
 
-window.addEventListener("pagehide", stopInbox);
+function stopModels() {
+  releaseModels?.();
+  releaseModels = undefined;
+  modelRequest = "";
+}
+
+function stopStartModel() {
+  releaseStartModel?.();
+  releaseStartModel = undefined;
+  releasePlaces?.();
+  releasePlaces = undefined;
+}
+
+function showPlaces(workspace: WorkspaceId) {
+  if (!online || !client) return;
+  releasePlaces = watchPlaces(client, workspace, (places) =>
+    send({ type: "places", origin: sessionsOrigin, places }),
+  );
+}
+
+window.addEventListener("pagehide", () => {
+  stopInbox();
+  stopModels();
+  stopStartModel();
+});
 
 async function connect(
   origin: string,
@@ -451,6 +495,8 @@ async function connect(
   key = ROOT_MAIN,
 ): Promise<void> {
   stopInbox();
+  stopModels();
+  stopStartModel();
   push?.stop();
   push = undefined;
   const generation = ++connectionGeneration;
@@ -483,6 +529,8 @@ async function connect(
   socket.addEventListener("close", () => {
     if (generation !== connectionGeneration) return;
     stopInbox();
+    stopModels();
+    stopStartModel();
     push?.stop();
     push = undefined;
     online = false;
@@ -562,8 +610,20 @@ async function connect(
   if (generation !== connectionGeneration) return;
   if (session) await select(session, key);
   if (generation !== connectionGeneration) return;
+  const identity = await client.get(Me, {}, context).catch(() => undefined);
+  const me = identity?.me.value;
+  identity?.release();
+  if (
+    generation !== connectionGeneration ||
+    socket.readyState >= WebSocket.CLOSING
+  )
+    return;
   online = true;
-  send({ type: "connected", origin: secureOrigin });
+  send({
+    type: "connected",
+    origin: secureOrigin,
+    person: me?.kind === "person" ? me.person : undefined,
+  });
   refreshTimer = setInterval(() => {
     void refreshTranscript();
     void refreshSessions();
@@ -603,6 +663,101 @@ window.roam = {
   },
   refreshInbox: async () => {
     await inbox?.refresh();
+  },
+  watchModels: (workspace, agents, request, recent) => {
+    stopModels();
+    modelRequest = request;
+    const modelWorkspace = (workspace || PI_WORKSPACE) as WorkspaceId;
+    const report = (models: NonNullable<RoamEvent["models"]>) =>
+      send({
+        type: "models",
+        origin: sessionsOrigin,
+        modelRequest: request,
+        models,
+      });
+    if (!online || !client) {
+      report({
+        status: "failed",
+        issue: "Models are offline.",
+        recent: [],
+        sources: [],
+      });
+      return;
+    }
+    releaseModels = watchModels(
+      client,
+      { workspace: modelWorkspace, agents },
+      recent,
+      report,
+    );
+  },
+  stopModels: (request) => {
+    if (modelRequest === request) stopModels();
+  },
+  watchStartModel: (workspace) => {
+    stopStartModel();
+    if (!online || !client) return;
+    showPlaces(workspace as WorkspaceId);
+    releaseStartModel = watchStartModel(
+      client,
+      workspace as WorkspaceId,
+      (startModel) =>
+        send({
+          type: "start-model",
+          origin: sessionsOrigin,
+          modelWorkspace: workspace,
+          startModel,
+        }),
+    );
+  },
+  stopStartModel: () => {
+    stopStartModel();
+    showPlaces(PI_WORKSPACE);
+  },
+  projectFolders: async (machine, path) => {
+    if (!online || !client) return { error: "Connect to Roam first." };
+    try {
+      return await projectFolders(client, machine, path, context);
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  },
+  createProject: async (name, machine, folder) => {
+    if (!online || !client) return { error: "Connect to Roam first." };
+    try {
+      const id = await createProject(client, name, machine, folder, context);
+      return { id };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  },
+  changeModel: async (session, conversation, choice) => {
+    const target = active;
+    if (
+      !online ||
+      !client ||
+      !target ||
+      target.session !== session ||
+      target.key !== conversation
+    )
+      return { error: "The conversation is no longer open." };
+    try {
+      const model = modelChoice(choice);
+      if (!model) return { error: "Choose a model first." };
+      await setConversationModel(
+        client,
+        target.session,
+        target.key,
+        model,
+        context,
+      );
+      return {};
+    } catch (error) {
+      return {
+        error:
+          error instanceof Error ? error.message : "Couldn’t change the model.",
+      };
+    }
   },
   registerDevice: async (registration) => pushCommands().register(registration),
   setPushPreferences: async (preferences) =>
@@ -761,11 +916,7 @@ window.roam = {
     await sessionBrowser?.invalidate();
     await refreshSessions();
   },
-  create: (project) =>
-    create(project).catch((error) => {
-      reportError(error);
-      throw error;
-    }),
+  create,
   showConversation: async (session) => {
     if (session && active?.session === session)
       await sessionBrowser?.markRead(session);

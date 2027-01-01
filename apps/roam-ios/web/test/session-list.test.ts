@@ -15,7 +15,7 @@ import {
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { raiseAsServer, Things } from "@earendil-works/pi-roam/v1/server";
@@ -26,6 +26,7 @@ import {
   person,
   ROOT_CONVERSATION,
   testServer,
+  thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { AskElevation } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -35,11 +36,106 @@ import {
 } from "../src/inbox.ts";
 import { makeSession, readProject } from "../src/project-overview.ts";
 import { mutateRow } from "../src/row-actions.ts";
-import { browseSessions, sessionAttention } from "../src/session-list.ts";
+import {
+  browseSessions,
+  opensInCoding,
+  sessionAttention,
+} from "../src/session-list.ts";
 
 const facts = (run: string, busy: number, read = 10) => ({
   summary: { run, busy, answeredAt: 20, main: "1" },
   marks: { [ReadAt.name]: read },
+});
+
+const otherApp = {
+  opensWith: { kind: "app", app: ids.view("example.notes.app") },
+} as const;
+const coding = { opensWith: { kind: "app", app: CodingApp } } as const;
+const unset = { opensWith: null } as const;
+
+test("the phone ignores Global's app and follows the deepest explicit app below it", () => {
+  assert.equal(opensInCoding([otherApp]), true);
+  assert.equal(opensInCoding([otherApp, unset]), true);
+  assert.equal(opensInCoding([unset, coding, otherApp, unset]), false);
+  assert.equal(opensInCoding([unset, otherApp, coding]), true);
+  assert.equal(
+    opensInCoding([
+      unset,
+      { opensWith: { kind: "view", view: ids.view("example.board") } },
+    ]),
+    true,
+  );
+});
+
+test("Home and drawer data follow live app assignments without losing Global sessions", async (t) => {
+  const ui = fileURLToPath(new URL("../../../../plugins/ui/", import.meta.url));
+  const server = await testServer(
+    { bases: "installed", plugins: [ui] },
+    context,
+  );
+  t.after(() => server.close(context));
+  const identity = await owner(server, context);
+  const client = await server.client(identity, context);
+  const store = await thingsStore(server.host, context);
+  const root = await client.get(
+    Workspace,
+    { workspace: PI_WORKSPACE },
+    context,
+  );
+  const make = withTicks<typeof Workspace, ["make"]>(root, "make");
+  assert.ok(make);
+  const project = await make.makeWorkspace(
+    { kind: Project.name, name: "Notebook", input: { folder: process.cwd() } },
+    context,
+  );
+  const pinnedInside = await makeSession(client, project.workspace, context);
+  const recentInside = await makeSession(client, project.workspace, context);
+  const pinnedGlobal = await makeSession(client, PI_WORKSPACE, context);
+  const recentGlobal = await makeSession(client, PI_WORKSPACE, context);
+  await mutateRow(client, pinnedInside, "pin", "", context);
+  await mutateRow(client, pinnedGlobal, "pin", "", context);
+  await store.setOpensWith(
+    { workspace: store.pi, opensWith: otherApp.opensWith },
+    context,
+  );
+  const browser = browseSessions(client);
+  const initial = await browser.snapshot();
+  assert.ok(initial);
+  assert.ok(initial.projects?.some(({ id }) => id === project.workspace));
+  assert.ok(initial.pinned?.some(({ id }) => id === pinnedInside));
+  assert.ok(initial.sessions?.some(({ id }) => id === recentInside));
+  await store.setOpensWith(
+    { workspace: project.workspace, opensWith: otherApp.opensWith },
+    context,
+  );
+  let hidden: Awaited<ReturnType<typeof browser.snapshot>>;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const snapshot = await browser.snapshot();
+    if (
+      snapshot &&
+      !snapshot.projects?.some(({ id }) => id === project.workspace)
+    ) {
+      hidden = snapshot;
+      break;
+    }
+    await delay(20);
+  }
+  assert.ok(hidden);
+  assert.deepEqual(
+    hidden.pinned?.map(({ id }) => id),
+    [pinnedGlobal],
+  );
+  assert.deepEqual(
+    hidden.sessions?.map(({ id }) => id),
+    [recentGlobal],
+  );
+  assert.deepEqual(
+    new Set(hidden.searchSessions?.map(({ id }) => id)),
+    new Set([pinnedInside, recentInside]),
+  );
+  await mutateRow(client, project.workspace, "pin", "", context);
+  const hiddenPin = await browseSessions(client).snapshot();
+  assert.ok(!hiddenPin?.projects?.some(({ id }) => id === project.workspace));
 });
 
 test("the Inbox reads beyond the first page of waiting and history", {
@@ -497,7 +593,10 @@ test("a project watch invalidates the snapshot, not an idle refresh", async () =
   const client: unknown = {
     get: async (contract: unknown, key: { workspace: string }) => {
       if (contract !== Workspace) throw new Error("Unavailable");
-      return { children: key.workspace === PI_WORKSPACE ? root : children };
+      return {
+        info: { value: { workspace: key.workspace } },
+        children: key.workspace === PI_WORKSPACE ? root : children,
+      };
     },
   };
   const browser = browseSessions(

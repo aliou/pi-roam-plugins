@@ -1,10 +1,14 @@
 import type { TestResult } from "@aliou/pi-roam-push/contract";
+import type { ComposerModel } from "./composer-model.ts";
 import type {
   Delivery,
   QueuedMessage,
   QueueSource,
 } from "./conversation-input.ts";
 import type { InboxRow, InboxState } from "./inbox.ts";
+import type { ModelCatalog, ModelReference } from "./models.ts";
+import type { Places } from "./places.ts";
+import type { ProjectFolders } from "./project-create.ts";
 import type { ProjectOverview } from "./project-overview.ts";
 import type { PushPreferences, PushRegistration, PushState } from "./push.ts";
 import type { RowMutation, readRowActions } from "./row-actions.ts";
@@ -46,6 +50,9 @@ export type RoamEvent = {
     | "theme"
     | "push"
     | "inbox"
+    | "models"
+    | "start-model"
+    | "places"
     | "preview-pulse"
     | "queue-action"
     | "session-mention"
@@ -56,6 +63,13 @@ export type RoamEvent = {
   theme?: ShellTheme;
   push?: PushState;
   inbox?: InboxState;
+  models?: ModelCatalog;
+  modelRequest?: string;
+  startModel?: ComposerModel;
+  places?: Places;
+  modelWorkspace?: string;
+  modelState?: ComposerModel;
+  person?: string;
   message?: string;
   session?: string;
   conversation?: string;
@@ -63,6 +77,7 @@ export type RoamEvent = {
   composerModel?: string;
   origin?: string;
   sessions?: SessionItem[];
+  searchSessions?: SessionItem[];
   pinned?: SessionItem[];
   projects?: ProjectItem[];
   entries?: TranscriptEntry[];
@@ -83,6 +98,29 @@ export type RoamCommands = {
     device?: string,
   ) => Promise<void>;
   refreshInbox?: () => Promise<void>;
+  watchModels?: (
+    workspace: string,
+    agents: "own" | "new",
+    request: string,
+    recent: ModelReference[],
+  ) => void;
+  stopModels?: (request: string) => void;
+  watchStartModel?: (workspace: string) => void;
+  stopStartModel?: () => void;
+  projectFolders?: (
+    machine: string,
+    path: string,
+  ) => Promise<ProjectFolders | { error: string }>;
+  createProject?: (
+    name: string,
+    machine: string,
+    folder: string,
+  ) => Promise<{ id: string } | { error: string }>;
+  changeModel?: (
+    session: string,
+    conversation: string,
+    model: string,
+  ) => Promise<{ error?: string }>;
   answerInboxRequest?: (id: string, text: string) => Promise<InboxReply>;
   declineInboxRequest?: (id: string) => Promise<InboxReply>;
   waitingInboxRequest?: (id: string) => Promise<InboxRow | null>;
@@ -104,7 +142,11 @@ export type RoamCommands = {
     project: string,
   ) => Promise<SearchResults["files"]>;
   cancelSearch: () => void;
-  create: (project: string) => Promise<string>;
+  create: (
+    project: string,
+    model?: string,
+    machine?: string,
+  ) => Promise<string>;
   projectOverview: (project: string) => Promise<ProjectOverview>;
   rowActions: (
     id: string,

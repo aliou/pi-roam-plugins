@@ -278,6 +278,18 @@ if (window.webkit?.messageHandlers?.roam) {
     mutateRow: async () => {
       throw new Error("Row actions are managed by the native preview.");
     },
+    projectFolders: async (_, path) =>
+      !path || path === "/home/preview"
+        ? {
+            path: "/home/preview",
+            up: "/home",
+            rows: [{ name: "sample", path: "/home/preview/sample" }],
+          }
+        : { path, up: path.slice(0, path.lastIndexOf("/")) || null, rows: [] },
+    createProject: async () =>
+      document.documentElement.hasAttribute("data-fail-project-create")
+        ? { error: "The folder is no longer available." }
+        : { id: "preview-project" },
     create: async (project = "") => {
       const id = `preview-created-${++created}`;
       scenes.push({ id, name: "New session", working: false, records: [] });

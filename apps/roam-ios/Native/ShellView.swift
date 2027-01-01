@@ -49,6 +49,7 @@ struct ShellView: View {
   @State private var sessionNavigation = 0
   @State private var projectDisclosureOverrides: Set<String> = []
   @State private var startDrafts: [String: String] = [:]
+  @State private var creatingProject = false
   @State private var conversationHeaderHeight: CGFloat = 54
   @State private var conversationComposerHeight: CGFloat = 79
   @Environment(\.colorScheme) private var scheme
@@ -91,7 +92,7 @@ struct ShellView: View {
   }
   private var creationPreview: Bool {
     #if DEBUG
-      disconnected && ProcessInfo.processInfo.arguments.contains("--creation-preview")
+      disconnected && (ProcessInfo.processInfo.arguments.contains("--creation-preview") || ModelPickerPreview.flowRequested || SessionPlacePreview.flow)
     #else
       false
     #endif
@@ -101,9 +102,15 @@ struct ShellView: View {
     (model.theme?.scheme ?? scheme) == .dark ? model.theme?.dark : model.theme?.light
   }
 
+  private var modelProject: String? { tab == .sessions && !conversation ? openProject?.id ?? model.startProject : nil }
+  private var conversationModelTarget: ModelTarget { .conversation(session: model.selectedSession, key: model.selectedConversation) }
+
   private var recentSessions: [RoamSession] {
     #if DEBUG
       if disconnected {
+        if SessionPlacePreview.grows {
+          return [fixture("vite", "Upgrade to Vite 9", minutes: 180, state: "unread", project: "webshop")]
+        }
         let rows = rowActions.permissions[previewConversation.id]?.pinned == false
           ? [previewConversation] + previewSessions : previewSessions
         return rows.filter { session in
@@ -141,6 +148,9 @@ struct ShellView: View {
     #if DEBUG
       if disconnected {
         let main = previewConversation
+        if SessionPlacePreview.grows {
+          return [main, fixture("dns", "Move DNS to atlas", minutes: 12, state: "working", project: "homelab")]
+        }
         return (rowActions.permissions[main.id]?.pinned == false ? [] : [main]) +
           previewSessions.filter { rowActions.permissions[$0.id]?.pinned == true }
       }
@@ -151,8 +161,9 @@ struct ShellView: View {
   private var projects: [RoamProject] {
     #if DEBUG
       if disconnected {
+        if SessionPlacePreview.grows { return [] }
         let projectSessions = model.sessions.filter { $0.id.hasPrefix("preview-created-") && $0.project == "webshop" }
-        return [
+        return model.projects + [
           RoamProject(id: "webshop", name: "webshop", count: 3 + projectSessions.count,
             sessions: projectSessions + previewSessions.filter { ["checkout", "vite"].contains($0.id) }
               + [fixture("sku", "Rename SKU column", minutes: 2880, state: "none", project: "webshop")]),
@@ -280,7 +291,18 @@ struct ShellView: View {
       openProject = nil
       homeOffset = 0
     }
-    .onChange(of: model.authenticationGeneration) { searching = false; openProject = nil; rowActions.reset(); model.clearMentionTrail() }
+    .onChange(of: model.authenticationGeneration) {
+      searching = false
+      openProject = nil
+      model.startProject = ""
+      model.startMachine = nil
+      model.places = SessionPlaces()
+      creatingProject = false
+      startDrafts = [:]
+      startMentions = [:]
+      rowActions.reset()
+      model.clearMentionTrail()
+    }
     .onChange(of: tab == .inbox && !conversation && openProject == nil) { wasVisible, visible in
       if wasVisible && !visible { model.flushInboxDecline() }
     }
@@ -346,6 +368,15 @@ struct ShellView: View {
     }, delete: { runRow(.delete, $0) }))
     .environment(\.rowConnection, rowConnection)
     .environment(\.rowColors, colors)
+    .fullScreenCover(isPresented: $creatingProject) {
+      ProjectCreateView(machines: model.places.creationMachines, web: web, colors: colors) { project, _, _ in
+        #if DEBUG
+          if disconnected { model.projects.append(project) }
+        #endif
+        creatingProject = false
+        showProject(project)
+      }
+    }
     .task {
       guard delayedRowsPreview else { return }
       do { try await Task.sleep(for: .seconds(10)) } catch { return }
@@ -368,6 +399,18 @@ struct ShellView: View {
       conversationDetail = (1...4).contains(saved) ? saved : fallback
       try? await web.setDetail(conversationDetail)
     }
+    .task(id: [model.origin, rowConnection, modelProject]) {
+      guard rowConnection == "Connected" else { return }
+      await model.showStartModel(modelProject)
+    }
+    #if DEBUG
+      .task {
+        if SessionPlacePreview.grows {
+          startDrafts["\(model.origin)\n"] = SessionPlacePreview.draft
+          composerFocused = true
+        }
+      }
+    #endif
     .fullScreenCover(isPresented: Binding(get: { model.inboxInteraction.selected != nil }, set: { showing in
       if !showing { model.inboxInteraction.selected = nil }
     }), onDismiss: {
@@ -639,8 +682,8 @@ struct ShellView: View {
           sessionRows(pinnedSessions, compact: true)
           ForEach(pinnedProjects) { project in drawerProject(project) }
         }
-        if !otherProjects.isEmpty {
-          drawerHeading("Projects").padding(.leading, 12)
+        if !otherProjects.isEmpty || model.places.canCreateProject {
+          projectsHeading.padding(.leading, 12)
           ForEach(disconnected ? otherProjects + [RoamProject(id: "roam-plugins", name: "roam-plugins", count: 0, sessions: [])] : otherProjects) { project in
             drawerProject(project)
           }
@@ -670,6 +713,18 @@ struct ShellView: View {
       .foregroundStyle(colors?[\.secondary] ?? .secondary)
       .accessibilityAddTraits(.isHeader)
       .frame(minHeight: 34)
+  }
+
+  private var projectsHeading: some View {
+    HStack {
+      drawerHeading("Projects")
+      Spacer()
+      if model.places.canCreateProject {
+        Button { creatingProject = true } label: {
+          Image(systemName: "plus").font(.subheadline).frame(width: 44, height: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("New project").accessibilityIdentifier("projectsNewProject")
+      }
+    }
   }
 
   private func drawerProject(_ project: RoamProject) -> some View {
@@ -879,9 +934,10 @@ struct ShellView: View {
             .padding(.vertical, 8)
             .accessibilityAddTraits(.updatesFrequently)
         }
+        ComposerModelNotice(issue: model.models.issues[conversationModelTarget], colors: colors)
         composer(text: Binding(get: { model.draft }, set: model.updateDraft), mentions: $model.draftMentions,
           focus: $composerFocused, place: model.selectedSession, fieldID: "conversationDraft", boundsID: "conversationComposerBounds",
-          name: model.composerModel, usage: model.composerUsage) {
+          target: conversationModelTarget, name: model.composerModel, usage: model.composerUsage) {
           ConversationSendButton(
             working: model.working,
             hasText: model.hasDraft,
@@ -960,7 +1016,7 @@ struct ShellView: View {
         if model.creatingSession {
           ProgressView("Creating session…")
         }
-        if pinnedSessions.isEmpty && recentSessions.isEmpty && projects.isEmpty {
+        if pinnedSessions.isEmpty && recentSessions.isEmpty && projects.isEmpty && !model.places.canCreateProject {
           ContentUnavailableView("No sessions", systemImage: "bubble.left")
         } else {
           sessionSections
@@ -991,9 +1047,9 @@ struct ShellView: View {
           projectRows(pinnedProjects)
         }
       }
-      if !otherProjects.isEmpty {
+      if !otherProjects.isEmpty || model.places.canCreateProject {
         VStack(alignment: .leading, spacing: 0) {
-          drawerHeading("Projects")
+          projectsHeading
           projectRows(otherProjects)
         }
         .padding(.top, -5)
@@ -1046,16 +1102,25 @@ struct ShellView: View {
     let snapshot = field.wrappedValue
     let message = snapshot.trimmingCharacters(in: .whitespacesAndNewlines)
     let canSend = !message.isEmpty || !mentions.wrappedValue.isEmpty
-    return composer(text: field, mentions: mentions, focus: focus, place: project,
+    let destination = project.isEmpty ? model.startProject : project
+    let machine = project.isEmpty ? model.startMachine : nil
+    let target = ModelTarget.start(project: destination)
+    return VStack(spacing: 0) {
+      if canSend && (!model.places.machines.isEmpty || !model.places.projects.isEmpty) {
+        SessionPlaceControls(model: model, web: web, fixedProject: project, fixedName: openProject?.name, colors: colors)
+          .padding(.bottom, 10)
+      }
+      ComposerModelNotice(issue: model.models.issues[target], colors: colors)
+      composer(text: field, mentions: mentions, focus: focus, place: destination,
       fieldID: project.isEmpty ? "sessionsComposer" : "projectComposer",
-      boundsID: project.isEmpty ? "homeComposerBounds" : "projectComposerBounds", name: nil, usage: nil) {
-      control("Start session", icon: "arrow.up", radius: 9, face: 34, fill: colors?[\.text] ?? .primary, ink: canvas) {
+      boundsID: project.isEmpty ? "homeComposerBounds" : "projectComposerBounds", target: target, name: nil, usage: nil) {
+      control("Start session", icon: "arrow.up", radius: 9, face: 34, fill: colors?[\.accent] ?? .accentColor, ink: colors?[\.onAccent] ?? canvas) {
         let navigation = sessionNavigation
         let selectedMentions = mentions.wrappedValue
         focus.wrappedValue = false
         Task { @MainActor in
           guard canSend, field.wrappedValue == snapshot else { return }
-          guard let session = await model.create(firstMessage: snapshot, project: project, mentions: selectedMentions) else { return }
+          guard let session = await model.create(firstMessage: snapshot, project: destination, machine: machine, mentions: selectedMentions) else { return }
           if field.wrappedValue.hasPrefix(snapshot) {
             ComposerTextView.replace(text: field, mentions: mentions, range: NSRange(location: 0, length: snapshot.utf16.count), with: "")
           }
@@ -1069,21 +1134,25 @@ struct ShellView: View {
       .allowsHitTesting(canSend)
       .disabled(!canSend || (!creationPreview && project.isEmpty && (disconnected || !model.hasToken)) || model.creatingSession)
       .accessibilityIdentifier(project.isEmpty ? "sessionsStartButton" : "projectStartButton")
+      }
     }
     .padding(.horizontal, 20)
     .padding(.top, 4)
   }
 
   private func composer<Action: View>(text: Binding<String>, mentions: Binding<[ComposerMention]>, focus: Binding<Bool>,
-    place: String, fieldID: String, boundsID: String, name: String?, usage: String?, @ViewBuilder action: @escaping () -> Action) -> some View {
+    place: String, fieldID: String, boundsID: String, target: ModelTarget, name: String?, usage: String?, @ViewBuilder action: @escaping () -> Action) -> some View {
     var seen = Set<String>()
     var candidates = (pinnedSessions + recentSessions + projects.flatMap(\.sessions)).filter { seen.insert($0.id).inserted }
     #if DEBUG
       if disconnected { candidates.append(fixture("cookie-audit", "Session cookie audit", minutes: 25, state: "none", project: "webshop")) }
     #endif
     return ComposerMentions(text: text, mentions: mentions, focus: focus, fieldID: fieldID, colors: colors, boundsID: boundsID,
-      keyboardTop: keyboardTop, sessions: candidates, modelName: name, usage: usage,
-      files: { try await web.mentionFiles($0, project: place) }, action: action)
+      keyboardTop: keyboardTop, sessions: candidates, usage: usage,
+      files: { try await web.mentionFiles($0, project: place) }, modelControl: {
+        ComposerModelControl(model: model, web: web, target: target, fallback: name, colors: colors,
+          canOpen: rowConnection == "Connected", resignComposer: { focus.wrappedValue = false })
+      }, action: action)
     .id(fieldID == "conversationDraft" ? "\(place)/\(model.selectedConversation)" : place)
   }
 

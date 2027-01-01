@@ -1,27 +1,55 @@
 import type { Host, Principal } from "@earendil-works/chord";
 import { HostProvider } from "@earendil-works/chord/react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
+import {
+  mayMake,
+  PI_WORKSPACE,
+  type SessionId,
+  Workspace,
+  type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import {
+  type ConversationKey,
+  type ModelChoice,
+  THINKING_LEVELS,
+} from "@earendil-works/pi-roam/v1/harness";
+import {
+  ConversationChoice,
+  SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
 import { type EntryRecord, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import {
+  useNearestDefaults,
+  useSessionAgent,
+} from "@earendil-works/pi-roam/v1/web/sessions";
 import { createElement, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
 type Place = { session: SessionId; conversation: ConversationKey };
-type Model = { name: string; contextWindow?: number };
-type Report = (model: Model | undefined) => void;
+export type ComposerModel = {
+  name: string | null;
+  choice: ModelChoice | null;
+  thinking: string | null;
+  contextWindow: number | null;
+  canChoose: boolean;
+};
+type Report = (model: ComposerModel) => void;
 const MODEL = ["model"] as const;
+const WORKSPACE = ["info", "makes"] as const;
+
+export function modelOrigin(model: string): string | undefined {
+  return /^([a-z0-9][a-z0-9._-]*)\//i.exec(model)?.[1]?.toLowerCase();
+}
 
 export function shortModelName(
   name: string,
   model = "",
   ...providerNames: string[]
 ): string {
+  if (name === model) return name;
   const at = name.lastIndexOf(" · ");
   const suffix = name.slice(at + 3).toLowerCase();
-  const slash = model.indexOf("/");
-  const namespace = slash > 0 ? model.slice(0, slash).toLowerCase() : undefined;
+  const namespace = modelOrigin(model);
   return at > 0 &&
     (namespace === suffix ||
       providerNames.some((part) => part.toLowerCase() === suffix))
@@ -31,8 +59,21 @@ export function shortModelName(
 
 function ModelReader({ place, report }: { place: Place; report: Report }) {
   const choice = useHeld(ConversationChoice, place, MODEL);
+  const agent = useSessionAgent(place.session, []);
   const models = useSessionModels(place.session, "own");
   const chosen = choice.kind === "ready" ? choice.held.data.model : null;
+  const canChoose =
+    agent.kind === "ready" && !!agent.held.can.configure?.setModel;
+  useReport(chosen, models, canChoose, report);
+  return null;
+}
+
+function useReport(
+  chosen: ModelChoice | null,
+  models: ReturnType<typeof useSessionModels>,
+  canChoose: boolean,
+  report: Report,
+) {
   const provider =
     chosen && models.kind === "ready"
       ? models.rows.find(({ provider }) => provider === chosen.provider)
@@ -47,12 +88,77 @@ function ModelReader({ place, report }: { place: Place; report: Report }) {
           provider.name,
           provider.providerName,
         )
-      : chosen?.model;
-  const contextWindow = listed?.contextWindow;
+      : (chosen?.model ?? null);
+  const contextWindow = listed?.contextWindow ?? null;
+  const levels = listed?.thinkingLevels ?? [];
+  const thinking =
+    chosen && levels.length > 1
+      ? (levels.find(
+          (level) =>
+            THINKING_LEVELS.indexOf(level) >=
+            THINKING_LEVELS.indexOf(chosen.thinking),
+        ) ??
+        levels.at(-1) ??
+        null)
+      : null;
   useEffect(() => {
-    report(name ? { name, contextWindow } : undefined);
-  }, [name, contextWindow, report]);
+    report({ name, choice: chosen, thinking, contextWindow, canChoose });
+  }, [name, chosen, thinking, contextWindow, canChoose, report]);
+}
+
+function StartReader({
+  workspace,
+  canChoose,
+  report,
+}: {
+  workspace: WorkspaceId;
+  canChoose: boolean;
+  report: Report;
+}) {
+  const defaults = useNearestDefaults(workspace);
+  const models = useSessionModels(workspace, "new");
+  useReport(
+    defaults.kind === "ready" ? (defaults.defaults?.model ?? null) : null,
+    models,
+    canChoose,
+    report,
+  );
   return null;
+}
+
+function StartWorkspace({
+  workspace,
+  report,
+}: {
+  workspace: WorkspaceId;
+  report: Report;
+}) {
+  const hold = useHeld(Workspace, { workspace }, WORKSPACE);
+  if (hold.kind !== "ready") return null;
+  return createElement(StartReader, {
+    workspace: hold.held.data.info.workspace,
+    canChoose: mayMake(hold.held.data.makes, SessionWorkspace),
+    report,
+  });
+}
+
+export function watchStartModel<P extends Principal>(
+  host: Host<P>,
+  workspace: WorkspaceId,
+  report: Report,
+): () => void {
+  const root = createRoot(document.createElement("div"));
+  root.render(
+    createElement(
+      HostProvider<P>,
+      { host },
+      createElement(StartWorkspace, {
+        workspace: workspace || PI_WORKSPACE,
+        report,
+      }),
+    ),
+  );
+  return () => root.unmount();
 }
 
 export function watchComposerModel<P extends Principal>(

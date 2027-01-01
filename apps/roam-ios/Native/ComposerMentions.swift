@@ -23,7 +23,7 @@ struct ComposerMention: Codable, Hashable, Identifiable {
   }
 }
 
-struct ComposerMentions<Action: View>: View {
+struct ComposerMentions<ModelControl: View, Action: View>: View {
   @Binding var text: String
   @Binding var mentions: [ComposerMention]
   @Binding var focus: Bool
@@ -32,9 +32,9 @@ struct ComposerMentions<Action: View>: View {
   let boundsID: String
   let keyboardTop: CGFloat?
   let sessions: [RoamSession]
-  let modelName: String?
   let usage: String?
   let files: (String) async throws -> [RoamSearchFile]
+  @ViewBuilder let modelControl: () -> ModelControl
   @ViewBuilder let action: () -> Action
   @State private var manuallyOpened = false
   @State private var dismissedText: String?
@@ -137,7 +137,7 @@ struct ComposerMentions<Action: View>: View {
                            ink: colors?[\.text] ?? .primary, accent: colors?[\.accent] ?? .accentColor)
         }
         HStack(spacing: 8) {
-          if let modelName { Text(modelName).font(.subheadline) }
+          modelControl()
           if let usage { Text(usage).font(.footnote).foregroundStyle(.secondary) }
         }
         .lineLimit(1).opacity(expanded ? 1 : 0).accessibilityHidden(!expanded)

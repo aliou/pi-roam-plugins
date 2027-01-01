@@ -109,10 +109,11 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
       let slowInput = ProcessInfo.processInfo.arguments.contains("--slow-input-preview")
       let failedDetail = ProcessInfo.processInfo.arguments.contains("--fail-detail-write")
       let mentions = ProcessInfo.processInfo.arguments.contains("--mention-preview")
+      let failedProject = ProcessInfo.processInfo.arguments.contains("--fail-project-create")
       let flags = [visual ? "data-design-preview" : "", creation ? "data-creation-preview" : "", queue ? "data-queue-preview" : "", slowInput ? "data-slow-input-preview" : "", failedDetail ? "data-fail-detail-write" : "", mentions ? "data-mention-preview" : ""]
         .filter { !$0.isEmpty }.joined(separator: " ")
       let htmlTag = "<html lang=\"en\" \(flags)>"
-      loadDocument(script: "preview", base: url, htmlTag: htmlTag)
+      loadDocument(script: "preview", base: url, htmlTag: failedProject ? "<html lang=\"en\" \(flags) data-fail-project-create>" : htmlTag)
     }
   #endif
 
@@ -243,11 +244,48 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     return try JSONDecoder().decode(RoamProjectOverview.self, from: JSONSerialization.data(withJSONObject: result))
   }
 
-  func create(project: String) async throws -> String {
-    guard let session = try await call("create", arguments: [project]) as? String, !session.isEmpty else {
+  func create(project: String, choice: ModelChoice?, machine: String?) async throws -> String {
+    let encoded = try choice.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) } ?? ""
+    guard let session = try await call("create", arguments: [project, encoded, machine ?? ""]) as? String, !session.isEmpty else {
       throw CocoaError(.coderInvalidValue)
     }
     return session
+  }
+
+  func watchModels(_ target: ModelTarget, request: String, recent: [ModelReference]) async throws {
+    try await webView.callAsyncJavaScript(
+      "window.roam.watchModels(workspace, agents, request, recent)",
+      arguments: ["workspace": target.workspace, "agents": target.agents, "request": request,
+        "recent": recent.map { ["provider": $0.provider, "model": $0.model] }], in: nil, contentWorld: .page)
+  }
+
+  func stopModels(_ request: String) async throws {
+    try await call("stopModels", arguments: [request])
+  }
+
+  func watchStartModel(_ project: String?) async throws {
+    if let project { try await call("watchStartModel", arguments: [project]) }
+    else { try await call("stopStartModel", arguments: []) }
+  }
+
+  func projectFolders(machine: String, path: String) async throws -> ProjectFolders {
+    guard let reply = try await call("projectFolders", arguments: [machine, path]) as? [String: Any] else { throw CocoaError(.coderInvalidValue) }
+    if let issue = reply["error"] as? String { throw ModelChangeError(reason: issue) }
+    return try JSONDecoder().decode(ProjectFolders.self, from: JSONSerialization.data(withJSONObject: reply))
+  }
+
+  func createProject(name: String, machine: String, folder: String) async throws -> String {
+    let reply = try await call("createProject", arguments: [name, machine, folder]) as? [String: String]
+    if let issue = reply?["error"] { throw ModelChangeError(reason: issue) }
+    guard let id = reply?["id"] else { throw CocoaError(.coderInvalidValue) }
+    return id
+  }
+
+  func changeModel(session: String, conversation: String, choice: ModelChoice) async throws {
+    let encoded = String(decoding: try JSONEncoder().encode(choice), as: UTF8.self)
+    let reply = try await call("changeModel", arguments: [session, conversation, encoded]) as? [String: String]
+    if let issue = reply?["error"] { throw ModelChangeError(reason: issue) }
+    if reply == nil { throw CocoaError(.coderInvalidValue) }
   }
 
   func showConversation(_ session: String) async throws {

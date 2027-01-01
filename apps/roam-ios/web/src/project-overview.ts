@@ -16,9 +16,11 @@ import {
 import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { Machines } from "@earendil-works/pi-roam/v1/environments";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import {
+  type LocationChoiceInputOrNull,
   SessionDefaultsKind,
   SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
@@ -50,17 +52,28 @@ export async function makeSession(
   client: Client,
   workspace: WorkspaceId,
   context: Context,
+  model?: ModelChoice,
+  location?: LocationChoiceInputOrNull,
 ) {
   const place = await client.get(Workspace, { workspace }, context);
   const make = withTicks<typeof Workspace, ["make"]>(place, "make");
   if (!make?.makeWorkspace) {
     throw new Error("You can’t start a session in this place.");
   }
+  const input: {
+    nameFromFirstMessage: boolean;
+    model?: ModelChoice;
+    location?: LocationChoiceInputOrNull;
+  } = {
+    nameFromFirstMessage: true,
+  };
+  if (model) input.model = model;
+  if (location !== undefined) input.location = location;
   const made = await make.makeWorkspace(
     {
       kind: SessionWorkspace.name,
       name: "New session",
-      input: { nameFromFirstMessage: true },
+      input,
     },
     context,
   );

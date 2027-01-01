@@ -3,13 +3,16 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   checkValue,
   isChordError,
+  Locate,
+  NOT_ASKED,
+  type PathRow,
   PI_WORKSPACE,
   SelectionList,
   sessionOf,
   Workspace,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import {
   ReadAt,
   SessionSummary,
@@ -47,6 +50,13 @@ export function sessionAttention(
   if (typeof read === "number" && summary && read < summary.answeredAt)
     return "unread";
   return "none";
+}
+
+export function opensInCoding(path: readonly Pick<PathRow, "opensWith">[]) {
+  const choice = path
+    .slice(1)
+    .findLast(({ opensWith }) => opensWith?.kind === "app")?.opensWith;
+  return choice?.kind !== "app" || choice.app === CodingApp;
 }
 
 export function browseSessions(
@@ -88,7 +98,20 @@ export function browseSessions(
     return selection("pi.coding.pinned-sessions").catch(() => undefined);
   });
   const children = new Map<WorkspaceId, ReturnType<typeof workspace>>();
+  const places = new Map<WorkspaceId, ReturnType<typeof locate>>();
   let seen = new Map<string, SessionSummary["answeredAt"]>();
+
+  async function locate(workspace: WorkspaceId) {
+    const held = await client.get(Locate, { ...NOT_ASKED, workspace }, context);
+    try {
+      const watch = await held.located.watch(context);
+      watch.start(invalidate);
+      return { held, watch };
+    } catch (error) {
+      held.release();
+      throw error;
+    }
+  }
 
   async function snapshot(): Promise<RoamEvent | undefined> {
     if (!dirty) return;
@@ -115,6 +138,46 @@ export function browseSessions(
       ),
     );
     for (const [id, name] of pinnedProjects) projectNames.set(id, name);
+    const rootId = main.held.info.value.workspace;
+    const relevant = new Set(projectNames.keys());
+    for (const row of [
+      ...(pinned?.list.value.rows ?? []),
+      ...(recent?.list.value.rows ?? []),
+    ]) {
+      if (row.kind === SessionWorkspace.name && row.parent)
+        relevant.add(row.parent);
+    }
+    relevant.delete(rootId);
+    for (const [id, pending] of places) {
+      if (relevant.has(id)) continue;
+      places.delete(id);
+      void pending
+        .then(async ({ held, watch }) => {
+          try {
+            await watch.stop();
+          } finally {
+            held.release();
+          }
+        })
+        .catch(() => undefined);
+    }
+    const outsideCoding = new Set<WorkspaceId>();
+    await Promise.all(
+      [...relevant].map(async (id) => {
+        let pending = places.get(id);
+        if (!pending) {
+          pending = locate(id);
+          places.set(id, pending);
+        }
+        try {
+          const { watch } = await pending;
+          if (watch.value.kind === "ready" && !opensInCoding(watch.value.path))
+            outsideCoding.add(id);
+        } catch {
+          places.delete(id);
+        }
+      }),
+    );
     for (const [id, pending] of children) {
       if (projectNames.has(id)) continue;
       children.delete(id);
@@ -162,27 +225,25 @@ export function browseSessions(
     }
     const list = (
       held: Awaited<ReturnType<typeof selection>>,
-      recents = false,
+      scope: "pinned" | "recent" | "search",
     ) =>
-      held.list.value.rows.flatMap((row) =>
-        row.kind === SessionWorkspace.name &&
-        row.name &&
-        (!recents ||
-          (row.marks[PINNED_MARK] !== true && !pinnedProjects.has(row.parent)))
-          ? [
-              item(
-                row.row as WorkspaceId,
-                row.name,
-                row,
-                row.parent ?? undefined,
-              ),
-            ]
-          : [],
-      );
-    const favorites = pinned ? list(pinned) : [];
+      held.list.value.rows.flatMap((row) => {
+        if (row.kind !== SessionWorkspace.name || !row.name) return [];
+        const outside = !!row.parent && outsideCoding.has(row.parent);
+        if (scope === "search" ? !outside : outside) return [];
+        if (
+          scope === "recent" &&
+          (row.marks[PINNED_MARK] === true || pinnedProjects.has(row.parent))
+        )
+          return [];
+        return [
+          item(row.row as WorkspaceId, row.name, row, row.parent ?? undefined),
+        ];
+      });
+    const favorites = pinned ? list(pinned, "pinned") : [];
     const pinnedIds = new Set(favorites.map(({ id }) => id));
     const sessions = recent
-      ? list(recent, true)
+      ? list(recent, "recent")
       : rows.flatMap((row) =>
           row.kind === SessionWorkspace.name &&
           row.name &&
@@ -213,7 +274,18 @@ export function browseSessions(
         .filter(({ id }) => !pinnedIds.has(id))
         .sort((a, b) => b.touchedAt - a.touchedAt),
       pinned: favorites,
-      projects: projectItems,
+      projects: projectItems.filter(({ id }) => !outsideCoding.has(id)),
+      searchSessions: [
+        ...new Map(
+          [
+            ...(pinned ? list(pinned, "search") : []),
+            ...(recent ? list(recent, "search") : []),
+            ...projectItems
+              .filter(({ id }) => outsideCoding.has(id))
+              .flatMap(({ sessions }) => sessions),
+          ].map((row) => [row.id, row]),
+        ).values(),
+      ],
     };
   }
 

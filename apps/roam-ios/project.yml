@@ -50,6 +50,7 @@ targets:
     platform: iOS
     sources:
       - UITests
+      - Native/ModelCatalog.swift
     dependencies:
       - target: RoamNative
     settings:

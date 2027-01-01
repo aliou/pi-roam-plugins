@@ -48,8 +48,16 @@ struct RoamEvent: Decodable {
   var conversation: String? = nil
   var composerUsage: String? = nil
   var composerModel: String? = nil
+  var modelState: ComposerModelState? = nil
+  var startModel: ComposerModelState? = nil
+  var places: SessionPlaces? = nil
+  var models: ModelCatalog? = nil
+  var modelRequest: String? = nil
+  var modelWorkspace: String? = nil
+  var person: String? = nil
   let origin: String?
   let sessions: [RoamSession]?
+  var searchSessions: [RoamSession]? = nil
   var pinned: [RoamSession]? = nil
   var projects: [RoamProject]? = nil
   let working: Bool?
@@ -69,6 +77,10 @@ struct RoamEvent: Decodable {
 @Observable
 final class AppModel {
   let notifications = Notifications()
+  let models = ComposerModels()
+  var places = SessionPlaces()
+  var startProject = ""
+  var startMachine: String?
   private(set) var notificationNavigation = 0
   var origin: String
   var theme: ShellTheme?
@@ -83,6 +95,7 @@ final class AppModel {
         working = false
         composerUsage = nil
         composerModel = nil
+        models.conversation = nil
       }
       restoreDraft()
     }
@@ -90,6 +103,7 @@ final class AppModel {
   var inbox = InboxState(status: .loading)
   let inboxInteraction = InboxInteraction()
   var sessions: [RoamSession] = []
+  var searchSessions: [RoamSession] = []
   var pinned: [RoamSession] = []
   var projects: [RoamProject] = []
   var working = false
@@ -125,6 +139,13 @@ final class AppModel {
     var previewReady = false
 
     func attachPreview(to web: RoamWebController) {
+      if SessionPlacePreview.flow {
+        places = SessionPlacePreview.places
+        if SessionPlacePreview.grows {
+          startProject = "webshop"
+          models.defaults["webshop"] = ModelPickerPreview.composer
+        }
+      }
       if Notifications.previewRequested { notifications.loadPreview() }
       inbox = InboxState.previewRequested ? .preview : InboxState(status: .offline)
       if let row = inbox.waiting.first(where: { $0.id == InboxState.previewSheet }) {
@@ -140,7 +161,12 @@ final class AppModel {
           previewReady = true
           notifications.previewConnected()
         case "preview-pulse": previewPulse = event.message ?? ""
-        case "selected": selectedSession = event.session ?? ""
+        case "selected":
+          selectedConversation = event.conversation ?? ""
+          selectedSession = event.session ?? ""
+          if ModelPickerPreview.flowRequested {
+            models.conversation = models.previewCreated[selectedSession] ?? ModelPickerPreview.composer
+          }
         case "sessions": sessions = event.sessions ?? []
         case "transcript", "scroll", "quote", "steps", "queue-action", "session-mention": receive(event)
         default: break
@@ -176,7 +202,7 @@ final class AppModel {
     parkedDrafts.removeValue(forKey: key)
     if selectedSession == session { restoreDraft() }
   }
-  private weak var web: RoamWebController?
+  private(set) weak var web: RoamWebController?
 
   init() {
     let configuredOrigin = UserDefaults.standard.string(forKey: "PiOrigin")
@@ -270,18 +296,31 @@ final class AppModel {
     }
   }
 
-  func create(firstMessage: String? = nil, project: String = "", mentions: [ComposerMention] = []) async -> String? {
+  func create(firstMessage: String? = nil, project: String = "", machine: String? = nil, mentions: [ComposerMention] = []) async -> String? {
     guard !creatingSession, let web else { return nil }
     creatingSession = true
     defer { creatingSession = false }
     let generation = authenticationGeneration
+    let target = ModelTarget.start(project: project)
+    let override = models.drafts[project]
+    let used = models.state(target)?.choice
+    models.issues[target] = nil
     do {
-      let session = try await web.create(project: project)
+      let session = try await web.create(project: project, choice: override?.choice, machine: machine)
       guard generation == authenticationGeneration else { return nil }
+      models.drafts[project] = nil
       if let firstMessage { try await web.submit(firstMessage, to: session, mentions: mentions) }
+      guard generation == authenticationGeneration else { return nil }
+      if let used { models.remember(used.reference, origin: origin) }
+      #if DEBUG
+        if ModelPickerPreview.flowRequested { models.previewCreated[session] = override }
+      #endif
       return session
     } catch {
-      if generation == authenticationGeneration { self.error = error.localizedDescription }
+      if generation == authenticationGeneration {
+        if override != nil || machine != nil || !project.isEmpty || places.withoutProject { models.issues[target] = "Session not started. \(error.localizedDescription)" }
+        else { self.error = error.localizedDescription }
+      }
       return nil
     }
   }
@@ -310,8 +349,10 @@ final class AppModel {
     let target = draftKey
     let session = selectedSession
     let generation = authenticationGeneration
+    let model = models.conversation?.choice
     do {
       try await web.submit(snapshot, to: session, delivery: delivery, mentions: sentMentions)
+      if generation == authenticationGeneration, let model { models.remember(model.reference, origin: origin) }
       guard generation == authenticationGeneration,
         let current = drafts[target], current.hasPrefix(snapshot) else { return }
       let suffix = String(current.dropFirst(snapshot.count))
@@ -585,6 +626,7 @@ final class AppModel {
 
   private func switchOrigin(to normalized: String) {
     inboxInteraction.reset()
+    models.resetAccount()
     clearSessionLists()
     origin = normalized
     theme = ShellTheme.saved(for: origin)
@@ -601,6 +643,7 @@ final class AppModel {
   func authenticated(_ token: String, for origin: String, generation: Int) {
     guard self.origin == origin, authenticationGeneration == generation, !signingOut, !changingServer else { return }
     guard !hasToken || self.token != token else { return }
+    models.resetAccount()
     self.token = token
     hasToken = true
     signOutUnconfirmed = false
@@ -616,6 +659,7 @@ final class AppModel {
   func signOut() {
     guard !signingOut, !changingServer else { return }
     inboxInteraction.reset()
+    models.resetAccount()
     inbox = InboxState(status: .loading)
     authenticationGeneration += 1
     signingOut = true
@@ -658,6 +702,7 @@ final class AppModel {
     inbox = InboxState(status: .loading)
     notifications.reset()
     sessions = []
+    searchSessions = []
     pinned = []
     projects = []
     queued = []
@@ -694,6 +739,7 @@ final class AppModel {
     switch event.type {
     case "connecting":
       clearSessionLists()
+      models.resetConnection()
       status = "Connecting"
       messages = []
       atBottom = true
@@ -702,6 +748,10 @@ final class AppModel {
     case "connected":
       status = "Connected"
       error = nil
+      if event.origin == origin, models.person != event.person {
+        models.drafts = [:]
+        models.person = event.person
+      }
       if hasToken, event.origin == origin { notifications.setConnected() }
       if hasToken, event.origin == origin, inboxInteraction.pendingDecline?.phase == .retry { flushInboxDecline(retry: true) }
     case "theme":
@@ -717,25 +767,45 @@ final class AppModel {
       guard hasToken, !signingOut, !changingServer, event.origin == origin, let inbox = event.inbox else { return }
       self.inbox = inbox
       inboxInteraction.reconcile(inbox)
+    case "models":
+      guard hasToken, event.origin == origin, let request = event.modelRequest,
+        request == models.request, let catalog = event.models else { return }
+      models.catalog = catalog
+    case "places":
+      guard hasToken, event.origin == origin, let places = event.places else { return }
+      self.places = places
+    case "start-model":
+      guard hasToken, event.origin == origin, let project = event.modelWorkspace,
+        let state = event.startModel else { return }
+      models.defaults[project] = state
     case "reconnecting":
       inbox.status = .offline
       notifications.reset()
+      models.resetConnection()
       status = "Reconnecting…"
     case "sessions":
       guard hasToken, event.origin == origin else { return }
       sessions = event.sessions ?? []
+      searchSessions = event.searchSessions ?? []
       pinned = event.pinned ?? []
       projects = event.projects ?? []
     case "selected":
       if let session = event.session {
+        if selectedConversation != event.conversation { models.conversation = nil }
         selectedConversation = event.conversation ?? ""
         selectedSession = session
         UserDefaults.standard.set(session, forKey: "selectedSession.\(origin)")
       }
     case "transcript":
       if let session = event.session, session != selectedSession { return }
+      if let key = event.conversation, key != selectedConversation { return }
       composerUsage = event.composerUsage
       composerModel = event.composerModel
+      #if DEBUG
+        if !ModelPickerPreview.flowRequested { models.conversation = event.modelState }
+      #else
+        models.conversation = event.modelState
+      #endif
       working = event.working ?? false
       queued = event.queued ?? []
       messages = event.entries ?? []

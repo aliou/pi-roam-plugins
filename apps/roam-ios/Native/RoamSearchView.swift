@@ -55,7 +55,7 @@ struct RoamSearchView: View {
   private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var sessions: [RoamSession] {
     var seen = Set<String>()
-    let rows = recent + projects.flatMap(\.sessions)
+    let rows = recent + projects.flatMap(\.sessions) + model.searchSessions
     return rows.filter { visible($0.id) && seen.insert($0.id).inserted &&
       (rowActions.renamed[$0.id] ?? $0.name).localizedCaseInsensitiveContains(term) }
   }
