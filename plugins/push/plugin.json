@@ -1,0 +1,6 @@
+{
+  "name": "ad.push",
+  "title": "Push Notifications",
+  "description": "Send iPhone notifications for sessions and requests.",
+  "version": "0.1.0"
+}

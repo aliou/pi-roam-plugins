@@ -1,0 +1,6 @@
+{
+  "name": "ad.push-probe",
+  "title": "Push probe",
+  "description": "Observe sessions and requests as a person.",
+  "version": "0.1.0"
+}
