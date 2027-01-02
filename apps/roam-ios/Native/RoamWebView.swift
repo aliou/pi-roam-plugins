@@ -215,10 +215,6 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     (try await call("defaultDetail", arguments: [])) as? Int ?? 2
   }
 
-  func setDetail(_ value: Int) async throws {
-    try await call("setDetail", arguments: [String(value)])
-  }
-
   func conversationPath() async throws -> String {
     (try await call("conversationPath", arguments: [])) as? String ?? ""
   }
@@ -363,12 +359,8 @@ final class RoamWebController: NSObject, WKScriptMessageHandler, WKNavigationDel
     try await call("setPreference", arguments: [key, value])
   }
 
-  func scrollToMessage(_ message: String) async throws {
-    try await call("scrollToMessage", arguments: [message])
-  }
-
-  func scrollToBottom() async throws {
-    try await call("scrollToBottom", arguments: [])
+  func olderMessages() async throws {
+    try await call("olderMessages", arguments: [])
   }
 
   func changes(_ session: String, _ conversation: String, _ command: String, _ value: String) async throws -> ChangesResponse {

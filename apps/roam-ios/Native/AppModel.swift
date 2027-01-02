@@ -32,6 +32,24 @@ struct RoamTranscriptEntry: Codable, Hashable, Identifiable {
   let timestamp: Double?
   let endedAt: Double?
   let tool: String?
+  var mentions: [Mention]? = nil
+  var review: Bool? = nil
+  var runNote: Bool? = nil
+  var runLabel: String? = nil
+  var runDetail: String? = nil
+
+  struct Mention: Codable, Hashable {
+    struct File: Codable, Hashable {
+      let machine: String
+      let path: String
+    }
+    let label: String
+    let at: Int
+    let end: Int
+    var session: String? = nil
+    var file: File? = nil
+    var opens: Bool { session != nil || file != nil }
+  }
 }
 
 struct RoamRunSteps: Identifiable {
@@ -67,8 +85,11 @@ struct RoamEvent: Decodable {
   var pinned: [RoamSession]? = nil
   var projects: [RoamProject]? = nil
   let working: Bool?
-  let atBottom: Bool?
   let entries: [RoamTranscriptEntry]?
+  var order: [String]? = nil
+  var reset: Bool? = nil
+  var failure: String? = nil
+  var moreMessages: Bool? = nil
   let theme: ShellTheme?
   var push: PushState? = nil
   var inbox: InboxState? = nil
@@ -112,6 +133,8 @@ final class AppModel {
         queued = []
         inputNotice = nil
         working = false
+        failure = nil
+        moreMessages = false
         composerUsage = nil
         composerModel = nil
         models.conversation = nil
@@ -128,13 +151,21 @@ final class AppModel {
   var working = false
   var sending = false
   private var changingQueue = false
-  private var queued: [RoamQueuedMessage] = []
+  private(set) var queued: [RoamQueuedMessage] = []
   private(set) var queueEditCount = 0
   private(set) var inputNotice: String?
   var creatingSession = false
   var messages: [RoamTranscriptEntry] = []
-  var atBottom = true
-  var hasUnread = false
+  private(set) var failure: String?
+  private(set) var loadingTranscript = false
+  private(set) var moreMessages = false
+  var scrollTarget: String?
+  @ObservationIgnored private var entries: [String: RoamTranscriptEntry] = [:]
+  @ObservationIgnored private var transcripts: [String: (conversation: String, messages: [RoamTranscriptEntry])] = [:]
+  @ObservationIgnored private var pendingSelection: String?
+  var transcript: TranscriptState {
+    TranscriptState(entries: messages, queued: queued, working: working, failure: failure, loading: loadingTranscript)
+  }
   var showingOutline = false
   var runSteps: RoamRunSteps?
   private var mentionTrail: [(session: String, conversation: String, title: String?)] = []
@@ -148,7 +179,6 @@ final class AppModel {
     didSet { drafts[draftKey] = draft }
   }
   var hasToken: Bool
-  var showingSessions = false
   var changingOrigin = false
   var signingOut = false
   private(set) var signOutUnconfirmed = false
@@ -185,7 +215,7 @@ final class AppModel {
             models.conversation = models.previewCreated[selectedSession] ?? ModelPickerPreview.composer
           }
         case "sessions": sessions = event.sessions ?? []
-        case "transcript", "scroll", "quote", "steps", "queue-action", "session-mention": receive(event)
+        case "transcript", "scroll-to": receive(event)
         default: break
         }
       }
@@ -246,7 +276,7 @@ final class AppModel {
     web.onMessage = { [weak self] event in
       guard let self else { return }
       switch event.type {
-      case "selected", "transcript", "queue-action", "session-mention":
+      case "selected", "transcript":
         guard hasToken, event.origin == origin else { return }
       default: break
       }
@@ -257,16 +287,29 @@ final class AppModel {
 
   func select(_ session: String) async {
     clearMentionTrail()
-    guard selectedSession != session else {
-      showingSessions = false
-      return
-    }
+    guard selectedSession != session || pendingSelection != nil else { return }
     guard let web else {
       error = "Roam is still connecting."
       return
     }
-    showingSessions = false
+    pendingSelection = session
+    selectedConversation = ""
+    selectedSession = session
+    messages = transcripts[session]?.messages ?? []
+    loadingTranscript = messages.isEmpty
+    guard !["Connecting", "WebSocket open", "Reconnecting…"].contains(status) else { return }
+    await load(session, from: web)
+  }
+
+  private func load(_ session: String, from web: RoamWebController) async {
     await run { try await web.select(session) }
+    guard pendingSelection == session else { return }
+    pendingSelection = nil
+    loadingTranscript = false
+  }
+
+  func loadOlderMessages() async {
+    await run { try await self.web?.olderMessages() }
   }
 
   func clearMentionTrail() {
@@ -275,10 +318,12 @@ final class AppModel {
     mentionTitle = nil
   }
 
-  private func followMention(_ event: RoamEvent) async {
-    guard !openingMention, let target = event.message, !target.isEmpty, target != selectedSession,
-      event.session == selectedSession,
-      event.conversation == nil || event.conversation == selectedConversation else { return }
+  func follow(_ mention: RoamTranscriptEntry.Mention) async {
+    if let file = mention.file {
+      mentionedFile = RoamFile(path: file.path, name: mention.label, kind: "file", machine: file.machine, workspace: selectedSession)
+      return
+    }
+    guard !openingMention, let target = mention.session, target != selectedSession else { return }
     let source = (selectedSession, selectedConversation, mentionTitle)
     if let name = await openMention(target, conversation: "") {
       mentionTrail.append(source)
@@ -390,7 +435,7 @@ final class AppModel {
     }
   }
 
-  private func takeQueueItem(_ message: RoamQueuedMessage, edit: Bool) async {
+  func takeQueueItem(_ message: RoamQueuedMessage, edit: Bool) async {
     guard !inputBusy, let web else { return }
     let target = draftKey
     let generation = authenticationGeneration
@@ -592,7 +637,6 @@ final class AppModel {
     guard active == authenticationGeneration, notifications.allows(tap) else { return false }
     clearMentionTrail()
     changingOrigin = false
-    showingSessions = false
     showingOutline = false
     runSteps = nil
     notificationNavigation += 1
@@ -625,14 +669,6 @@ final class AppModel {
     }
   }
 
-  func scrollToLatest() {
-    Task { await run { try await self.web?.scrollToBottom() } }
-  }
-
-  func scrollToMessage(_ message: String) {
-    Task { await run { try await self.connectedWeb().scrollToMessage(message) } }
-  }
-
   func updateOrigin(_ value: String) {
     guard !changingServer, !signingOut else { return }
     let oldOrigin = origin
@@ -653,6 +689,7 @@ final class AppModel {
   }
 
   private func switchOrigin(to normalized: String) {
+    clearTranscripts()
     inboxInteraction.reset()
     models.resetAccount()
     clearSessionLists()
@@ -701,7 +738,16 @@ final class AppModel {
     }
   }
 
+  private func clearTranscripts() {
+    messages = []
+    entries = [:]
+    transcripts = [:]
+    pendingSelection = nil
+    scrollTarget = nil
+  }
+
   private func finishSignOut() {
+    clearTranscripts()
     store.remove(origin: origin)
     token = nil
     hasToken = false
@@ -770,13 +816,13 @@ final class AppModel {
       clearSessionLists()
       models.resetConnection()
       status = "Connecting"
-      messages = []
-      atBottom = true
-      hasUnread = false
+      loadingTranscript = messages.isEmpty
       working = false
     case "connected":
       status = "Connected"
       error = nil
+      if let pendingSelection, let web { Task { await load(pendingSelection, from: web) } }
+      else { loadingTranscript = false }
       if event.origin == origin, models.person != event.person {
         models.drafts = [:]
         models.person = event.person
@@ -820,6 +866,9 @@ final class AppModel {
       projects = event.projects ?? []
     case "selected":
       if let session = event.session {
+        guard pendingSelection == nil || pendingSelection == session else { return }
+        pendingSelection = nil
+        if transcripts[session]?.conversation != event.conversation { messages = [] }
         if selectedConversation != event.conversation { models.conversation = nil }
         selectedConversation = event.conversation ?? ""
         selectedSession = session
@@ -841,33 +890,14 @@ final class AppModel {
         Task { await refreshReview(awakeOnly: false) }
       }
       queued = event.queued ?? []
-      messages = event.entries ?? []
-      if !atBottom { hasUnread = true }
-    case "queue-action":
-      guard let session = event.session, session == selectedSession,
-        let message = queued.first(where: { $0.item == event.queueItem && $0.source == event.queueSource }),
-        let edit = event.editQueueItem, !edit || message.canEdit else { return }
-      let generation = authenticationGeneration
-      Task {
-        guard generation == authenticationGeneration, selectedSession == session else { return }
-        await takeQueueItem(message, edit: edit)
-      }
+      failure = event.failure
+      moreMessages = event.moreMessages ?? false
+      receiveEntries(event)
     case "subagents", "helper-detail":
       guard event.origin == origin, event.session == selectedSession else { return }
       subagents.receive(event)
-    case "session-mention":
-      Task { await followMention(event) }
-    case "file-mention":
-      if event.session == selectedSession { mentionedFile = event.file }
-    case "scroll":
-      atBottom = event.atBottom ?? true
-      if atBottom { hasUnread = false }
-    case "quote":
-      if let message = event.message { quote(message) }
-    case "steps":
-      if let entries = event.entries {
-        runSteps = RoamRunSteps(title: event.message ?? "Run steps", detail: event.detail ?? "", entries: entries)
-      }
+    case "scroll-to":
+      if event.session == selectedSession { scrollTarget = event.message }
     case "error":
       if inbox.status == .loading { inbox.status = .offline }
       error = event.message ?? "Unknown Roam error"
@@ -875,6 +905,19 @@ final class AppModel {
     default:
       break
     }
+  }
+
+  private func receiveEntries(_ event: RoamEvent) {
+    loadingTranscript = false
+    let received = event.entries ?? []
+    guard let order = event.order else {
+      messages = received
+      return
+    }
+    if event.reset == true { entries = [:] }
+    for entry in received { entries[entry.id] = entry }
+    messages = order.compactMap { entries[$0] }
+    transcripts[selectedSession] = (selectedConversation, messages)
   }
 
   func quote(_ text: String) {

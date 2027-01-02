@@ -16,8 +16,7 @@ struct ConversationMoreMenu: View {
 
   var body: some View {
     ConversationMenuButton(menu: { menu })
-      .frame(width: 44, height: 44)
-      .shellControl(colors)
+      .frame(width: 36, height: 36)
       .task(id: [target.id, target.name, String(target.working), connection]) {
         if !target.id.isEmpty { await actions.prepare(target, web: web, preview: disconnected, connection: connection) }
       }

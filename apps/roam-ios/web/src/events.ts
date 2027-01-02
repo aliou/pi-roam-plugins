@@ -70,6 +70,7 @@ export type RoamEvent = {
     | "quote"
     | "copy"
     | "steps"
+    | "scroll-to"
     | "scroll";
   theme?: ShellTheme;
   push?: PushState;
@@ -104,6 +105,10 @@ export type RoamEvent = {
   pinned?: SessionItem[];
   projects?: ProjectItem[];
   entries?: TranscriptEntry[];
+  order?: string[];
+  reset?: boolean;
+  failure?: string;
+  moreMessages?: boolean;
   working?: boolean;
   queued?: QueuedMessage[];
   queueItem?: number;
@@ -242,7 +247,7 @@ export type RoamCommands = {
   showConversation: (session: string) => Promise<void>;
   conversationPath: () => Promise<string>;
   defaultDetail: () => Promise<number>;
-  setDetail: (value: string) => void;
+  olderMessages: () => Promise<void>;
   submit: (
     text: string,
     session: string,
@@ -256,8 +261,6 @@ export type RoamCommands = {
   ) => Promise<boolean>;
   abort: () => Promise<void>;
   setPreference: (key: string, value: string) => Promise<void>;
-  scrollToMessage: (message: string) => void;
-  scrollToBottom: () => void;
 };
 
 declare global {

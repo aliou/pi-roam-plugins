@@ -22,9 +22,7 @@ enum RoamRowTime {
 
 struct SessionRow: View {
   let session: RoamSession
-  let selected: Bool
   let colors: ShellTheme.Colors?
-  var compact = false
   var pinned = false
   var detailOverride: String? = nil
   @ScaledMetric(relativeTo: .body) private var titleSize = 17.0
@@ -54,7 +52,7 @@ struct SessionRow: View {
   }
 
   var body: some View {
-    HStack(alignment: compact ? .center : .top, spacing: 12) {
+    HStack(alignment: .top, spacing: 12) {
       ZStack {
         if session.attention == "working" {
           Rectangle().fill(state.ink).frame(width: 5, height: 5).offset(x: -2.5, y: -2.5)
@@ -71,17 +69,16 @@ struct SessionRow: View {
           .tracking(-0.02 * titleSize)
           .lineLimit(1)
           .frame(minHeight: 22, alignment: .leading)
-        if !compact { Text(detail)
+        Text(detail)
           .font(.system(size: detailSize))
           .tracking(-0.01 * detailSize)
           .foregroundStyle(session.attention == "needs-you" || session.attention == "failed" ? state.ink : colors?[\.secondary] ?? .secondary)
           .lineLimit(1)
           .frame(minHeight: 20, alignment: .leading)
-        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       HStack(spacing: 12) {
-        if pinned && !compact { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
+        if pinned { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
         Text(time)
       }
         .font(.system(size: timeSize))
@@ -89,12 +86,7 @@ struct SessionRow: View {
         .lineLimit(1)
         .frame(minHeight: max(22, titleSize + 5))
     }
-    .padding(.vertical, compact ? 0 : 10)
-    .padding(.horizontal, compact ? 12 : 0)
-    .frame(minHeight: 46)
-    .background(compact && selected ? (colors?[\.accent] ?? .accentColor).opacity(0.14) : .clear,
-                in: RoundedRectangle(cornerRadius: 12))
+    .padding(.vertical, 10)
     .contentShape(Rectangle())
-    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }

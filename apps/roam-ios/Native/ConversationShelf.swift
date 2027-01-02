@@ -246,7 +246,7 @@ struct SubagentsSheet<Composer: View, Steps: View>: View {
           let time = row.startedAt ?? row.lastActivityAt
           let item = RoamSession(id: row.id, name: row.name, touchedAt: time, working: row.busy,
             attention: row.busy ? "working" : row.unread == true ? "unread" : "none", shortTime: time > 0 ? nil : " ")
-          SessionRow(session: item, selected: false, colors: colors,
+          SessionRow(session: item, colors: colors,
             detailOverride: row.status + (row.rounds.map { " · \($0) \($0 == 1 ? "round" : "rounds")" } ?? ""))
         }.buttonStyle(.plain).accessibilityIdentifier("helper-\(row.name)")
           .listRowBackground(Color.clear).listRowSeparator(.hidden)

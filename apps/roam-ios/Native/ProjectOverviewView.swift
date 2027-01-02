@@ -46,7 +46,6 @@ struct ProjectOverviewView<Rows: View, Composer: View>: View {
   let preview: Bool
   let connection: String
   let read: () async throws -> RoamProjectOverview
-  let back: () -> Void
   var openThing: (RoamProjectOverview.Row) -> Void = { _ in }
   @ViewBuilder let rows: () -> Rows
   @ViewBuilder let composer: () -> Composer
@@ -61,53 +60,66 @@ struct ProjectOverviewView<Rows: View, Composer: View>: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      header
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          if state == .ready {
-            section("Sessions") {
-              if overview?.archived != nil {
-                Button("Archived") { showArchive = true }
-                  .foregroundStyle(colors?[\.accent] ?? .accentColor)
-              }
+    List {
+      Group {
+        if state == .ready {
+          section("Sessions") {
+            if overview?.archived != nil {
+              Button("Archived") { showArchive = true }
+                .foregroundStyle(colors?[\.accent] ?? .accentColor)
             }
-            if let current, current.count != nil {
-              if current.sessions.isEmpty { note("No sessions in this project.") }
-              else { rows().padding(.horizontal, 4) }
-            } else {
-              note("Sessions are unavailable.")
-            }
-            if let documents = overview?.documents {
-              section("Documents and boards") { EmptyView() }
-              if documents.isEmpty { note("No documents or boards to show.") }
-              else { group(documents) }
-            }
-            if let settings = overview?.settings, !settings.isEmpty {
-              section("Project settings") { EmptyView() }.padding(.top, 14)
-              group(settings)
-            }
-            if overview?.incomplete == true { note("Some project details are unavailable.") }
-            if overview?.canStart == false { note("You can’t start sessions in this project.") }
-          } else if let state {
-            ContentUnavailableView {
-              Label(state.title, systemImage: state == .offline ? "wifi.slash" : "folder")
-            } description: {
-              if state == .unavailable { Text("It may have been removed or you may no longer have access.") }
-            }
-          } else {
-            ProgressView("Loading project…").frame(maxWidth: .infinity).padding()
           }
+          if let current, current.count != nil {
+            if current.sessions.isEmpty { note("No sessions in this project.") }
+            else { rows() }
+          } else {
+            note("Sessions are unavailable.")
+          }
+          if let documents = overview?.documents {
+            section("Documents and boards") { EmptyView() }
+            if documents.isEmpty { note("No documents or boards to show.") }
+            else { group(documents) }
+          }
+          if let settings = overview?.settings, !settings.isEmpty {
+            section("Project settings") { EmptyView() }
+            group(settings)
+          }
+          if overview?.incomplete == true { note("Some project details are unavailable.") }
+          if overview?.canStart == false { note("You can’t start sessions in this project.") }
+        } else if let state {
+          ContentUnavailableView {
+            Label(state.title, systemImage: state == .offline ? "wifi.slash" : "folder")
+          } description: {
+            if state == .unavailable { Text("It may have been removed or you may no longer have access.") }
+          }
+        } else {
+          ProgressView("Loading project…").frame(maxWidth: .infinity).padding()
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
       }
-      .scrollDismissesKeyboard(.interactively)
-      if state == .ready, overview?.canStart == true, current != nil {
-        composer()
+      .listRowBackground(Color.clear)
+      .listRowSeparator(.hidden)
+    }
+    .listStyle(.plain)
+    .scrollContentBackground(.hidden)
+    .scrollDismissesKeyboard(.interactively)
+    .navigationTitle(current?.name ?? overview?.name ?? project.name)
+    .navigationSubtitle(state == .ready ? [overview?.machine, overview?.location].compactMap { $0 }.joined(separator: " · ") : "")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .topBarTrailing) {
+        Menu("Project options", systemImage: "ellipsis") {
+          if let url = url(for: overview?.path) { Link("Open on the web", destination: url) }
+          Button("Archived sessions", systemImage: "archivebox") { showArchive = true }
+            .disabled(overview?.archived == nil)
+        }
+        .disabled(state != .ready)
       }
     }
-    .padding(.top, -3)
+    .safeAreaBar(edge: .bottom) {
+      if state == .ready, overview?.canStart == true, current != nil {
+        VStack(spacing: 0, content: composer).padding(.bottom, 8)
+      }
+    }
     .background((colors?[\.canvas] ?? Color(uiColor: .systemBackground)).ignoresSafeArea())
     .task(id: "\(connection)/\(current?.id ?? "")") {
       guard connection != "Reconnecting…" else { overview = nil; return }
@@ -130,47 +142,6 @@ struct ProjectOverviewView<Rows: View, Composer: View>: View {
         }
       }
     }
-  }
-
-  private var header: some View {
-    let title = current?.name ?? overview?.name ?? project.name
-    let location = state == .ready ? overview?.location : nil
-    let machine = overview?.machine
-    return HStack(spacing: 8) {
-      Button(action: back) { glyph("chevron.left") }
-        .accessibilityLabel("Back to Sessions")
-        .accessibilityIdentifier("projectBack")
-      VStack(spacing: 2) {
-        Text(title)
-          .font(.subheadline.weight(.semibold)).lineLimit(1)
-          .accessibilityIdentifier("projectTitle")
-        if let location { ProjectFolderLabel(folder: location, machine: machine).foregroundStyle(secondary) }
-      }
-      .padding(.horizontal, 12)
-      .frame(maxWidth: 202, minHeight: 44)
-      .shellControl(colors)
-      .frame(maxWidth: .infinity)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel([title, machine, location].compactMap { $0 }.joined(separator: ", "))
-      .accessibilityAddTraits(.isHeader)
-      Menu {
-        if let url = url(for: overview?.path) { Link("Open on the web", destination: url) }
-        Button("Archived sessions", systemImage: "archivebox") { showArchive = true }
-          .disabled(overview?.archived == nil)
-      } label: { glyph("ellipsis") }
-      .accessibilityLabel("Project options")
-      .disabled(state != .ready)
-    }
-    .buttonStyle(.plain)
-    .padding(.horizontal, 16)
-    .frame(minHeight: 54)
-  }
-
-  private func glyph(_ icon: String) -> some View {
-    (icon == "ellipsis" ? Image(uiImage: shellMoreSymbol) : Image(systemName: icon))
-      .font(.system(size: 17, weight: .semibold))
-      .frame(width: 44, height: 44)
-      .shellControl(colors)
   }
 
   private func section<Action: View>(_ name: String, @ViewBuilder action: () -> Action) -> some View {

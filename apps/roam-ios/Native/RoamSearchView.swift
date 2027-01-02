@@ -33,7 +33,6 @@ struct RoamSearchView: View {
   let projects: [RoamProject]
   let project: RoamProject?
   let colors: ShellTheme.Colors?
-  let close: () -> Void
   let openSession: (RoamSession) -> Void
   let openProject: (RoamProject) -> Void
   let openMessage: (RoamSearchHit) async -> Bool
@@ -42,10 +41,8 @@ struct RoamSearchView: View {
   let web: RoamWebController
   let preview: Bool
   let mutate: (RoamRowMutation, RoamRowActions.Target) -> Void
-  let rename: (RoamRowActions.Target, String) -> Void
   let rowNotice: () -> AnyView
 
-  @FocusState private var focused: Bool
   @State private var query = ""
   @State private var results = RoamSearchResults()
   @State private var loading = false
@@ -65,25 +62,6 @@ struct RoamSearchView: View {
   private var matchingProjects: [RoamProject] { projects.filter { $0.name.localizedCaseInsensitiveContains(term) } }
 
   var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 10) {
-        HStack(spacing: 10) {
-          Image(systemName: "magnifyingglass").foregroundStyle(secondary)
-          TextField("Search", text: $query)
-            .tint(colors?[\.accent] ?? .accentColor)
-            .focused($focused)
-            .accessibilityIdentifier("roamSearchField")
-            .textInputAutocapitalization(.never)
-        }
-        .padding(.leading, 14)
-        .frame(minHeight: 44)
-        .shellControl(colors)
-        Button(action: close) { Image(systemName: "xmark").frame(width: 44, height: 44) }
-          .accessibilityLabel("Close search")
-          .shellControl(colors)
-      }
-      .buttonStyle(.plain)
-      .padding(.bottom, 12)
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
           if term.isEmpty {
@@ -98,7 +76,6 @@ struct RoamSearchView: View {
                 ForEach(results.files) { file in
                   Button {
                     guard let machine = file.machine, let workspace = file.workspace else { return }
-                    focused = false
                     selectedFile = RoamFile(path: file.path, name: file.name, kind: "file", machine: machine, workspace: workspace)
                   } label: {
                     HStack(spacing: 14) {
@@ -155,17 +132,13 @@ struct RoamSearchView: View {
       }
       .buttonStyle(.plain)
       .scrollDismissesKeyboard(.interactively)
-    }
-    .padding(.horizontal, 16)
-    .padding(.top, 2)
+      .contentMargins(.horizontal, 16, for: .scrollContent)
+      .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Sessions, messages and files")
     .foregroundStyle(colors?[\.text] ?? .primary)
     .background((colors?[\.canvas] ?? Color(uiColor: .systemBackground)).ignoresSafeArea())
-    .defaultFocus($focused, true)
-    .task { focused = true }
     .task(id: term) { await update(term) }
     .sheet(item: $selectedFile) { model.fileViewer($0) }
     .onDisappear { Task { await model.cancelSearch() } }
-    .modifier(RoamRowPrompts(actions: rowActions, rename: rename, delete: { mutate(.delete, $0) }))
     .overlay(alignment: .bottom) { rowNotice() }
   }
 
@@ -205,7 +178,7 @@ struct RoamSearchView: View {
         }
         .disabled(opening)
         .accessibilityIdentifier("searchMessageResult")
-        .modifier(RoamRowInteraction(target: messageTarget(hit), actions: rowActions, web: web, preview: preview, run: mutate, allowsSwipe: false))
+        .modifier(RoamRowInteraction(target: messageTarget(hit), actions: rowActions, web: web, preview: preview, run: mutate))
       }
     }
   }

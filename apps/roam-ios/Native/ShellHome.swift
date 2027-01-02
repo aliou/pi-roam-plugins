@@ -82,132 +82,86 @@ extension ShellView {
     }
   #endif
 
-  var listFade: some View {
-    LinearGradient(colors: [canvas.opacity(0), canvas], startPoint: .top, endPoint: .bottom)
-      .allowsHitTesting(false)
-      .accessibilityHidden(true)
-  }
-
-  var newSessionButton: some View {
-    control("New session", icon: "square.and.pencil", fill: colors?[\.accent] ?? .accentColor, ink: canvas) {
-      tab = .sessions
-      model.showingSessions = false
-      let origin = model.origin
-      let navigation = sessionNavigation
-      Task {
-        guard let session = await model.create(), model.origin == origin,
-              tab == .sessions, sessionNavigation == navigation else { return }
-        await openCreatedSession(session)
-      }
-    }
-    .disabled(model.creatingSession || (!disconnected && !model.hasToken))
-  }
-
   var artifacts: some View {
-    GeometryReader { area in
-      ScrollView {
-        VStack(spacing: 8) {
-          Image(systemName: ShellTab.artifacts.icon)
-            .font(.system(size: 34))
-            .frame(minHeight: 48)
-            .padding(.bottom, 6)
-            .foregroundStyle(colors?[\.secondary] ?? .secondary)
-            .accessibilityHidden(true)
-          Text("Nothing here yet").font(.system(size: emptyTitleSize, weight: .semibold))
-          Text("Documents, boards and other things your sessions make will show up here.")
-            .font(.system(size: emptyBodySize))
-            .foregroundStyle(colors?[\.secondary] ?? .secondary)
-            .padding(.top, 3)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, typeSize.isAccessibilitySize ? 24 : 48)
-        .padding(.top, typeSize.isAccessibilitySize ? 24 : min(205, area.size.height * 0.3) - 6)
-        .frame(maxWidth: .infinity)
-      }
-    }
+    ContentUnavailableView("Nothing here yet", systemImage: ShellTab.artifacts.icon,
+      description: Text("Documents, boards and other things your sessions make will show up here."))
+  }
+
+  var composerFade: some View {
+    LinearGradient(colors: [canvas.opacity(0), canvas.opacity(0.92), canvas], startPoint: .top, endPoint: .bottom)
+      .ignoresSafeArea(edges: .bottom)
+      .allowsHitTesting(false)
   }
 
   var sessions: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        if model.creatingSession {
-          ProgressView("Creating session…")
-        }
-        if pinnedSessions.isEmpty && recentSessions.isEmpty && projects.isEmpty && !model.places.canCreateProject {
-          ContentUnavailableView("No sessions", systemImage: "bubble.left")
-        } else {
-          sessionSections
-        }
+    List {
+      if model.creatingSession {
+        HStack(spacing: 10) { ProgressView(); Text("Creating session…") }.listRowBackground(Color.clear)
       }
-      .padding(.horizontal, 20)
-      .padding(.bottom, 24)
-    }
-    .contentShape(Rectangle())
-    .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
-    .scrollDismissesKeyboard(.interactively)
-    .scrollPosition($homeScroll)
-    .onAppear { homeScroll.scrollTo(y: homeOffset) }
-    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
-      if openProject == nil, !conversation { homeOffset = max(0, offset) }
-    }
-    .overlay(alignment: .bottom) {
-      listFade.frame(height: 12)
-    }
-  }
-
-  private var sessionSections: some View {
-    VStack(alignment: .leading, spacing: 0) {
       if !pinnedSessions.isEmpty || !pinnedProjects.isEmpty {
-        VStack(alignment: .leading, spacing: 0) {
-          drawerHeading("Pinned")
+        Section("Pinned") {
           sessionRows(pinnedSessions, pinned: true)
           projectRows(pinnedProjects)
         }
       }
       if !otherProjects.isEmpty || model.places.canCreateProject {
-        VStack(alignment: .leading, spacing: 0) {
-          projectsHeading
+        Section {
           projectRows(otherProjects)
+        } header: {
+          HStack {
+            Text("Projects")
+            Spacer()
+            if model.places.canCreateProject {
+              Button("New project", systemImage: "plus") { creatingProject = true }
+                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                .accessibilityIdentifier("projectsNewProject")
+            }
+          }
         }
-        .padding(.top, -5)
       }
       if !recentSessions.isEmpty {
-        VStack(alignment: .leading, spacing: 0) {
-          drawerHeading("Recents")
-          sessionRows(recentSessions)
-        }
+        Section("Recents") { sessionRows(recentSessions) }
       }
+    }
+    .listStyle(.plain)
+    .scrollContentBackground(.hidden)
+    .scrollDismissesKeyboard(.interactively)
+    .overlay {
+      if pinnedSessions.isEmpty && recentSessions.isEmpty && projects.isEmpty && !model.creatingSession {
+        if rowConnection == "Connected" { ContentUnavailableView("No sessions", systemImage: "bubble.left") }
+        else { ProgressView() }
+      }
+    }
+    .safeAreaBar(edge: .bottom) {
+      VStack(spacing: 0) {
+        rowNotice
+        startComposer()
+      }
+      .padding(.bottom, 8)
+      .background { composerFade }
     }
   }
 
   private func projectRows(_ items: [RoamProject]) -> some View {
-    VStack(spacing: 0) {
-      ForEach(items) { project in
-        if project.id != items.first?.id { Divider().padding(.leading, 50) }
-        Button { showProject(project) } label: {
-          HStack(spacing: 12) {
-            Image(systemName: "folder").frame(width: 26).accessibilityHidden(true)
-            Text(project.name).font(.body)
-              .foregroundStyle(colors?[\.text] ?? .primary).lineLimit(1)
-            Spacer()
-            if isPinned(project) { Image(systemName: "pin.fill").accessibilityHidden(true) }
-            if let count = project.count {
-              Text(count, format: .number).font(.body).accessibilityLabel("\(count) sessions")
-            }
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
+    ForEach(items) { project in
+      Button { showProject(project) } label: {
+        HStack(spacing: 12) {
+          Image(systemName: "folder").foregroundStyle(colors?[\.secondary] ?? .secondary).accessibilityHidden(true)
+          Text(project.name).foregroundStyle(colors?[\.text] ?? .primary).lineLimit(1)
+          Spacer()
+          Group {
+            if let count = project.count { Text(count, format: .number).accessibilityLabel("\(count) sessions") }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
           }
           .foregroundStyle(colors?[\.secondary] ?? .secondary)
-          .padding(.horizontal, 16).frame(minHeight: 52)
-          .contentShape(Rectangle()).accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain).accessibilityIdentifier("project-\(project.id)")
-        .modifier(RoamRowInteraction(target: .init(id: project.id, name: project.name, project: true, pinned: isPinned(project)),
-          actions: rowActions, web: web, preview: disconnected, run: mutateRow))
+        .frame(minHeight: 32)
       }
+      .accessibilityIdentifier("project-\(project.id)")
+      .modifier(RoamRowInteraction(target: .init(id: project.id, name: project.name, project: true, pinned: isPinned(project)),
+        actions: rowActions, web: web, preview: disconnected, run: mutateRow))
+      .listRowBackground(Color.clear)
     }
-    .background(colors?[\.raised] ?? .secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-    .padding(.horizontal, -4)
-    .padding(.bottom, 5)
   }
 
   func startComposer(project: String = "") -> some View {
@@ -231,7 +185,7 @@ extension ShellView {
       composer(text: field, mentions: mentions, focus: focus, place: destination,
       fieldID: project.isEmpty ? "sessionsComposer" : "projectComposer",
       boundsID: project.isEmpty ? "homeComposerBounds" : "projectComposerBounds", target: target, name: nil, usage: nil) {
-      control("Start session", icon: "arrow.up", radius: 9, face: 34, fill: colors?[\.accent] ?? .accentColor, ink: colors?[\.onAccent] ?? canvas) {
+      control("Start session", icon: "arrow.up", radius: 17, face: 34, fill: colors?[\.accent] ?? .accentColor, ink: colors?[\.onAccent] ?? canvas) {
         let navigation = sessionNavigation
         let selectedMentions = mentions.wrappedValue
         focus.wrappedValue = false
@@ -243,7 +197,7 @@ extension ShellView {
           }
           guard model.origin == origin, (openProject?.id ?? "") == project,
             tab == .sessions, !conversation, sessionNavigation == navigation else { return }
-          await openCreatedSession(session)
+          openCreatedSession(session)
         }
       }
       .opacity(canSend ? 1 : 0)
@@ -253,29 +207,27 @@ extension ShellView {
       .accessibilityIdentifier(project.isEmpty ? "sessionsStartButton" : "projectStartButton")
       }
     }
-    .padding(.horizontal, 20)
+    .padding(.horizontal, 16)
     .padding(.top, 4)
   }
 
-  func openCreatedSession(_ id: String) async {
-    await model.select(id)
-    if tab == .sessions, model.selectedSession == id { conversation = true }
+  func openCreatedSession(_ id: String) {
+    conversation = true
+    Task { await model.select(id) }
   }
 
-  func sessionRows(_ sessions: [RoamSession], compact: Bool = false, pinned: Bool = false, detail: @escaping (RoamSession) -> String? = { _ in nil }) -> some View {
+  func sessionRows(_ sessions: [RoamSession], pinned: Bool = false, detail: @escaping (RoamSession) -> String? = { _ in nil }) -> some View {
     ForEach(sessions.filter { rowVisible($0.id) }) { session in
-      let row = SessionRow(session: displaySession(session), selected: session.id == model.selectedSession, colors: colors,
-        compact: compact, pinned: pinned, detailOverride: detail(session))
       Button { openSession(session) } label: {
-        row
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(Rectangle())
+        SessionRow(session: displaySession(session), colors: colors, pinned: pinned, detailOverride: detail(session))
+          .foregroundStyle(colors?[\.text] ?? .primary)
       }
-      .buttonStyle(.plain)
       .modifier(RoamRowInteraction(target: .init(id: session.id, name: session.name, working: session.working,
         pinned: pinned || pinnedSessions.contains { $0.id == session.id }, revision: session.touchedAt, attention: session.attention,
         actionVersion: session.actionVersion),
-        actions: rowActions, web: web, preview: disconnected, run: mutateRow, sessionPreview: row))
+        actions: rowActions, web: web, preview: disconnected, run: mutateRow))
+      .listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16))
+      .listRowBackground(Color.clear)
       .disabled(!canOpenSession)
     }
   }
@@ -291,19 +243,9 @@ extension ShellView {
     sessionNavigation += 1
     searchedSessionTitle = nil
     searchProjectID = projects.first { $0.sessions.contains { $0.id == session.id } }?.id
-    searching = false
-    model.showingSessions = false
+    composerFocused = false
     tab = .sessions
-    if session.id == model.selectedSession {
-      conversation = true
-    } else {
-      let origin = model.origin
-      Task {
-        await model.select(session.id)
-        if model.origin == origin, tab == .sessions, model.selectedSession == session.id {
-          conversation = true
-        }
-      }
-    }
+    conversation = true
+    Task { await model.select(session.id) }
   }
 }

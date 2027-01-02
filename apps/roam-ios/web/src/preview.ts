@@ -237,7 +237,7 @@ if (window.webkit?.messageHandlers?.roam) {
       if (!hit) throw new Error("This message is no longer available.");
       const existing = entries.find(({ text }) => text.includes(hit.text));
       if (existing) {
-        transcript.scrollToMessage(existing.id);
+        send({ type: "scroll-to", session, message: existing.id });
         return;
       }
       const id = `search-preview-${entry}`;
@@ -248,7 +248,7 @@ if (window.webkit?.messageHandlers?.roam) {
         timestamp: hit.time,
       });
       publish();
-      transcript.scrollToMessage(id);
+      send({ type: "scroll-to", session, message: id });
     },
     projectOverview: async () => ({ state: "unavailable" }),
     conversationPath: async () => "",
@@ -274,7 +274,7 @@ if (window.webkit?.messageHandlers?.roam) {
             },
           ].filter(({ name }) => name.includes(query))
         : [],
-    setDetail: (value) => transcript.setDetail(Number(value)),
+    olderMessages: async () => {},
     rowActions: async () => {
       throw new Error("Row actions are managed by the native preview.");
     },
@@ -327,8 +327,6 @@ if (window.webkit?.messageHandlers?.roam) {
       if (session === current.id) publish();
       return taken;
     },
-    scrollToMessage: window.roamPreview.scrollToMessage,
-    scrollToBottom: window.roamPreview.scrollToBottom,
   };
   if (creationPreview) {
     window.roam.select = async (id) => {

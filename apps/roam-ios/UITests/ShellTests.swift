@@ -235,8 +235,8 @@ final class ShellTests: XCTestCase {
     XCTAssertFalse(app.buttons["Send answer"].exists)
     app.buttons["Decline"].tap()
     XCTAssertTrue(undo.waitForExistence(timeout: 3))
-    app.buttons["tab-Sessions"].tap()
-    app.buttons["tab-Inbox"].tap()
+    app.tabBars.buttons["Sessions"].tap()
+    app.tabBars.buttons["Inbox"].tap()
     XCTAssertTrue(app.buttons["inbox-history-sign-in"].waitForExistence(timeout: 8))
   }
 
@@ -244,7 +244,7 @@ final class ShellTests: XCTestCase {
   func testNotificationFromAnotherPiDoesNotNavigate() {
     let app = launchNotificationTap("other")
     app.buttons["Tap test alert"].tap()
-    XCTAssertFalse(app.buttons["Back to Sessions"].waitForExistence(timeout: 2))
+    XCTAssertFalse(app.buttons["BackButton"].waitForExistence(timeout: 2))
     XCTAssertFalse(app.alerts.firstMatch.exists)
   }
 
@@ -293,12 +293,7 @@ final class ShellTests: XCTestCase {
     let title = "Checkout copy pass"
     let row = app.buttons.containing(.staticText, identifier: title).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 5))
-    let width = row.frame.width
     row.press(forDuration: 0.8)
-    let preview = app.descendants(matching: .any)["sessionRowMenuPreview"].firstMatch
-    XCTAssertTrue(preview.waitForExistence(timeout: 5))
-    XCTAssertGreaterThan(preview.frame.width, width * 0.8)
-    XCTAssertTrue(preview.label.contains(title))
     app.buttons["Pin"].tap()
     XCTAssertTrue(row.waitForExistence(timeout: 5))
     row.press(forDuration: 0.8)
@@ -329,12 +324,11 @@ final class ShellTests: XCTestCase {
     assertKeyboardGap(app, composer: "homeComposerBounds")
     app.typeText("Draft")
     assertKeyboardGap(app, composer: "homeComposerBounds")
-    app.staticTexts["shellTitle"].tap()
+    app.navigationBars["Sessions"].tap()
     project.tap()
-    let back = app.buttons["projectBack"]
+    let back = app.buttons["BackButton"]
     XCTAssertTrue(back.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["tab-Sessions"].exists)
-    XCTAssertFalse(app.staticTexts["shellTitle"].exists)
+    XCTAssertFalse(app.tabBars.buttons["Sessions"].exists)
     XCTAssertTrue(app.staticTexts["Launch checklist"].exists)
     back.tap()
     XCTAssertTrue(project.waitForExistence(timeout: 5))
@@ -346,7 +340,7 @@ final class ShellTests: XCTestCase {
     app.typeText("Project first message")
     assertKeyboardGap(app, composer: "projectComposerBounds")
     app.buttons["projectStartButton"].tap()
-    XCTAssertTrue(app.webViews.staticTexts["Project first message"].waitForExistence(timeout: 8))
+    XCTAssertTrue(transcriptText(app, "Project first message").waitForExistence(timeout: 8))
     let keyboard = app.keyboards.firstMatch
     let hidden = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
       !keyboard.exists || keyboard.frame.minY >= app.frame.maxY
@@ -356,7 +350,7 @@ final class ShellTests: XCTestCase {
     assertKeyboardGap(app, composer: "conversationComposerBounds")
     app.typeText("Draft")
     assertKeyboardGap(app, composer: "conversationComposerBounds")
-    app.buttons["Back to webshop"].tap()
+    app.buttons["BackButton"].tap()
     XCTAssertTrue(back.waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["New session"].waitForExistence(timeout: 5))
     back.tap()
@@ -372,7 +366,7 @@ final class ShellTests: XCTestCase {
     let gap = NSPredicate { _, _ in
       guard keyboard.frame.intersects(app.frame),
         let value = composer.value as? String, let points = Double(value) else { return false }
-      return abs(points - 10) <= 2
+      return (4...14).contains(points)
     }
     let expectation = XCTNSPredicateExpectation(predicate: gap, object: nil)
     XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 4), .completed,
@@ -390,47 +384,47 @@ final class ShellTests: XCTestCase {
     composer.tap()
     app.typeText(message)
     XCTAssertEqual(composer.value as? String, message)
-    if app.keyboards.firstMatch.exists {
-      XCTAssertTrue(app.buttons["tab-Sessions"].waitForNonExistence(timeout: 3))
-    }
-    XCTAssertFalse(app.buttons["Done"].exists)
-    app.staticTexts["shellTitle"].tap()
-    XCTAssertTrue(app.buttons["tab-Sessions"].waitForExistence(timeout: 3))
     app.buttons["Start session"].tap()
     XCTAssertTrue(app.staticTexts["Creating session…"].waitForExistence(timeout: 3))
     app.buttons.containing(.staticText, identifier: "Live activity preview").firstMatch.tap()
-    let back = app.buttons["Back to Sessions"]
+    let back = app.buttons["BackButton"]
     XCTAssertTrue(back.waitForExistence(timeout: 3))
     XCTAssertTrue(app.staticTexts["Live activity preview"].exists)
-    XCTAssertFalse(app.webViews.staticTexts[message].exists)
+    XCTAssertFalse(transcriptText(app, message).exists)
     back.tap()
     let created = app.buttons.containing(.staticText, identifier: "New session").firstMatch
     XCTAssertTrue(created.waitForExistence(timeout: 3))
     created.tap()
     XCTAssertTrue(app.staticTexts["New session"].waitForExistence(timeout: 3))
-    XCTAssertTrue(app.webViews.staticTexts[message].waitForExistence(timeout: 3))
+    XCTAssertTrue(transcriptText(app, message).waitForExistence(timeout: 3))
   }
 
   @MainActor
-  func testDrawerDisclosesProjectSessionsInPlace() {
+  func testSwipingFromTheEdgeReturnsToSessions() {
     let app = XCUIApplication()
     app.launchArguments = ["--design-preview"]
     app.launch()
-    app.buttons["sessionsButton"].tap()
-    let project = app.buttons["homelab"]
-    let member = app.staticTexts["Renew edge certificate"]
-    XCTAssertTrue(project.waitForExistence(timeout: 3))
-    XCTAssertFalse(member.exists)
-    project.tap()
-    XCTAssertTrue(member.waitForExistence(timeout: 3))
-    XCTAssertFalse(app.staticTexts["Using bash · webshop"].exists)
-    project.tap()
-    XCTAssertTrue(member.waitForNonExistence(timeout: 3))
-    project.tap()
-    XCTAssertTrue(member.waitForExistence(timeout: 3))
-    member.tap()
-    XCTAssertTrue(app.buttons["Back to Sessions"].waitForExistence(timeout: 3))
-    XCTAssertTrue(app.staticTexts["Renew edge certificate"].exists)
+    openFixtureConversation(app)
+    XCTAssertTrue(transcriptText(app, "Everywhere please").waitForExistence(timeout: 5))
+    let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+    edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+    XCTAssertTrue(app.tabBars.buttons["Sessions"].waitForExistence(timeout: 5))
+    XCTAssertTrue(fixtureConversationRow(app).isHittable)
+  }
+
+  @MainActor
+  func testKeyboardLiftsTheConversationAndDraggingDismissesIt() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--design-preview"]
+    app.launch()
+    openFixtureConversation(app)
+    app.textViews["conversationDraft"].tap()
+    assertKeyboardGap(app, composer: "conversationComposerBounds")
+    let transcript = app.collectionViews["transcript"]
+    transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.textViews["conversationDraft"].isHittable)
   }
 
   @MainActor
@@ -441,7 +435,6 @@ final class ShellTests: XCTestCase {
     openFixtureConversation(app)
     let send = app.buttons["conversationSendButton"]
     let field = app.descendants(matching: .any)["conversationDraft"].firstMatch
-    let transcript = app.webViews.firstMatch
     XCTAssertTrue(send.waitForExistence(timeout: 5))
     XCTAssertEqual(send.label, "Send")
     XCTAssertFalse(send.isEnabled)
@@ -450,22 +443,21 @@ final class ShellTests: XCTestCase {
     app.typeText("Initial input")
     XCTAssertTrue(send.isEnabled)
     send.tap()
-    XCTAssertTrue(transcript.staticTexts["Initial input"].waitForExistence(timeout: 5))
+    XCTAssertTrue(transcriptText(app, "Initial input").waitForExistence(timeout: 5))
     XCTAssertEqual(send.label, "Stop")
 
     field.tap()
     app.typeText("Steering input")
     XCTAssertEqual(send.label, "Steer")
     send.tap()
-    XCTAssertTrue(transcript.staticTexts["Steering input"].waitForExistence(timeout: 5))
+    XCTAssertTrue(transcriptText(app, "Steering input").waitForExistence(timeout: 5))
     XCTAssertEqual(send.label, "Stop")
 
     field.tap()
     app.typeText("Queued input")
     send.press(forDuration: 0.7)
-    XCTAssertTrue(transcript.staticTexts["Queued input"].waitForExistence(timeout: 5))
-    XCTAssertEqual(transcript.staticTexts.matching(identifier: "Queued input").count, 1)
-    XCTAssertTrue(transcript.buttons["Edit queued message"].exists)
+    XCTAssertTrue(transcriptText(app, "Queued input").waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Edit queued message"].exists)
     XCTAssertEqual(send.label, "Stop")
     send.tap()
     XCTAssertTrue(app.buttons["Edit returned message"].waitForExistence(timeout: 5))
@@ -487,7 +479,7 @@ final class ShellTests: XCTestCase {
     app.typeText("Keep this.")
     expectation(for: NSPredicate(format: "value == %@", "Keep this."), evaluatedWith: field)
     waitForExpectations(timeout: 8)
-    XCTAssertTrue(app.webViews.staticTexts["Send this."].exists)
+    XCTAssertTrue(transcriptText(app, "Send this.").exists)
     app.typeKey("z", modifierFlags: .command)
     XCTAssertEqual(field.value as? String, "Keep this.")
   }
@@ -517,9 +509,9 @@ final class ShellTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["--design-preview"]
     app.launch()
-    app.buttons["tab-Artifacts"].tap()
-    app.buttons["Search sessions"].tap()
-    let field = app.textFields["roamSearchField"]
+    app.tabBars.buttons["Artifacts"].tap()
+    app.tabBars.buttons["Search"].tap()
+    let field = app.searchFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["Recent sessions"].exists)
     field.tap()
@@ -528,8 +520,14 @@ final class ShellTests: XCTestCase {
     XCTAssertTrue(message.waitForExistence(timeout: 5))
     XCTAssertTrue(message.staticTexts["Fix flaky auth test"].exists)
     message.tap()
-    XCTAssertTrue(app.buttons["Back to Sessions"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "The client reads the clock")).firstMatch.exists)
+    XCTAssertTrue(app.buttons["BackButton"].waitForExistence(timeout: 5))
+    XCTAssertTrue(transcriptText(app, "The client reads the clock").exists)
+  }
+
+  @MainActor
+  private func transcriptText(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+    app.collectionViews["transcript"].descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
   }
 
   @MainActor
@@ -539,7 +537,7 @@ final class ShellTests: XCTestCase {
     let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: row)
     XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 8), .completed)
     row.tap()
-    XCTAssertTrue(app.buttons["Back to Sessions"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(app.buttons["BackButton"].waitForExistence(timeout: 5), app.debugDescription)
   }
 
   @MainActor

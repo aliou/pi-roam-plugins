@@ -5,6 +5,7 @@ enum ShellTab: String, CaseIterable, Identifiable {
   case inbox = "Inbox"
   case artifacts = "Artifacts"
   case settings = "Settings"
+  case search = "Search"
 
   var id: Self { self }
 
@@ -14,8 +15,14 @@ enum ShellTab: String, CaseIterable, Identifiable {
     case .inbox: "tray"
     case .artifacts: "square.stack.3d.up"
     case .settings: "gearshape"
+    case .search: "magnifyingglass"
     }
   }
+}
+
+enum ShellRoute: Hashable {
+  case project(String)
+  case conversation
 }
 
 struct ShellView: View {
@@ -31,8 +38,7 @@ struct ShellView: View {
     #endif
     return .sessions
   }()
-  @State var conversation = ChangesPreview.views
-  @State var searching = false
+  @State var conversationTab: ShellTab? = ChangesPreview.views ? .sessions : nil
   @State var searchedSessionTitle: String?
   @State var searchProjectID: String?
   @State var openProject: RoamProject?
@@ -43,24 +49,32 @@ struct ShellView: View {
   @State private var defaultDetail = 2
   @State private var keyboardTop: CGFloat?
   @State var rowActions = RoamRowActions()
-  @State var homeScroll = ScrollPosition()
-  @State var homeOffset: CGFloat = 0
   @Environment(\.scenePhase) var scenePhase
   @State var sessionNavigation = 0
-  @State var projectDisclosureOverrides: Set<String> = []
   @State var startDrafts: [String: String] = [:]
   @State var creatingProject = false
-  @State var conversationHeaderHeight: CGFloat = 54
-  @State var conversationComposerHeight: CGFloat = 79
   @Environment(\.colorScheme) private var scheme
-  @Environment(\.dynamicTypeSize) var typeSize
-  @ScaledMetric(relativeTo: .title2) private var titleSize = 28.0
-  @ScaledMetric(relativeTo: .title3) var emptyTitleSize = 20.0
-  @ScaledMetric(relativeTo: .body) var emptyBodySize = 16.0
   @State var composerFocused = false
   @State var helperComposerFocused = false
   @State private var openedThing: RoamThingTarget?
   @State var projectComposerFocused = false
+
+  var conversation: Bool {
+    get { conversationTab == tab }
+    nonmutating set {
+      if newValue { conversationTab = tab } else if conversationTab == tab { conversationTab = nil }
+    }
+  }
+
+  private func path(_ item: ShellTab) -> Binding<[ShellRoute]> {
+    Binding(get: {
+      let project = item == .sessions ? openProject.map { ShellRoute.project($0.id) } : nil
+      return [project, conversationTab == item ? .conversation : nil].compactMap { $0 }
+    }, set: { routes in
+      if conversationTab == item, !routes.contains(.conversation) { conversationTab = nil }
+      if item == .sessions, routes.isEmpty { openProject = nil }
+    })
+  }
 
   var canvas: Color { colors?[\.canvas] ?? Color(uiColor: .systemBackground) }
   var rowConnection: String {
@@ -111,180 +125,30 @@ struct ShellView: View {
       }
   }
 
-  private var shellContent: some View {
-    NavigationStack { shell }
+  private var tabs: some View {
+    TabView(selection: $tab) {
+      Tab(ShellTab.sessions.rawValue, systemImage: ShellTab.sessions.icon, value: ShellTab.sessions) {
+        stack(.sessions) { sessions }
+      }
+      Tab(ShellTab.inbox.rawValue, systemImage: ShellTab.inbox.icon, value: ShellTab.inbox) {
+        stack(.inbox) { inbox }
+      }
+      .badge(model.inbox.waiting.count)
+      Tab(ShellTab.artifacts.rawValue, systemImage: ShellTab.artifacts.icon, value: ShellTab.artifacts) {
+        stack(.artifacts) { artifacts }
+      }
+      Tab(ShellTab.settings.rawValue, systemImage: ShellTab.settings.icon, value: ShellTab.settings) {
+        stack(.settings) { ShellSettings(model: model, colors: colors, disconnected: disconnected) }
+      }
+      Tab(value: ShellTab.search, role: .search) {
+        stack(.search) { search }
+      }
+    }
+    .background { RoamWebView(controller: web, interactive: false).frame(width: 1, height: 1) }
   }
 
-  private var shell: some View {
-    GeometryReader { geometry in
-      ZStack(alignment: .leading) {
-        ZStack {
-          content
-            .allowsHitTesting(transcriptInteractive)
-            .accessibilityHidden(!transcriptInteractive)
-          if !conversation && openProject == nil {
-            VStack(spacing: 0) {
-              header
-              Group {
-                switch tab {
-                case .sessions: sessions
-                case .inbox: InboxView(state: model.inbox, colors: colors, refresh: model.refreshInbox,
-                  moreHistory: model.moreInboxHistory, sessions: inboxSessions, open: model.inboxInteraction.open,
-                  decline: model.scheduleInboxDecline, pending: model.inboxInteraction.pendingDecline)
-                case .artifacts: artifacts
-                case .settings: ShellSettings(model: model, colors: colors, disconnected: disconnected)
-                }
-              }
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-              if let pending = model.inboxInteraction.pendingDecline {
-                InboxDeclineNotice(pending: pending, colors: colors, undo: model.undoInboxDecline,
-                  retry: { model.flushInboxDecline(retry: true) })
-              }
-              if tab == .sessions {
-                rowNotice
-                startComposer().padding(.bottom, keyboardGap).offset(y: composerFocused ? 0 : -7)
-              }
-              if tab != .sessions || (!keyboardVisible && !composerFocused) { tabBar }
-            }
-            .background(canvas.ignoresSafeArea())
-          }
-          if let project = openProject, !conversation {
-            let current = projects.first { $0.id == project.id }
-            ProjectOverviewView(
-              project: project, current: current, colors: colors, origin: model.origin,
-              preview: disconnected, connection: model.status,
-              read: { try await projectOverview(project) }, back: { openProject = nil },
-              openThing: { openedThing = .init(workspace: project.id, row: $0) }
-            ) {
-              if disconnected, project.id == "webshop" {
-                sessionRows(pinnedSessions, pinned: true, detail: { _ in "Using bash · 9 rounds" })
-              }
-              sessionRows(current?.sessions ?? [], detail: { session in
-                disconnected && session.id == "checkout" ? "Asked you a question" : nil
-              })
-            } composer: {
-              rowNotice
-              startComposer(project: project.id).padding(.bottom, keyboardVisible ? keyboardGap : -4)
-            }
-            .id(project.id)
-          }
-        }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .contain)
-        .accessibilityHidden(model.showingSessions || searching || showingConversationSettings)
-        .opacity(model.showingSessions || searching ? 0 : 1)
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-          if drag.startLocation.x < 24, drag.translation.width > 48,
-            drag.translation.width > abs(drag.translation.height) {
-            openDrawer()
-          }
-        })
-
-        if model.showingSessions {
-          (colors?[\.surface] ?? Color(uiColor: .secondarySystemBackground)).ignoresSafeArea()
-            .onTapGesture { model.showingSessions = false }
-            .accessibilityHidden(true)
-          drawer.frame(width: min(338, geometry.size.width - 44))
-            .transition(.move(edge: .leading))
-          control("Close drawer", icon: "sidebar.left", ink: colors?[\.secondary] ?? .secondary) { model.showingSessions = false }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            .padding(.top, 5)
-            .padding(.trailing, 4)
-        }
-      }
-      .animation(.easeInOut(duration: 0.2), value: model.showingSessions)
-    }
-    .background((colors?[\.canvas] ?? Color(uiColor: .systemBackground)).ignoresSafeArea())
-    .foregroundStyle(colors?[\.text] ?? .primary)
-    .tint(colors?[\.accent] ?? .accentColor)
-    .toolbar(.hidden, for: .navigationBar)
-    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
-    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-      keyboardTop = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
-    }
-    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
-    .onChange(of: model.origin) {
-      searching = false
-      conversation = false
-      tab = .sessions
-      projectDisclosureOverrides = []
-      searchProjectID = nil
-      openProject = nil
-      homeOffset = 0
-    }
-    .onChange(of: model.authenticationGeneration) {
-      model.subagents.reset()
-      searching = false
-      openProject = nil
-      model.startProject = ""
-      model.startMachine = nil
-      model.places = SessionPlaces()
-      creatingProject = false
-      startDrafts = [:]
-      startMentions = [:]
-      rowActions.reset()
-      model.clearMentionTrail()
-    }
-    .onChange(of: tab == .inbox && !conversation && openProject == nil) { wasVisible, visible in
-      if wasVisible && !visible { model.flushInboxDecline() }
-    }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .background { model.flushInboxDecline() }
-    }
-    .onChange(of: shownSession) { _, session in
-      model.subagents.reset()
-      if !disconnected { Task { await model.showConversation(session) } }
-    }
-    .onChange(of: notificationSession, initial: true) { _, session in
-      model.notifications.showSession(session)
-    }
-    .onDisappear {
-      model.notifications.showSession(nil)
-      Task { await model.subagents.observe(web, session: "", mode: "off") }
-    }
-    .onChange(of: model.notifications.readyTapID, initial: true) { _, id in
-      guard id != nil, let tap = model.notifications.takeTap() else { return }
-      Task { await openNotification(tap) }
-    }
-    #if DEBUG
-      .overlay(alignment: .bottomTrailing) {
-        if disconnected, let fixture = model.notifications.warmTapFixture {
-          Button("Tap test alert") { model.notifications.receivePreviewTap(fixture) }
-            .padding().background(.regularMaterial)
-        }
-      }
-    #endif
-    .onChange(of: model.queueEditCount) {
-      if transcriptInteractive { composerFocused = true }
-    }
-    .fullScreenCover(isPresented: $searching) {
-      RoamSearchView(
-        model: model, recent: recentSessions.filter { rowVisible($0.id) }, projects: projects,
-        project: projects.first { $0.id == searchProjectID }
-          ?? projects.first { $0.sessions.contains { $0.id == model.selectedSession } }
-          ?? (disconnected ? projects.first : nil),
-        colors: colors, close: { searching = false }, openSession: openSession,
-        openProject: { project in
-          searching = false
-          searchProjectID = project.id
-          showProject(project)
-        }, openMessage: { hit in
-          guard await model.openSearchMessage(hit) else { return false }
-          searchedSessionTitle = hit.title
-          sessionNavigation += 1
-          tab = .sessions
-          conversation = true
-          searching = false
-          return true
-        }, create: { text in
-          guard let session = await model.create(firstMessage: text) else { return }
-          tab = .sessions
-          await openCreatedSession(session)
-          searching = false
-        }, rowActions: rowActions, web: web, preview: disconnected, mutate: mutateRow,
-        rename: { runRow(.rename, $0, value: $1) }, rowNotice: { AnyView(rowNotice) }
-      )
-    }
+  private var shellContent: some View {
+    presentedTabs
     .modifier(RoamRowPrompts(actions: rowActions, rename: { target, name in
       runRow(.rename, target, value: name)
     }, delete: { runRow(.delete, $0) }))
@@ -314,7 +178,6 @@ struct ShellView: View {
       defaultDetail = fallback
       let saved = UserDefaults.standard.integer(forKey: key)
       conversationDetail = (1...4).contains(saved) ? saved : fallback
-      try? await web.setDetail(conversationDetail)
     }
     .task(id: [model.origin, rowConnection, modelProject]) {
       guard rowConnection == "Connected" else { return }
@@ -340,6 +203,10 @@ struct ShellView: View {
         }
       }
     #endif
+  }
+
+  private var presentedTabs: some View {
+    observedTabs
     .fullScreenCover(isPresented: Binding(get: { model.inboxInteraction.selected != nil }, set: { showing in
       if !showing { model.inboxInteraction.selected = nil }
     }), onDismiss: {
@@ -359,7 +226,6 @@ struct ShellView: View {
       ConversationSettings(colors: colors, level: conversationDetail, defaultLevel: defaultDetail, change: { value in
         conversationDetail = value
         UserDefaults.standard.set(value, forKey: conversationDetailKey)
-        Task { try? await web.setDetail(value) }
       }, useForAll: { value in
         let key = conversationDetailKey
         try await web.setPreference("pi.transcript.detail", String(value))
@@ -367,6 +233,68 @@ struct ShellView: View {
         guard key == conversationDetailKey else { return }
         defaultDetail = value
       })
+    }
+  }
+
+  private var observedTabs: some View {
+    tabs
+    .background((colors?[\.canvas] ?? Color(uiColor: .systemBackground)).ignoresSafeArea())
+    .foregroundStyle(colors?[\.text] ?? .primary)
+    .tint(colors?[\.accent] ?? .accentColor)
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+      keyboardTop = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
+    .onChange(of: model.origin) {
+      conversationTab = nil
+      tab = .sessions
+      searchProjectID = nil
+      openProject = nil
+    }
+    .onChange(of: model.authenticationGeneration) {
+      model.subagents.reset()
+      openProject = nil
+      model.startProject = ""
+      model.startMachine = nil
+      model.places = SessionPlaces()
+      creatingProject = false
+      startDrafts = [:]
+      startMentions = [:]
+      rowActions.reset()
+      model.clearMentionTrail()
+    }
+    .onChange(of: tab == .inbox && !conversation && openProject == nil) { wasVisible, visible in
+      if wasVisible && !visible { model.flushInboxDecline() }
+    }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { model.flushInboxDecline() }
+    }
+    .onChange(of: shownSession) { model.subagents.reset() }
+    .onChange(of: [shownSession, model.selectedConversation]) { _, shown in
+      if !disconnected, !shown.contains("") { Task { await model.showConversation(shown[0]) } }
+    }
+    .onChange(of: notificationSession, initial: true) { _, session in
+      model.notifications.showSession(session)
+    }
+    .onDisappear {
+      model.notifications.showSession(nil)
+      Task { await model.subagents.observe(web, session: "", mode: "off") }
+    }
+    .onChange(of: model.notifications.readyTapID, initial: true) { _, id in
+      guard id != nil, let tap = model.notifications.takeTap() else { return }
+      Task { await openNotification(tap) }
+    }
+    #if DEBUG
+      .overlay(alignment: .bottomTrailing) {
+        if disconnected, let fixture = model.notifications.warmTapFixture {
+          Button("Tap test alert") { model.notifications.receivePreviewTap(fixture) }
+            .padding().background(.regularMaterial)
+        }
+      }
+    #endif
+    .onChange(of: model.queueEditCount) {
+      if transcriptInteractive { composerFocused = true }
     }
   }
 
@@ -402,7 +330,6 @@ struct ShellView: View {
     model.clearMentionTrail()
     sessionNavigation += 1
     composerFocused = false
-    model.showingSessions = false
     conversation = false
     tab = .sessions
     searchProjectID = project.id
@@ -416,108 +343,77 @@ struct ShellView: View {
     return try await web.projectOverview(project.id)
   }
 
-  private var header: some View {
-    HStack(spacing: 12) {
-      drawerButton
-        .accessibilityIdentifier("sessionsButton")
-      tabTitle.fixedSize(horizontal: false, vertical: true)
-        .onTapGesture { composerFocused = false }
-      Spacer(minLength: 0)
-    }
-    .padding(.horizontal, 16)
-    .padding(.top, 5)
-    .padding(.bottom, 8)
-    .accessibilityElement(children: .contain)
-  }
-
-  private var tabTitle: some View {
-    Text(tab.rawValue).font(.system(size: titleSize, weight: .bold))
-      .tracking(-0.015 * titleSize)
-      .accessibilityAddTraits(.isHeader)
-      .accessibilityIdentifier("shellTitle")
-  }
-
-  private var tabBar: some View {
-    tabs.padding(.trailing, 74)
-    .overlay(alignment: .trailing) {
-      Button(action: openSearch) {
-        Image(systemName: "magnifyingglass")
-          .font(.system(size: 20, weight: .medium))
-          .frame(width: 62)
-          .frame(maxHeight: .infinity)
-          .shellControl(colors, radius: 16)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Search sessions")
-    }
-    .padding(.horizontal, 21)
-    .padding(.vertical, 6)
-    .padding(.bottom, -19)
-    .background(alignment: .top) {
-      if tab != .sessions { listFade.frame(height: 32).offset(y: -24) }
-    }
-  }
-
-  private var tabs: some View {
-    Group {
-      if typeSize.isAccessibilitySize {
-        VStack(spacing: 4) {
-          HStack(spacing: 4) {
-            tabButton(.sessions)
-            tabButton(.inbox)
-          }
-          HStack(spacing: 4) {
-            tabButton(.artifacts)
-            tabButton(.settings)
+  private func stack<Root: View>(_ item: ShellTab, @ViewBuilder root: () -> Root) -> some View {
+    NavigationStack(path: path(item)) {
+      root()
+        .navigationTitle(item.rawValue)
+        .background(canvas.ignoresSafeArea())
+        .navigationDestination(for: ShellRoute.self) { route in
+          switch route {
+          case .project: projectScreen
+          case .conversation: conversationScreen
           }
         }
-      } else {
-        HStack(spacing: 4) {
-          ForEach(ShellTab.allCases, content: tabButton)
+    }
+  }
+
+  private var inbox: some View {
+    InboxView(state: model.inbox, colors: colors, refresh: model.refreshInbox,
+      moreHistory: model.moreInboxHistory, sessions: inboxSessions, open: model.inboxInteraction.open,
+      decline: model.scheduleInboxDecline, pending: model.inboxInteraction.pendingDecline)
+      .safeAreaInset(edge: .bottom) {
+        if let pending = model.inboxInteraction.pendingDecline {
+          InboxDeclineNotice(pending: pending, colors: colors, undo: model.undoInboxDecline,
+            retry: { model.flushInboxDecline(retry: true) })
         }
       }
-    }
-    .frame(maxWidth: .infinity)
-    .padding(4)
-    .shellControl(colors, radius: 16)
   }
 
-  private func tabButton(_ item: ShellTab) -> some View {
-    Button {
-      tab = item
-    } label: {
-      VStack(spacing: 1) {
-        Image(systemName: item.icon).font(.system(size: 19, weight: .medium))
-          .frame(width: 24, height: 24)
-          .overlay(alignment: .topTrailing) {
-            if item == .inbox && !model.inbox.waiting.isEmpty {
-              Rectangle().fill(colors?[\.warning] ?? .orange).frame(width: 8, height: 8)
-                .offset(x: 5)
-                .accessibilityHidden(true)
-            }
-          }
-        Text(item.rawValue).font(.caption2.weight(.semibold))
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
+  private var search: some View {
+    RoamSearchView(
+      model: model, recent: recentSessions.filter { rowVisible($0.id) }, projects: projects,
+      project: projects.first { $0.id == searchProjectID }
+        ?? projects.first { $0.sessions.contains { $0.id == model.selectedSession } }
+        ?? (disconnected ? projects.first : nil),
+      colors: colors, openSession: openSession,
+      openProject: showProject, openMessage: { hit in
+        guard await model.openSearchMessage(hit) else { return false }
+        searchedSessionTitle = hit.title
+        sessionNavigation += 1
+        tab = .sessions
+        conversation = true
+        return true
+      }, create: { text in
+        guard let session = await model.create(firstMessage: text) else { return }
+        tab = .sessions
+        openCreatedSession(session)
+      }, rowActions: rowActions, web: web, preview: disconnected, mutate: mutateRow,
+      rowNotice: { AnyView(rowNotice) }
+    )
+  }
+
+  @ViewBuilder private var projectScreen: some View {
+    if let project = openProject {
+      let current = projects.first { $0.id == project.id }
+      ProjectOverviewView(
+        project: project, current: current, colors: colors, origin: model.origin,
+        preview: disconnected, connection: model.status,
+        read: { try await projectOverview(project) },
+        openThing: { openedThing = .init(workspace: project.id, row: $0) }
+      ) {
+        if disconnected, project.id == "webshop" {
+          sessionRows(pinnedSessions, pinned: true, detail: { _ in "Using bash · 9 rounds" })
+        }
+        sessionRows(current?.sessions ?? [], detail: { session in
+          disconnected && session.id == "checkout" ? "Asked you a question" : nil
+        })
+      } composer: {
+        rowNotice
+        startComposer(project: project.id)
       }
-      .frame(maxWidth: .infinity, minHeight: 48)
-      .foregroundStyle(tab == item ? (colors?[\.accent] ?? .accentColor) : (colors?[\.text] ?? .primary))
-      .background(tab == item ? (colors?[\.text] ?? .primary).opacity(0.12) : .clear,
-                  in: RoundedRectangle(cornerRadius: 12))
-      .contentShape(Rectangle())
+      .toolbar(.hidden, for: .tabBar)
+      .id(project.id)
     }
-    .buttonStyle(.plain)
-    .accessibilityLabel(item.rawValue)
-    .accessibilityValue(item == .inbox && !model.inbox.waiting.isEmpty ? "\(model.inbox.waiting.count) waiting" : "")
-    .accessibilityAddTraits(tab == item ? .isSelected : [])
-    .accessibilityIdentifier("tab-\(item.rawValue)")
-  }
-
-  func openSearch() {
-    model.showingSessions = false
-    composerFocused = false
-    searching = true
   }
 
   func control(_ title: String, icon: String, radius: CGFloat = 12, size: CGFloat = 44, face: CGFloat? = nil, fill: Color? = nil, ink: Color? = nil, action: @escaping () -> Void) -> some View {
@@ -536,7 +432,6 @@ struct ShellView: View {
 
   func openSettings() {
     composerFocused = false
-    conversation = false
     tab = .settings
   }
 
@@ -580,9 +475,7 @@ struct ShellView: View {
       sessionNavigation += 1
       searchedSessionTitle = nil
       searchProjectID = nil
-      searching = false
       showingConversationSettings = false
-      model.showingSessions = false
       openProject = nil
       tab = .inbox
       conversation = false
@@ -594,7 +487,6 @@ struct ShellView: View {
     sessionNavigation += 1
     searchedSessionTitle = nil
     searchProjectID = nil
-    searching = false
     showingConversationSettings = false
     openProject = nil
     tab = session.isEmpty ? .inbox : .sessions

@@ -81,6 +81,8 @@ export type TranscriptEntry = {
   tool?: string;
 };
 
+const LIVE = Number.MAX_SAFE_INTEGER as EntryRecord["id"];
+
 type ModelMessage = NonNullable<EntryRecord["model"]>[number];
 
 function textOf(message: ModelMessage): string {
@@ -111,13 +113,22 @@ function fallback(id: string, title: string, value: unknown): TranscriptEntry {
   };
 }
 
+export type AssistantMessage = Extract<ModelMessage, { role: "assistant" }>;
+
 export function messagesOf(
   entries: readonly EntryRecord[],
   helper = false,
+  live?: AssistantMessage,
 ): TranscriptEntry[] {
   const messages: TranscriptEntry[] = [];
   const tools = new Map<string, TranscriptEntry>();
-  for (const entry of entries) {
+  const records: readonly Pick<
+    EntryRecord,
+    "id" | "kind" | "data" | "model"
+  >[] = live
+    ? [...entries, { id: LIVE, kind: "live", data: null, model: [live] }]
+    : entries;
+  for (const entry of records) {
     if (entry.kind === ReviewComments.kind) {
       const text = reviewText(entry.data);
       if (text)

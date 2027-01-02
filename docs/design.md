@@ -12,4 +12,4 @@
 
 Use the Debug preview for the relevant Paper screen, then use a connected Pi to check real data and permissions. Preview data is local and is not a fallback for unavailable live data. The [iPhone client guide](mobile-client.md) lists the preview arguments by screen.
 
-The native shell keeps tabs, navigation, and sheets in `ShellView.swift`. Home and session lists, the drawer, and the conversation header and composer live in `ShellHome.swift`, `ShellDrawer.swift`, and `ShellConversation.swift`. They share the shell's navigation state and theme.
+Sessions and the conversation use system tabs, navigation bars, lists, menus and sheets, with Roam’s colors and content. The message box is glass with a 22 pt corner; Send and Stop are circles. The corner sizes above apply to screens that still use custom controls.

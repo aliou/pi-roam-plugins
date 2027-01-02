@@ -1,6 +1,6 @@
 # Roam for iPhone
 
-An iPhone-first Pi Roam client. SwiftUI owns the native application, while a bundled TypeScript client handles Chord communication and transcript rendering through DOM APIs.
+An iPhone-first Pi Roam client. SwiftUI and UIKit draw the app, including the conversation. A bundled TypeScript client handles Chord communication and draws nothing in the main screens.
 
 It does not embed Node, download Roam's frontend or provide a second Roam protocol. Plugin-specific presentations consume typed Roam contracts rather than plugin web components.
 

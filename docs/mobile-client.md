@@ -72,13 +72,13 @@ SwiftUI AppView
           ├─ RequestInbox: waiting requests and history
           └─ Files: project folder matches
         → messagesOf(EntryRecord[])
-        → TranscriptView
         → typed RoamEvent messages back to SwiftUI
+    → TranscriptState.rows → TranscriptView (UICollectionView)
 ```
 
-The shell opens on Sessions and loads the remembered conversation without opening it. One mounted WebView owns the connection throughout the connected shell. When tabs cover it, reserved space keeps its viewport stable while the conversation header and composer are removed from the accessibility tree. The session drawer opens from any tab or a conversation, including by swiping from the left edge. Sessions and the drawer show pins, project counts and recents. Artifacts does not load data.
+The app uses a system tab bar with one navigation stack per tab. It opens on Sessions and loads the remembered conversation without opening it. Opening a session pushes the conversation at once, with its last loaded messages if it was open before. A 1-point WebView behind the tabs owns the connection and draws nothing. Artifacts does not load data.
 
-`@Observable` and shared Swift types own native state. `ShellView.swift` owns tab and navigation state and presents sheets. Its extensions in `ShellHome.swift`, `ShellDrawer.swift`, and `ShellConversation.swift` draw those parts in place. `WKWebView` hosts the custom browser bundle; there is no Node runtime on the phone. `web/src/main.ts` owns the connection and conversation selection. `board-commands.ts` and `settings-commands.ts` supply feature commands on that connection. `transcript.ts` and `render.ts` turn records into the transcript. Roam HTML and plugin React components are not downloaded or executed in the app.
+`@Observable` and shared Swift types own native state. `ShellView.swift` owns tab and navigation state and presents sheets. Its extensions in `ShellHome.swift` and `ShellConversation.swift` draw those parts. `WKWebView` hosts the custom browser bundle; there is no Node runtime on the phone. `web/src/main.ts` owns the connection and conversation selection. `board-commands.ts` and `settings-commands.ts` supply feature commands on that connection. `transcript.ts` turns records into transcript entries. Roam HTML and plugin React components are not downloaded or executed in the app.
 
 `RoamWebController` uses WebKit's Promise-aware `callAsyncJavaScript` in `.page` content world. The bundled renderer retains the configured Pi origin for Chord admission but uses nonpersistent WebKit storage. Authentication uses a separate state-owned WebView with a persistent store isolated by configured origin. Sign-out asks the Pi to end the sign-in with `POST /_pi-roam/sign-out`, then removes only the selected backend's records, preserving the identity provider's cookies. If the Pi does not confirm within five seconds, the phone still signs out and says so. The identity provider can recognize the device without asking, so the Tailscale page opens only after a tap on **Sign in with Tailscale**. Origin changes and sign-out invalidate pending authentication callbacks. Connection generations govern WebSocket lifecycle callbacks and errors. Transcript reads ignore a superseded conversation. Asynchronous selection/session-list loading must preserve that same scoping when connection lifecycle code changes.
 
@@ -120,9 +120,9 @@ Debug launch arguments `--place-first-preview` and `--composer-grows-preview` sh
 
 ## Project creation
 
-**New project** in Where and **+** beside Projects on Home or in the drawer open the same form. Roam's `Workspace.makes` controls whether these buttons appear. The form browses the selected machine from its home folder using `Files.home`, `Files.folder`, and `Files.complete`. **Up a folder** can go to the machine's root, subject to Roam's access checks. Tap the current path to type another one; Roam checks it before the form uses it. Hidden folders appear last. The name follows the selected folder until edited.
+**New project** in Where and **+** beside Projects on Home open the same form. Roam's `Workspace.makes` controls whether these buttons appear. The form browses the selected machine from its home folder using `Files.home`, `Files.folder`, and `Files.complete`. **Up a folder** can go to the machine's root, subject to Roam's access checks. Tap the current path to type another one; Roam checks it before the form uses it. Hidden folders appear last. The name follows the selected folder until edited.
 
-`web/src/project-create.ts` checks permission again and passes the name, machine, and folder to `Workspace.makeWorkspace` with `ProjectInput`. Roam validates the folder on that machine. A refusal leaves the form open with the selection and entered name. Creating from Where selects the project for the open draft without starting it. Creating from Home or the drawer opens the project.
+`web/src/project-create.ts` checks permission again and passes the name, machine, and folder to `Workspace.makeWorkspace` with `ProjectInput`. Roam validates the folder on that machine. A refusal leaves the form open with the selection and entered name. Creating from Where selects the project for the open draft without starting it. Creating from Home opens the project.
 
 Use `--project-create-preview` for the offline form flow.
 
@@ -138,11 +138,11 @@ Roam does not publish a personal model recents list. Its web picker records prov
 
 ## Projects
 
-Home opens a project over its current scroll position. The drawer expands project rows in place. `window.roam.projectOverview` reads what the caller can see: `Workspace.info` and `Workspace.makes`, the folder and model from `SessionDefaultsKind`, the machine name from `Machines`, and the visible `DocumentKind`, `BoardKind` and `InstructionsKind` rows from `ThingsList`. Documents and boards open in native sheets; project settings open in Roam on the web. `ArchivedList` supplies the project's archived sessions; `ArchivedPlace` can confirm that a project is archived. Roam does not distinguish an absent workspace from one that the caller cannot see, so the app does not claim deletion or denied access in that case.
+Home opens a project over its current scroll position. `window.roam.projectOverview` reads what the caller can see: `Workspace.info` and `Workspace.makes`, the folder and model from `SessionDefaultsKind`, the machine name from `Machines`, and the visible `DocumentKind`, `BoardKind` and `InstructionsKind` rows from `ThingsList`. Documents and boards open in native sheets; project settings open in Roam on the web. `ArchivedList` supplies the project's archived sessions; `ArchivedPlace` can confirm that a project is archived. Roam does not distinguish an absent workspace from one that the caller cannot see, so the app does not claim deletion or denied access in that case.
 
 ## Search
 
-Search opens from the tab bar or drawer and starts with recent sessions. Both message and file queries run on the existing Chord connection. `SessionSearch` returns accessible message snippets and exact session, conversation, and entry IDs. The transcript loads a page around an older hit before scrolling to it. `Files.search` uses the real folder from the selected project's visible session defaults; if the project has no configured folder, no file section appears. Selecting a file copies its machine path. Session and project names are filtered from the current Roam lists. New session sends the query as its first message.
+Search opens from the tab bar and starts with recent sessions. Both message and file queries run on the existing Chord connection. `SessionSearch` returns accessible message snippets and exact session, conversation, and entry IDs. The transcript loads a page around an older hit before scrolling to it. `Files.search` uses the real folder from the selected project's visible session defaults; if the project has no configured folder, no file section appears. Selecting a file copies its machine path. Session and project names are filtered from the current Roam lists. New session sends the query as its first message.
 
 The search field debounces input, cancels superseded Chord requests, and discards results from an old query. Changing server or signing out dismisses the search and clears its state.
 
@@ -220,7 +220,7 @@ A tap is accepted only for the signed-in server's source. A cold tap waits up to
 
 Signing out or changing Pi stops accepting APNs token callbacks and tries to unregister the installation on the old connection, waiting at most three seconds. If the operation fails or times out, the old Pi may retain its registration. An alert from that Pi cannot open a session on the new Pi.
 
-## Renderer interface
+## Transcript
 
 ```text
 readonly EntryRecord[]
@@ -230,16 +230,18 @@ readonly EntryRecord[]
     ├─ tool calls paired with results/status
     └─ readable fallback for unrecognized records
   → TranscriptEntry[]
-  → TranscriptView.render(entries, working, footer, failure)
+  → transcript event: changed entries and the full order
+  → TranscriptState.rows(detail)
+  → TranscriptView
 ```
 
-`messagesOf` in `web/src/transcript.ts` owns sequencing, tool/result pairing, outline identifiers, primary tool labels and readable unknown-record representation.
+`messagesOf` in `web/src/transcript.ts` owns sequencing, tool/result pairing, outline identifiers, primary tool labels and readable unknown-record representation. It also adds the unfinished answer from `pi.live.generation.message`, so text appears while Pi writes it. `main.ts` checks the conversation view every 80 ms and sends only entries that changed.
 
-`TranscriptView` in `web/src/render.ts` owns sanitized Markdown rendering, message anchors and scroll-follow behavior. It renders consecutive tool and reasoning entries as a run line and opens the steps in a native sheet on iPhone. Tapping the message body offers Copy and Quote without taking over link taps or text selection. Tool details use text nodes, not injected HTML.
+`TranscriptRows.swift` groups tool and reasoning entries into run lines. `Markdown.swift` parses answers with Foundation into text, quotes, code and tables, and `TranscriptBlocks.swift` draws them with UIKit. `TranscriptView.swift` keeps the newest message in view until the person scrolls away, keeps their place while text arrives, and asks for older messages near the top. Links and selection use the system text view; Quote is added to its menu. Helper transcripts and file previews still use `web/src/render.ts`.
 
-The working run line updates its elapsed time without rerendering messages. Both main and helper transcripts use `pi.live.runFailure.reason` to distinguish a stop from a failure. Session rows use `SessionSummary`.
+Both main and helper transcripts use `pi.live.runFailure.reason` to distinguish a stop from a failure. Session rows use `SessionSummary`.
 
-Unknown plugin data stays readable as plain data, not an invented plugin-specific card. Security-sensitive content is sanitized with DOMPurify before insertion; scripts, event handlers and unsupported link protocols cannot become executable UI.
+Unknown plugin data stays readable as plain data, not an invented plugin-specific card. In web views, security-sensitive content is sanitized with DOMPurify before insertion; scripts, event handlers and unsupported link protocols cannot become executable UI.
 
 ## Browser preview and live integration
 
@@ -251,7 +253,7 @@ The development server produces three entry points:
 
 Preview HTML and `fixtures.ts` supply synthetic records and delivery states. The preview frame has no network permission and no Chord connection. Preview-only submitting or stopping modifies fixture presentation; it does not demonstrate server behavior.
 
-Use the browser for transcript presentation, Markdown, expanded details, scrolling, outlines and theme work. Use targeted native integration checks for real WebKit behavior, authentication, Chord permissions and session mutations. Passing the fixture preview is never evidence of those integration properties.
+The browser preview shows the web renderer used for helpers. Check the main conversation in the simulator. Use targeted native integration checks for real WebKit behavior, authentication, Chord permissions and session mutations. Passing the fixture preview is never evidence of those integration properties.
 
 ## Plugin-specific presentation
 
@@ -259,7 +261,7 @@ A custom view starts with a real contract in the corresponding plugin. Add its m
 
 `web/src/session-list.ts` watches `ad.ui.pinned` for session and project pins, falling back to `pi.coding.pinned-sessions` when the mixed selection is absent. Recents leaves out pinned sessions and sessions directly inside pinned projects. The bridge also watches direct project children, `ad.ui.recent-sessions` and the request inbox revision. A watched change invalidates the session snapshot; refresh ticks skip rebuilding when nothing changed. Session rows use summaries, stored `ReadAt` marks and actionable requests for the matching conversation. A missing `ReadAt` mark is not unread. Opening a conversation writes a rising `ReadAt` mark; mounting the remembered conversation behind Sessions does not.
 
-Home and the drawer use the live `Locate` workspace path to decide which places belong in the coding lists. They ignore Global's app and use the deepest `opensWith` app on the project's path or on the path to the session's parent. The phone does not load the web page's registered-app list, so it treats an explicit app assignment as authoritative even if that app is no longer installed. This affects the lists, not access: session name search keeps those sessions as candidates, and message search still uses `SessionSearch` without an app filter.
+Home uses the live `Locate` workspace path to decide which places belong in the coding lists. It ignores Global's app and uses the deepest `opensWith` app on the project's path or on the path to the session's parent. The phone does not load the web page's registered-app list, so it treats an explicit app assignment as authoritative even if that app is no longer installed. This affects the lists, not access: session name search keeps those sessions as candidates, and message search still uses `SessionSearch` without an app filter.
 
 ## Verification
 

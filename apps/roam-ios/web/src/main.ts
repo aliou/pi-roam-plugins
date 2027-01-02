@@ -21,6 +21,7 @@ import {
 import type {
   ConversationView,
   EntryRecord,
+  LiveState,
 } from "@earendil-works/pi-roam/v1/web";
 import { boardCommands } from "./board-commands.ts";
 import { changesBridge } from "./changes-bridge.ts";
@@ -48,7 +49,6 @@ import { startLocation, watchPlaces } from "./places.ts";
 import { createProject, projectFolders } from "./project-create.ts";
 import { makeSession, readProject } from "./project-overview.ts";
 import { watchPush } from "./push.ts";
-import { queueView } from "./queue-view.ts";
 import { TranscriptView } from "./render.ts";
 import { mutateRow, readRowActions } from "./row-actions.ts";
 import { projectFiles, searchRoam } from "./search.ts";
@@ -66,7 +66,12 @@ import {
 } from "./subagents.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { watchTheme } from "./theme-preferences.ts";
-import { conversationFailure, messagesOf } from "./transcript.ts";
+import {
+  type AssistantMessage,
+  conversationFailure,
+  messagesOf,
+  type TranscriptEntry,
+} from "./transcript.ts";
 
 type Client = ReturnType<typeof createHost>;
 
@@ -87,7 +92,12 @@ type ActiveConversation = {
   close: () => void;
   abort: () => Promise<void>;
   previous: string;
-  updating: boolean;
+  view: () => ConversationView | null;
+  seen?: ConversationView | null;
+  records: Map<number, EntryRecord>;
+  sent: Map<string, string>;
+  more: boolean;
+  loadOlder: () => Promise<void>;
 };
 
 let client: Client | undefined;
@@ -109,6 +119,7 @@ let releaseStartModel: (() => void) | undefined;
 let releasePlaces: (() => void) | undefined;
 let refreshingSessions: typeof sessionBrowser;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
+let transcriptTimer: ReturnType<typeof setInterval> | undefined;
 let previousSessions = "";
 let selectionWarningSent = false;
 let sessionsOrigin = "";
@@ -149,92 +160,75 @@ function reportError(error: unknown): void {
   send({ type: "error", message: String(error) });
 }
 
-async function refreshTranscript(): Promise<void> {
+function signature(entry: TranscriptEntry): string {
+  const { text, title, status, endedAt, runNote } = entry;
+  return [text.length, text.slice(-40), title, status, endedAt, runNote].join(
+    "\n",
+  );
+}
+
+function liveMessage(view: ConversationView | null) {
+  const live = view?.docs["pi.live"] as LiveState | undefined;
+  return live?.generation?.message as AssistantMessage | undefined;
+}
+
+function refreshTranscript(): void {
   const conversation = active;
-  if (!conversation || conversation.updating) return;
-  conversation.updating = true;
-  try {
-    const items = await conversation.entries();
-    if (active !== conversation) return;
-    const composerUsage = usageLabel(
+  if (!conversation) return;
+  const view = conversation.view();
+  for (const entry of view?.entries ?? [])
+    conversation.records.set(entry.id, entry);
+  const records = [...conversation.records.values()].sort(
+    (a, b) => a.id - b.id,
+  );
+  const entries = messagesOf(records, false, liveMessage(view));
+  const changed = entries.filter(
+    (entry) => conversation.sent.get(entry.id) !== signature(entry),
+  );
+  const state = {
+    order: entries.map(({ id }) => id),
+    composerUsage: usageLabel(
       conversation.contextUsed(),
       conversation.modelState?.contextWindow ?? undefined,
       conversation.cost?.(),
-    );
-    const transcript = {
-      entries: messagesOf(items),
-      composerUsage,
-      composerModel: conversation.modelState?.name ?? undefined,
-      modelState: conversation.modelState,
-      working: conversation.working(),
-      failure: conversation.failure(),
-      queued: conversation.queued(),
-    };
-    const serialized = JSON.stringify(transcript);
-    if (serialized !== conversation.previous) {
-      conversation.previous = serialized;
-      send({
-        type: "transcript",
-        session: conversation.session,
-        conversation: String(conversation.key),
-        origin: sessionsOrigin,
-        ...transcript,
-      });
-      transcriptView.render(
-        transcript.entries,
-        transcript.working,
-        queueView(document, transcript.queued, (message, edit) => {
-          if (active !== conversation) return;
-          send({
-            type: "queue-action",
-            session: conversation.session,
-            origin: sessionsOrigin,
-            queueItem: message.item,
-            queueSource: message.source,
-            editQueueItem: edit,
-          });
-        }),
-        transcript.failure,
-      );
-    }
-  } catch (error) {
-    if (active === conversation) reportError(error);
-  } finally {
-    conversation.updating = false;
-  }
+    ),
+    composerModel: conversation.modelState?.name ?? undefined,
+    modelState: conversation.modelState,
+    working: conversation.working(),
+    failure: conversation.failure(),
+    queued: conversation.queued(),
+    moreMessages: conversation.more,
+  };
+  const serialized = JSON.stringify(state);
+  if (!changed.length && serialized === conversation.previous) return;
+  const reset = conversation.previous === "";
+  conversation.previous = serialized;
+  for (const entry of changed)
+    conversation.sent.set(entry.id, signature(entry));
+  send({
+    type: "transcript",
+    session: conversation.session,
+    conversation: String(conversation.key),
+    origin: sessionsOrigin,
+    reset,
+    entries: changed,
+    ...state,
+  });
 }
 
-let lastAtBottom = true;
-const transcriptView = new TranscriptView(
+function followTranscript(): void {
+  const view = active?.view();
+  if (!active || view === active.seen) return;
+  active.seen = view;
+  refreshTranscript();
+}
+
+const helperTranscript = new TranscriptView(
   requireElement(document, "transcript"),
-  (atBottom: boolean) => {
-    if (atBottom === lastAtBottom) return;
-    lastAtBottom = atBottom;
-    send({ type: "scroll", atBottom });
-  },
+  () => undefined,
   (type, message) => send({ type, message }),
   (message, detail, entries) =>
     send({ type: "steps", message, detail, entries: [...entries] }),
-  (message) => {
-    if (active)
-      send({
-        type: "session-mention",
-        message,
-        session: active.session,
-        conversation: String(active.key),
-        origin: sessionsOrigin,
-      });
-  },
-  (file, name) => {
-    if (active)
-      send({
-        type: "file-mention",
-        session: active.session,
-        conversation: String(active.key),
-        origin: sessionsOrigin,
-        file: { ...file, name, workspace: active.session, kind: "file" },
-      });
-  },
 );
 
 async function select(
@@ -291,7 +285,19 @@ async function select(
             feed.release();
             throw error;
           });
-  const older = (around?.items ?? []) as readonly EntryRecord[];
+  const latest = await read
+    .entries({ limit: 100, order: "descending" }, context)
+    .catch((error) => {
+      identity?.release();
+      feed.release();
+      throw error;
+    });
+  const records = new Map<number, EntryRecord>();
+  for (const entry of [
+    ...((around?.items ?? []) as readonly EntryRecord[]),
+    ...(latest.items as readonly EntryRecord[]),
+  ])
+    records.set(entry.id, entry);
   if (
     generation !== connectionGeneration ||
     selection !== selectionGeneration
@@ -310,18 +316,24 @@ async function select(
     changes: changesBridge(client, session as SessionId, key, context),
     contextUsed: () =>
       contextUsed((read.view.value as ConversationView | null)?.entries ?? []),
-    entries: async () => {
+    entries: async () => [...records.values()].sort((a, b) => a.id - b.id),
+    view: () => read.view.value as ConversationView | null,
+    records,
+    sent: new Map(),
+    more: latest.items.length === 100,
+    loadOlder: async () => {
+      const first = Math.min(...records.keys());
       const { items } = await read.entries(
-        { limit: 100, order: "descending" },
+        {
+          maxEntry: (first - 1) as EntryRecord["id"],
+          order: "descending",
+          limit: 60,
+        },
         context,
       );
-      const latest = items as readonly EntryRecord[];
-      if (!older.length) return latest;
-      return [
-        ...new Map(
-          [...older, ...latest].map((item) => [item.id, item]),
-        ).values(),
-      ].sort((a, b) => a.id - b.id);
+      for (const entry of items as readonly EntryRecord[])
+        records.set(entry.id, entry);
+      conversation.more = items.length === 60;
     },
     working: () => workingOf(read.view.value as ConversationView | null),
     failure: () =>
@@ -354,10 +366,8 @@ async function select(
       await stop.abort(context);
     },
     previous: "",
-    updating: false,
   };
   active = conversation;
-  transcriptView.startAtEnd(anchor === undefined);
   conversation.releaseModel = watchComposerModel(
     client,
     { session: conversation.session, conversation: key },
@@ -386,7 +396,7 @@ async function select(
     conversation: String(key),
     origin: sessionsOrigin,
   });
-  await refreshTranscript();
+  refreshTranscript();
 }
 
 async function watchComposerCost(
@@ -482,7 +492,6 @@ async function submit(
       throw new Error("Connection changed");
     const write = withTicks<typeof AgentConversation, ["send"]>(feed, "send");
     if (!write) throw new Error("Conversation send permission is missing");
-    if (active?.session === session) transcriptView.scrollToBottom();
     await sendInput(write, text, delivery, context, mentions);
   } finally {
     feed.release();
@@ -536,7 +545,8 @@ async function connect(
   online = false;
   searchRequest?.abort();
   preferences = undefined;
-  if (refreshTimer) clearInterval(refreshTimer);
+  clearInterval(refreshTimer);
+  clearInterval(transcriptTimer);
   const previousClient = client;
   client = undefined;
   closeBoard();
@@ -548,7 +558,6 @@ async function connect(
   currentSession = session;
   previousSessions = "";
   selectionWarningSent = false;
-  transcriptView.render([]);
   send({ type: "connecting" });
   if (previousClient) await previousClient.close(context);
   if (generation !== connectionGeneration) return;
@@ -642,7 +651,6 @@ async function connect(
   }
   if (generation !== connectionGeneration) return;
   parent = nextParent;
-  if (!session) transcriptView.render([]);
   await refreshSessions();
   if (generation !== connectionGeneration) return;
   if (session) await select(session, key);
@@ -661,8 +669,9 @@ async function connect(
     origin: secureOrigin,
     person: me?.kind === "person" ? me.person : undefined,
   });
+  transcriptTimer = setInterval(followTranscript, 80);
   refreshTimer = setInterval(() => {
-    void refreshTranscript();
+    refreshTranscript();
     void refreshSessions();
     themePreferences.refresh();
   }, 500);
@@ -748,9 +757,9 @@ window.roam = {
     const detail = JSON.parse(json) as HelperDetail;
     if (renderedHelper !== detail.conversation) {
       renderedHelper = detail.conversation;
-      transcriptView.startAtEnd();
+      helperTranscript.startAtEnd();
     }
-    transcriptView.render(
+    helperTranscript.render(
       detail.entries,
       detail.working,
       undefined,
@@ -949,7 +958,10 @@ window.roam = {
       context,
     );
   },
-  setDetail: (value) => transcriptView.setDetail(Number(value)),
+  olderMessages: async () => {
+    await active?.loadOlder();
+    refreshTranscript();
+  },
   connect: (origin, token, session, device = "") =>
     connect(origin, token, session, device).catch((error) => {
       reportError(error);
@@ -994,12 +1006,12 @@ window.roam = {
   },
   openSearchMessage: async (session, conversation, entry) => {
     await select(session, conversation as ConversationKey, Number(entry));
-    if (
-      active?.session !== session ||
-      active.key !== conversation ||
-      !transcriptView.scrollToEntry(entry)
-    )
+    const message = [...(active?.sent.keys() ?? [])].find(
+      (id) => id === entry || id.startsWith(`${entry}-`),
+    );
+    if (active?.session !== session || active.key !== conversation || !message)
       throw new Error("This message is no longer available.");
+    send({ type: "scroll-to", session, message });
   },
   search: async (query, project) => {
     if (!client || !online)
@@ -1060,7 +1072,6 @@ window.roam = {
       stopHelpers();
       active = undefined;
       currentSession = "";
-      transcriptView.render([], false);
     }
     await sessionBrowser?.invalidate();
     await refreshSessions();
@@ -1076,7 +1087,7 @@ window.roam = {
     if (!conversation || conversation.session !== session)
       throw new Error("Conversation changed");
     const taken = await conversation.take(Number(item), source);
-    if (active === conversation) await refreshTranscript();
+    if (active === conversation) refreshTranscript();
     return taken;
   },
   abort: async () => {
@@ -1091,8 +1102,6 @@ window.roam = {
     if (!preferences) throw new Error("Connect to Roam first");
     await preferences.set(key, value);
   },
-  scrollToMessage: (message) => transcriptView.scrollToMessage(message),
-  scrollToBottom: () => transcriptView.scrollToBottom(),
 };
 
 applyTheme(resolveTheme());

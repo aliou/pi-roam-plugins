@@ -1,8 +1,7 @@
 import SwiftUI
 
 extension ShellView {
-  var transcriptInteractive: Bool { conversation && !model.showingSessions && !searching }
-  var keyboardGap: CGFloat { keyboardVisible ? 10 : 0 }
+  var transcriptInteractive: Bool { conversation }
   var helpersMode: String {
     guard scenePhase == .active, !shownSession.isEmpty, rowConnection == "Connected",
       !disconnected || SubagentsPreview.requested else { return "off" }
@@ -26,104 +25,70 @@ extension ShellView {
     }
   }
 
-  var content: some View {
-    VStack(spacing: 0) {
-    ZStack {
-      (colors?[\.canvas] ?? Color(uiColor: .systemBackground)).ignoresSafeArea()
-      RoamWebView(controller: web, interactive: transcriptInteractive)
-
-      if conversation, model.selectedSession.isEmpty, model.status == "Connected" {
-        colors?[\.canvas] ?? Color(uiColor: .systemBackground)
-        ContentUnavailableView {
-          Label("Choose a session", systemImage: "bubble.left.and.text.bubble.right")
-        } description: {
-          Text("Pick up an existing conversation or start a new one.")
-        } actions: {
-          Button("New session") {
-            Task { if let session = await model.create() { await openCreatedSession(session) } }
-          }
-            .buttonStyle(.borderedProminent)
-          Button("Browse sessions") { model.showingSessions = true }
-            .buttonStyle(.bordered)
-        }
-      }
-
-      if conversation, model.creatingSession {
-        Label("Creating session…", systemImage: "square.and.pencil")
-          .font(.subheadline.weight(.medium))
-          .padding(.horizontal, 18)
-          .padding(.vertical, 14)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-      }
-
-      if conversation, !model.atBottom, !model.selectedSession.isEmpty {
-        VStack {
-          Spacer()
-          HStack {
-            Spacer()
-            Button(action: model.scrollToLatest) {
-              Image(systemName: "arrow.down")
-                .font(.system(size: 16, weight: .semibold))
-                .frame(width: 44, height: 44)
-                .background(colors?[\.raised] ?? .secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                  RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.1))
-                  if model.hasUnread {
-                    Circle()
-                      .fill(.blue)
-                      .frame(width: 9, height: 9)
-                      .overlay(Circle().stroke(.background, lineWidth: 2))
-                      .offset(x: 15, y: -15)
-                  }
-                }
-                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-            }
-            .accessibilityLabel("Jump to latest messages")
+  var conversationScreen: some View {
+    GeometryReader { area in
+      TranscriptView(insets: area.safeAreaInsets, session: model.selectedSession,
+        rows: model.transcript.rows(detail: conversationDetail),
+        colors: colors, moreMessages: model.moreMessages, target: $model.scrollTarget,
+        actions: TranscriptActions(
+          quote: { model.quote($0); composerFocused = true },
+          steps: { model.runSteps = RoamRunSteps(title: $0.title, detail: $0.detail(at: .now), entries: $0.entries) },
+          mention: { mention in Task { await model.follow(mention) } },
+          queue: { message, edit in Task { await model.takeQueueItem(message, edit: edit) } }),
+        loadOlder: model.loadOlderMessages)
+        .ignoresSafeArea()
+    }
+      .safeAreaInset(edge: .bottom, spacing: 0) { conversationComposer.background { composerFade } }
+      .background(canvas.ignoresSafeArea())
+      .navigationTitle(selectedName)
+      .navigationSubtitle(selectedContext)
+      .navigationBarTitleDisplayMode(.inline)
+      .navigationBarBackButtonHidden(model.canReturnFromMention)
+      .toolbar(.hidden, for: .tabBar)
+      .toolbar {
+        if model.canReturnFromMention {
+          ToolbarItem(placement: .topBarLeading) {
+            Button("Back to conversation", systemImage: "chevron.left") { Task { await model.returnFromMention() } }
+              .disabled(model.openingMention)
           }
         }
-        .padding(14)
+        ToolbarItem(placement: .topBarTrailing) {
+          ConversationMoreMenu(model: model, disconnected: disconnected, colors: colors,
+            actions: rowActions, target: .init(id: model.selectedSession, name: selectedName, working: model.working),
+            web: web, run: mutateRow, showSettings: { showingConversationSettings = true },
+            detail: ["Answers only", "Standard", "With thinking", "Every step"][conversationDetail - 1])
+        }
       }
-    }
-    .safeAreaInset(edge: .top, spacing: 0) {
-      if conversation {
-        conversationHeader
-          .accessibilityHidden(!transcriptInteractive)
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { conversationHeaderHeight = $0 }
-      } else {
-        Color.clear.frame(height: conversationHeaderHeight).accessibilityHidden(true)
+      .sheet(isPresented: $model.showingOutline, onDismiss: {
+        model.scrollTarget = outlineTarget
+        outlineTarget = nil
+      }) {
+        TranscriptOutlineView(messages: model.messages) { outlineTarget = $0 }
       }
-    }
-      if conversation {
-        conversationComposer
-          .accessibilityHidden(!transcriptInteractive)
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { conversationComposerHeight = $0 }
-      } else {
-        Color.clear.frame(height: conversationComposerHeight).accessibilityHidden(true)
-      }
-    }
-    .sheet(isPresented: $model.showingOutline, onDismiss: {
-      if let outlineTarget { model.scrollToMessage(outlineTarget) }
-      outlineTarget = nil
-    }) {
-      TranscriptOutlineView(messages: model.messages) { outlineTarget = $0 }
-        .presentationCornerRadius(20)
-    }
-    .fullScreenCover(item: $model.runSteps) { run in
-      ZStack(alignment: .bottom) {
-        Color.black.opacity(0.65).ignoresSafeArea().onTapGesture { model.runSteps = nil }
-          .accessibilityHidden(true)
-        runSteps(run) { model.runSteps = nil }
-          .frame(maxWidth: .infinity)
-          .background {
-            UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
-              .fill(colors?[\.surface] ?? Color(uiColor: .secondarySystemBackground))
-              .ignoresSafeArea(edges: .bottom)
+      .sheet(item: $model.runSteps) { run in stepsSheet(run) }
+  }
+
+  private func stepsSheet(_ run: RoamRunSteps) -> some View {
+    NavigationStack {
+      ScrollView { stepsList(run).padding(20) }
+        .navigationTitle(run.title)
+        .navigationSubtitle(run.detail)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Close steps", systemImage: "xmark") { model.runSteps = nil }
           }
-          .padding(.top, 60)
-      }
-        .presentationBackground(.clear)
-      .accessibilityAction(.escape) { model.runSteps = nil }
+          ToolbarItem(placement: .primaryAction) {
+            Button("Copy steps", systemImage: "document.on.document") { copySteps(run) }
+          }
+        }
     }
+    .foregroundStyle(colors?[\.text] ?? .primary)
+    .presentationDetents([.medium, .large])
+  }
+
+  private func copySteps(_ run: RoamRunSteps) {
+    UIPasteboard.general.string = run.entries.map { [$0.title, $0.text].compactMap { $0 }.joined(separator: "\n") }.joined(separator: "\n\n")
   }
 
   func runSteps(_ run: RoamRunSteps, close: @escaping () -> Void) -> some View {
@@ -141,53 +106,54 @@ extension ShellView {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         control("Copy steps", icon: "document.on.document") {
-          UIPasteboard.general.string = run.entries.map { [$0.title, $0.text].compactMap { $0 }.joined(separator: "\n") }.joined(separator: "\n\n")
+          copySteps(run)
         }
       }
       .padding(.horizontal, -4)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          ForEach(run.entries) { entry in
-            HStack(alignment: .top, spacing: 12) {
-              let failed = entry.status == "Error"
-              let secondary = colors?[\.secondary] ?? .secondary
-              let ink = failed ? colors?[\.negative] ?? .red : secondary
-              Image(systemName: stepIcon(entry)).font(.system(size: 15, weight: .medium))
-                .frame(width: 24, height: 22).foregroundStyle(ink)
-                .accessibilityHidden(true)
-              VStack(alignment: .leading, spacing: entry.role == "reasoning" ? 16 : 4) {
-                HStack {
-                  Text(entry.title ?? "Step").font(.subheadline)
-                  Spacer()
-                  if let start = entry.timestamp, let end = entry.endedAt, end >= start {
-                    Text("\(Int((end - start) / 1000))s").font(.footnote).foregroundStyle(secondary)
-                  }
-                }
-                .frame(minHeight: 22)
-                if !entry.text.isEmpty {
-                  Text(entry.text)
-                    .font(entry.role == "reasoning" ? .subheadline : .footnote.monospaced())
-                    .foregroundStyle(ink)
-                    .lineSpacing(3)
-                    .textSelection(.enabled)
-                }
-              }
-              .padding(.bottom, 16)
-            }
-            .background(alignment: .topLeading) {
-              if entry.id != run.entries.last?.id {
-                Rectangle().fill((colors?[\.secondary] ?? .secondary).opacity(0.28))
-                  .frame(width: 1).padding(.leading, 11.5).padding(.top, 26)
-              }
-            }
-          }
-        }
-        .padding(.top, 10)
-      }
+      ScrollView { stepsList(run).padding(.top, 10) }
     }
     .padding(.horizontal, 20)
     .padding(.top, 5)
     .foregroundStyle(colors?[\.text] ?? .primary)
+  }
+
+  private func stepsList(_ run: RoamRunSteps) -> some View {
+    LazyVStack(alignment: .leading, spacing: 0) {
+      ForEach(run.entries) { entry in
+        HStack(alignment: .top, spacing: 12) {
+          let failed = entry.status == "Error"
+          let secondary = colors?[\.secondary] ?? .secondary
+          let ink = failed ? colors?[\.negative] ?? .red : secondary
+          Image(systemName: stepIcon(entry)).font(.system(size: 15, weight: .medium))
+            .frame(width: 24, height: 22).foregroundStyle(ink)
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: entry.role == "reasoning" ? 16 : 4) {
+            HStack {
+              Text(entry.title ?? "Step").font(.subheadline)
+              Spacer()
+              if let start = entry.timestamp, let end = entry.endedAt, end >= start {
+                Text("\(Int((end - start) / 1000))s").font(.footnote).foregroundStyle(secondary)
+              }
+            }
+            .frame(minHeight: 22)
+            if !entry.text.isEmpty {
+              Text(entry.text)
+                .font(entry.role == "reasoning" ? .subheadline : .footnote.monospaced())
+                .foregroundStyle(ink)
+                .lineSpacing(3)
+                .textSelection(.enabled)
+            }
+          }
+          .padding(.bottom, 16)
+        }
+        .background(alignment: .topLeading) {
+          if entry.id != run.entries.last?.id {
+            Rectangle().fill((colors?[\.secondary] ?? .secondary).opacity(0.28))
+              .frame(width: 1).padding(.leading, 11.5).padding(.top, 26)
+          }
+        }
+      }
+    }
   }
 
   private func stepIcon(_ entry: RoamTranscriptEntry) -> String {
@@ -228,8 +194,7 @@ extension ShellView {
         }
         conversationInput(focus: $composerFocused)
       }
-      .padding(.bottom, keyboardVisible ? keyboardGap : -4)
-      .background(colors?[\.canvas] ?? Color(uiColor: .systemBackground))
+      .padding(.bottom, 8)
   }
 
   private func conversationInput(focus: Binding<Bool>) -> some View {
@@ -259,43 +224,6 @@ extension ShellView {
     } else if model.working {
       await model.abort()
     }
-  }
-
-  private var conversationHeader: some View {
-    HStack(spacing: 8) {
-      control(model.canReturnFromMention ? "Back to conversation" : "Back to \(openProject?.name ?? tab.rawValue)", icon: "chevron.left") {
-        composerFocused = false
-        if model.canReturnFromMention { Task { await model.returnFromMention() } }
-        else { conversation = false }
-      }
-      .disabled(model.openingMention)
-      drawerButton
-        .accessibilityIdentifier("conversationDrawerButton")
-      VStack(spacing: 0) {
-        Text(selectedName).font(.subheadline.weight(.semibold))
-          .tracking(-0.15)
-          .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-          .accessibilityAddTraits(.isHeader)
-        if !selectedContext.isEmpty {
-          Text(selectedContext)
-            .font(.caption)
-            .foregroundStyle(colors?[\.secondary] ?? .secondary)
-            .lineLimit(1)
-        }
-      }
-      .padding(.horizontal, 16)
-      .frame(minHeight: 44)
-      .shellControl(colors)
-      .frame(maxWidth: .infinity)
-      ConversationMoreMenu(model: model, disconnected: disconnected, colors: colors,
-        actions: rowActions, target: .init(id: model.selectedSession, name: selectedName, working: model.working),
-        web: web, run: mutateRow, showSettings: { showingConversationSettings = true },
-        detail: ["Answers only", "Standard", "With thinking", "Every step"][conversationDetail - 1])
-    }
-    .padding(.horizontal, 16)
-    .padding(.top, 2)
-    .padding(.bottom, 4)
-    .background(colors?[\.canvas] ?? Color(uiColor: .systemBackground))
   }
 
   private var selectedName: String {

@@ -148,42 +148,29 @@ struct RoamRowInteraction: ViewModifier {
   @Environment(\.rowConnection) private var connection
   @Environment(\.rowColors) private var colors
   @State private var visible = false
-  @State private var revealed = false
-  @State private var rowWidth: CGFloat = 0
   let target: RoamRowActions.Target
   let actions: RoamRowActions
   let web: RoamWebController
   let preview: Bool
   let run: (RoamRowMutation, RoamRowActions.Target) -> Void
-  var allowsSwipe = true
-  var sessionPreview: SessionRow? = nil
 
   func body(content: Content) -> some View {
-    let facts = actions.permissions[target.id]
-    let swipe = allowsSwipe && connection == "Connected" && !target.project && (facts?.canPin == true || facts?.canArchive == true)
-    HStack(spacing: 4) {
-      menu(content)
-        .tint(.primary)
-        .gesture(RowSwipe(enabled: swipe) { left in
-          withAnimation(.snappy) { revealed = left }
-        })
-      if swipe && revealed, let facts {
-        HStack(spacing: 4) {
-          if facts.canPin {
-            swipeButton(facts.pinned ? "Unpin" : "Pin", icon: facts.pinned ? "pin.slash" : "pin.fill", fill: colors?[\.accent] ?? .accentColor) {
-              run(facts.pinned ? .unpin : .pin, target)
-            }
-          }
-          if facts.canArchive {
-            swipeButton("Archive", icon: "archivebox", fill: colors?[\.warning] ?? .orange) { run(.archive, target) }
-              .disabled(actions.archive != nil)
-          }
-        }
-        .fixedSize()
-        .disabled(actions.busy.contains(target.id))
+    content
+    .contextMenu { RoamRowMenu(target: target, actions: actions, run: run) }
+    .swipeActions(edge: .trailing) {
+      if let facts, facts.canArchive {
+        Button("Archive", systemImage: "archivebox") { run(.archive, target) }
+          .tint(colors?[\.warning] ?? .orange)
+          .disabled(actions.archive != nil || actions.busy.contains(target.id))
       }
     }
-    .clipped()
+    .swipeActions(edge: .leading) {
+      if let facts, facts.canPin {
+        Button(facts.pinned ? "Unpin" : "Pin", systemImage: facts.pinned ? "pin.slash" : "pin") { run(facts.pinned ? .unpin : .pin, target) }
+          .tint(colors?[\.accent] ?? .accentColor)
+          .disabled(actions.busy.contains(target.id))
+      }
+    }
     .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
     .task(id: LoadKey(target: target, connection: connection, visible: visible)) {
       guard visible || preview else { return }
@@ -191,41 +178,14 @@ struct RoamRowInteraction: ViewModifier {
     }
   }
 
-  @ViewBuilder private func menu(_ content: Content) -> some View {
-    if let sessionPreview {
-      content.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
-        .contextMenu {
-          RoamRowMenu(target: target, actions: actions, run: run)
-        } preview: {
-          sessionPreview
-            .padding(.horizontal, 20).padding(.vertical, 4)
-            .frame(width: rowWidth > 0 ? rowWidth : nil)
-            .background(colors?[\.raised] ?? Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("sessionRowMenuPreview")
-        }
-    } else {
-      content.contextMenu { RoamRowMenu(target: target, actions: actions, run: run) }
-    }
+  private var facts: RoamRowPermissions? {
+    connection == "Connected" && !target.project ? actions.permissions[target.id] : nil
   }
 
   private struct LoadKey: Hashable {
     let target: RoamRowActions.Target
     let connection: String
     let visible: Bool
-  }
-
-  private func swipeButton(_ title: String, icon: String, fill: Color, action: @escaping () -> Void) -> some View {
-    Button {
-      withAnimation(.snappy) { revealed = false }
-      action()
-    } label: {
-      Image(systemName: icon).foregroundStyle(.black)
-        .frame(width: 52, height: 52).background(fill, in: RoundedRectangle(cornerRadius: 12))
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(title)
-    .accessibilityIdentifier("swipe-\(title)")
   }
 }
 

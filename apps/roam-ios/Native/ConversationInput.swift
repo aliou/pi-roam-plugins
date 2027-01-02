@@ -4,7 +4,7 @@ enum ConversationDelivery: String {
   case steer, followUp
 }
 
-struct RoamQueuedMessage: Decodable, Identifiable {
+struct RoamQueuedMessage: Decodable, Identifiable, Equatable {
   var draftText: String? = nil
   var mentions: [ComposerMention]? = nil
   enum Source: String, Decodable {
@@ -15,6 +15,7 @@ struct RoamQueuedMessage: Decodable, Identifiable {
   let source: Source
   let text: String
   let canEdit: Bool
+  var steering: Bool? = nil
   var id: String { "\(source.rawValue)-\(item)" }
 }
 
@@ -36,7 +37,7 @@ struct ConversationSendButton: View {
       .font(.system(size: stopping ? 13 : 17, weight: .semibold))
       .foregroundStyle(ink)
       .frame(width: 34, height: 34)
-      .background(fill, in: RoundedRectangle(cornerRadius: 9))
+      .background(fill, in: Circle())
       .frame(width: 44, height: 44)
       .opacity(disabled ? 0.4 : 1)
       .contentShape(Rectangle())

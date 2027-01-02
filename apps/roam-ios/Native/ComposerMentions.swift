@@ -146,7 +146,7 @@ struct ComposerMentions<ModelControl: View, Action: View>: View {
         action()
       }
       .padding(.horizontal, 2).padding(.vertical, 2)
-      .shellControl(colors, radius: 14)
+      .glassEffect(.regular.tint((colors?[\.raised] ?? Color(uiColor: .secondarySystemBackground)).opacity(0.85)).interactive(), in: .rect(cornerRadius: 22))
       .animation(.easeInOut(duration: 0.18), value: expanded)
       #if DEBUG
         .modifier(ComposerGapMeasurement(id: boundsID, keyboardTop: keyboardTop))
